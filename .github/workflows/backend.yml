@@ -90,7 +90,16 @@ jobs:
           cp .env.example .env
           docker compose up --build -d
           docker compose exec -T api alembic upgrade head
-          curl --fail --retry 12 --retry-delay 5 --retry-connrefused http://127.0.0.1:8000/health/ready
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/health/ready > /dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo "API readiness check timed out" >&2
+              exit 1
+            fi
+            sleep 2
+          done
           curl --fail --silent http://127.0.0.1:8000/openapi.json > /dev/null
       - name: Inspect logs on failure
         if: failure()
