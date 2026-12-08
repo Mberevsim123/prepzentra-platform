@@ -1,11 +1,13 @@
 FROM ghcr.io/astral-sh/uv:0.9.18 AS uv
-FROM python:3.11.18-slim-trixie
+FROM python:3.11.18-alpine3.23
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_LINK_MODE=copy PATH="/app/.venv/bin:$PATH"
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY app ./app
-RUN uv sync --locked --no-dev --no-editable && useradd --create-home --uid 10001 appuser
+RUN uv sync --locked --no-dev --no-editable \
+    && rm -rf /usr/local/lib/python3.11/site-packages \
+    && adduser -D -u 10001 appuser
 COPY alembic.ini ./
 COPY alembic ./alembic
 USER appuser
