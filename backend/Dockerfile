@@ -5,7 +5,8 @@ COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY app ./app
-RUN uv sync --locked --no-dev --no-editable \
+RUN apk upgrade --no-cache \
+    && uv sync --locked --no-dev --no-editable \
     && rm -rf /usr/local/lib/python3.11/site-packages \
     && adduser -D -u 10001 appuser
 COPY alembic.ini ./
