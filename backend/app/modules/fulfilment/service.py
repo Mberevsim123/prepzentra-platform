@@ -22,9 +22,11 @@ from app.modules.audit import service as audit
 from app.modules.catalogue import service as catalogue
 from app.modules.fulfilment.models import DownloadEvent, DownloadGrant, Entitlement, EntitlementStatus
 from app.modules.fulfilment.repository import DownloadEventRepository, EntitlementRepository, GrantRepository
-from app.modules.fulfilment.schemas import DownloadEventOut, EntitlementOut
+from app.modules.fulfilment.schemas import DownloadEventOut, EntitlementAdminOut, EntitlementOut
 from app.modules.identity import service as identity
 from app.workers.isolation import run_isolated
+
+MAX_DOWNLOAD_LIMIT = 100  # same ceiling as products.download_limit (CHECK 1–100)
 
 
 def _order_references(db: Session, order_ids: Any) -> dict[uuid.UUID, str]:
@@ -96,6 +98,62 @@ def list_my_entitlements(db: Session, user_id: uuid.UUID, params: PageParams) ->
 
 def entitlements_for_export(db: Session, user_id: uuid.UUID) -> list[Entitlement]:
     return EntitlementRepository(db).for_user(user_id)
+
+
+def entitlements_admin_out(db: Session, ents: Sequence[Entitlement]) -> list[EntitlementAdminOut]:
+    return [EntitlementAdminOut(**base.model_dump(), user_id=str(e.user_id), watermark_status=e.watermark_status,
+                                revoke_reason=e.revoke_reason)
+            for base, e in zip(entitlements_out(db, ents), ents, strict=True)]
+
+
+def list_entitlements(db: Session, params: PageParams, **filters: Any) -> dict[str, Any]:
+    repo = EntitlementRepository(db)
+    return repo.page(repo.admin_stmt(**filters), params, lambda rows: entitlements_admin_out(db, rows))
+
+
+def get_entitlement_admin(db: Session, entitlement_id: uuid.UUID) -> EntitlementAdminOut:
+    e = EntitlementRepository(db).get(entitlement_id)
+    if e is None:
+        raise NotFound("Entitlement not found.")
+    return entitlements_admin_out(db, [e])[0]
+
+
+def grant_extra_downloads(db: Session, actor_id: uuid.UUID, entitlement_id: uuid.UUID, additional: int,
+                          reason: str) -> EntitlementAdminOut:
+    """Support remedy for a customer who used up their downloads (lost file, broken device…)."""
+    e = EntitlementRepository(db).get_for_update(entitlement_id)
+    if e is None:
+        raise NotFound("Entitlement not found.")
+    if e.status != EntitlementStatus.ACTIVE:
+        raise Conflict("Access to this purchase is revoked; restore it first.", code="ENTITLEMENT_REVOKED")
+    new_limit = min(e.download_limit + additional, MAX_DOWNLOAD_LIMIT)
+    if new_limit == e.download_limit:
+        raise Conflict(f"The download limit is already at the maximum ({MAX_DOWNLOAD_LIMIT}).", code="LIMIT_AT_MAXIMUM")
+    old, e.download_limit = e.download_limit, new_limit
+    audit.record(db, action="fulfilment.downloads_granted", actor_id=actor_id, resource_type="entitlement",
+                 resource_id=e.id, details={"from": old, "to": new_limit, "reason": reason})
+    db.commit()
+    return entitlements_admin_out(db, [e])[0]
+
+
+def regenerate_watermark(db: Session, actor_id: uuid.UUID, entitlement_id: uuid.UUID) -> EntitlementAdminOut:
+    """Rebuild the buyer's personalised copy (failed or corrupted watermarking). Runs in the worker."""
+    e = EntitlementRepository(db).get_for_update(entitlement_id)
+    if e is None:
+        raise NotFound("Entitlement not found.")
+    if e.status != EntitlementStatus.ACTIVE:
+        raise Conflict("Access to this purchase is revoked.", code="ENTITLEMENT_REVOKED")
+    e.watermark_status = "PENDING"
+    emit(db, "entitlement.created", {"entitlement_id": e.id, "order_id": e.order_id, "user_id": e.user_id},
+         dedupe_key=f"entitlement.rewatermark:{uuid.uuid4()}")
+    audit.record(db, action="fulfilment.watermark_regenerated", actor_id=actor_id, resource_type="entitlement",
+                 resource_id=e.id)
+    db.commit()
+    return entitlements_admin_out(db, [e])[0]
+
+
+def pending_watermark_count(db: Session) -> int:
+    return EntitlementRepository(db).count_pending_watermarks()
 
 
 # ----------------------------------------------------------------------------------------- watermarking

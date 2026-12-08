@@ -16,12 +16,20 @@ from app.core.exceptions import NotFound
 from app.core.schemas import Message, Page, PageParams
 from app.events import outbox
 from app.events.schemas import OutboxOut
+from app.modules.administration import service
+from app.modules.administration.schemas import CustomerOverviewOut, DashboardOut, MfaResetIn
 from app.modules.audit import service as audit
 from app.modules.audit.schemas import AuditOut
 from app.modules.identity import service as identity
 from app.modules.identity.schemas import RoleChangeIn, RoleOut, StatusChangeIn, UserOut
 from app.modules.operations import service as operations
-from app.modules.operations.schemas import SupportAdminOut, SupportUpdateIn
+from app.modules.operations.schemas import (
+    DataExportOut,
+    ErasureIn,
+    SupportAdminOut,
+    SupportAssignIn,
+    SupportUpdateIn,
+)
 
 router = APIRouter(prefix="/admin", tags=["administration"])
 
@@ -71,6 +79,60 @@ def revoke_user_sessions(user_id: uuid.UUID, principal: Principal = Depends(requ
     return Message(message=f"Revoked {n} session(s).")
 
 
+@router.get("/users/{user_id}/overview", response_model=CustomerOverviewOut)
+def customer_overview(user_id: uuid.UUID, principal: Principal = Depends(require_permission("users.read")),
+                      db: Session = Depends(get_db)):
+    """Account, orders, payments, downloads, receipts and support tickets — limited to the viewer's permissions."""
+    return service.customer_overview(db, principal, user_id)
+
+
+@router.post("/users/{user_id}/unlock", response_model=UserOut)
+def unlock_user(user_id: uuid.UUID, principal: Principal = Depends(require_permission("users.security")),
+                db: Session = Depends(get_db)) -> UserOut:
+    return identity.user_out(db, identity.admin_unlock(db, principal.user, user_id))
+
+
+@router.post("/users/{user_id}/mfa/reset", response_model=UserOut)
+def reset_mfa(user_id: uuid.UUID, body: MfaResetIn, principal: Principal = Depends(require_permission("users.security")),
+              _: Principal = Depends(require_step_up), db: Session = Depends(get_db)) -> UserOut:
+    """Lost authenticator. Requires a recent step-up by the acting administrator."""
+    return identity.user_out(db, identity.admin_reset_mfa(db, principal.user, user_id, body.reason))
+
+
+@router.post("/users/{user_id}/password-reset", response_model=Message, status_code=202)
+def send_password_reset(user_id: uuid.UUID, principal: Principal = Depends(require_permission("users.security")),
+                        db: Session = Depends(get_db)) -> Message:
+    identity.admin_send_password_reset(db, principal.user, user_id)
+    return Message(message="A password reset link has been e-mailed to the user.")
+
+
+@router.post("/users/{user_id}/verification/resend", response_model=Message, status_code=202)
+def resend_verification(user_id: uuid.UUID, principal: Principal = Depends(require_permission("users.manage")),
+                        db: Session = Depends(get_db)) -> Message:
+    identity.admin_resend_verification(db, principal.user, user_id)
+    return Message(message="A new verification link has been e-mailed to the user.")
+
+
+@router.get("/users/{user_id}/data-export", response_model=DataExportOut)
+def export_user_data(user_id: uuid.UUID, principal: Principal = Depends(require_permission("privacy.manage")),
+                     _: Principal = Depends(require_step_up), db: Session = Depends(get_db)):
+    """Fulfil a data-subject access request on the customer's behalf (audited as a staff export)."""
+    return operations.data_export(db, user_id, actor_id=principal.user.id)
+
+
+@router.post("/users/{user_id}/erase")
+def erase_user(user_id: uuid.UUID, body: ErasureIn, principal: Principal = Depends(require_permission("privacy.manage")),
+               _: Principal = Depends(require_step_up), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Irreversibly erase a customer's personal data (NDPA). Financial records are retained."""
+    return operations.erase_account(db, principal.user, user_id, body.reason, body.support_request_id)
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def dashboard(principal: Principal = Depends(require_permission("admin.access")), db: Session = Depends(get_db)):
+    """Work queues for the signed-in staff member."""
+    return service.dashboard(db, principal)
+
+
 @router.get("/roles", response_model=list[RoleOut])
 def list_roles(principal: Principal = Depends(require_permission("roles.assign")), db: Session = Depends(get_db)):
     return identity.list_roles(db)
@@ -114,8 +176,23 @@ def operations_summary(principal: Principal = Depends(require_permission("operat
 @router.get("/support/requests", response_model=Page[SupportAdminOut])
 def list_support(params: PageParams = Depends(),
                  status: Literal["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] | None = None,
+                 category: Literal["general", "payment", "download", "data_request", "account"] | None = None,
+                 assigned_to: uuid.UUID | None = None, user_id: uuid.UUID | None = None,
                  principal: Principal = Depends(require_permission("support.manage")), db: Session = Depends(get_db)):
-    return operations.list_support_requests(db, params, status)
+    return operations.list_support_requests(db, params, status, category=category, assigned_to=assigned_to,
+                                            user_id=user_id)
+
+
+@router.get("/support/requests/{request_id}", response_model=SupportAdminOut)
+def get_support(request_id: uuid.UUID, principal: Principal = Depends(require_permission("support.manage")),
+                db: Session = Depends(get_db)):
+    return operations.get_support_request(db, request_id)
+
+
+@router.post("/support/requests/{request_id}/assign", response_model=SupportAdminOut)
+def assign_support(request_id: uuid.UUID, body: SupportAssignIn,
+                   principal: Principal = Depends(require_permission("support.manage")), db: Session = Depends(get_db)):
+    return operations.assign_support_request(db, principal.user.id, request_id, body.assignee_id)
 
 
 @router.patch("/support/requests/{request_id}", response_model=SupportAdminOut)

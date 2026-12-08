@@ -104,9 +104,10 @@ def list_my_payments(db: Session, user_id: uuid.UUID, params: PageParams) -> dic
     return repo.page(repo.user_stmt(user_id), params, lambda rows: [payment_out(p) for p in rows])
 
 
-def list_payments(db: Session, params: PageParams, *, status: str | None, reference: str | None) -> dict[str, Any]:
+def list_payments(db: Session, params: PageParams, *, status: str | None, reference: str | None,
+                  user_id: uuid.UUID | None = None) -> dict[str, Any]:
     repo = PaymentRepository(db)
-    return repo.page(repo.admin_stmt(status=status, reference=reference), params,
+    return repo.page(repo.admin_stmt(status=status, reference=reference, user_id=user_id), params,
                      lambda rows: [payment_out(p) for p in rows])
 
 
@@ -146,6 +147,93 @@ def finance_report(db: Session, days: int) -> dict[str, Any]:
         "daily": [{"day": d.isoformat(), "payments": c, "gross_kobo": int(s or 0)}
                   for d, c, s in payments.daily_since(since)],
     }
+
+
+def payment_detail(db: Session, payment_id: uuid.UUID) -> dict[str, Any]:
+    """Everything finance needs to resolve a payment query on one screen."""
+    p = PaymentRepository(db).get(payment_id)
+    if p is None:
+        raise NotFound("Payment not found.")
+    return {"payment": payment_out(p),
+            "refunds": [refund_out(r) for r in RefundRepository(db).for_order(p.order_id) if r.payment_id == p.id],
+            "reconciliation_cases": CaseRepository(db).for_payment(p.id),
+            "webhook_events": WebhookEventRepository(db).for_reference(p.reference)}
+
+
+def admin_verify_payment(db: Session, actor_id: uuid.UUID, payment_id: uuid.UUID) -> dict[str, Any]:
+    """Ask Paystack for the authoritative status now and apply it (e.g. "I paid but got nothing").
+    Uses the same server-to-server path as webhooks, so it can never mark an unpaid order as paid."""
+    if PaymentRepository(db).get(payment_id) is None:
+        raise NotFound("Payment not found.")
+    outcome = reconcile_payment(db, payment_id)
+    audit.record(db, action="payments.manual_verification", actor_id=actor_id, resource_type="payment",
+                 resource_id=payment_id, details={"outcome": outcome})
+    db.commit()
+    return {"outcome": outcome, "payment": payment_out(PaymentRepository(db).get(payment_id))}
+
+
+def get_refund(db: Session, refund_id: uuid.UUID) -> dict[str, Any]:
+    r = RefundRepository(db).get(refund_id)
+    if r is None:
+        raise NotFound("Refund not found.")
+    return refund_out(r)
+
+
+def admin_sync_refund(db: Session, actor_id: uuid.UUID, refund_id: uuid.UUID) -> dict[str, Any]:
+    """Re-check a PROCESSING refund with the provider and apply the result."""
+    r = RefundRepository(db).get(refund_id)
+    if r is None:
+        raise NotFound("Refund not found.")
+    if r.status != RefundStatus.PROCESSING:
+        raise Conflict("Only refunds being processed can be re-checked.", code="REFUND_NOT_PROCESSING",
+                       details={"status": r.status})
+    sync_refund(db, refund_id)
+    audit.record(db, action="refunds.manual_sync", actor_id=actor_id, resource_type="refund", resource_id=refund_id)
+    db.commit()
+    return {"refund": get_refund(db, refund_id)}
+
+
+def get_case(db: Session, case_id: uuid.UUID) -> ReconciliationCase:
+    case = CaseRepository(db).get(case_id)
+    if case is None:
+        raise NotFound("Reconciliation case not found.")
+    return case
+
+
+def list_webhook_events(db: Session, params: PageParams, *, status: str | None, reference: str | None,
+                        event_type: str | None) -> dict[str, Any]:
+    repo = WebhookEventRepository(db)
+    return repo.page(repo.stmt(status=status, reference=reference, event_type=event_type), params)
+
+
+def get_webhook_event(db: Session, event_id: uuid.UUID) -> Any:
+    ev = WebhookEventRepository(db).get(event_id)
+    if ev is None:
+        raise NotFound("Webhook event not found.")
+    return ev
+
+
+def reprocess_webhook_event(db: Session, actor_id: uuid.UUID, event_id: uuid.UUID) -> Any:
+    """Re-run an IGNORED event (e.g. it arrived before the payment it refers to was recorded). Processing always
+    re-verifies with the provider before changing state, so replaying an event is safe."""
+    events = WebhookEventRepository(db)
+    ev = events.get_for_update(event_id)
+    if ev is None:
+        raise NotFound("Webhook event not found.")
+    if ev.status == "PROCESSED":
+        raise Conflict("Event was already processed successfully.", code="ALREADY_PROCESSED")
+    ev.status, ev.note, ev.processed_at = "RECEIVED", None, None
+    audit.record(db, action="payments.webhook_reprocessed", actor_id=actor_id, resource_type="webhook_event",
+                 resource_id=ev.id)
+    db.commit()
+    process_webhook_event(db, event_id)
+    return events.get(event_id)
+
+
+def work_queue_counts(db: Session) -> dict[str, int]:
+    return {"open_reconciliation_cases": CaseRepository(db).open_count(),
+            "refunds_awaiting_action": RefundRepository(db).open_count(),
+            "webhooks_ignored": WebhookEventRepository(db).count_status("IGNORED")}
 
 
 def run_reconciliation_as(db: Session, actor_id: uuid.UUID) -> dict[str, int]:

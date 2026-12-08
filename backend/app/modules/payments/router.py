@@ -18,7 +18,19 @@ from app.modules.commerce.schemas import DiscountIn, DiscountOut, DiscountUpdate
 from app.modules.payments import service
 from app.modules.payments.guards import customer_financial, staff_financial
 from app.modules.payments.idempotency import idempotency_key, run_idempotent
-from app.modules.payments.schemas import CaseOut, PaymentOut, RefundDecisionIn, RefundIn, RefundOut, ResolveIn
+from app.modules.payments.schemas import (
+    CaseOut,
+    OrderCancelIn,
+    PaymentDetailOut,
+    PaymentOut,
+    RefundDecisionIn,
+    RefundIn,
+    RefundOut,
+    RefundSyncOut,
+    ResolveIn,
+    VerifyOutcomeOut,
+    WebhookEventOut,
+)
 
 router = APIRouter(tags=["payments"])
 webhook_router = APIRouter(tags=["webhooks"])
@@ -112,9 +124,9 @@ def admin_order_detail(order_id: uuid.UUID, principal: Principal = Depends(requi
 
 @admin_router.get("/payments", response_model=Page[PaymentOut])
 def admin_payments(params: PageParams = Depends(), status: str | None = Query(None, pattern="^[A-Z_]{3,24}$"),
-                   reference: str | None = Query(None, max_length=64),
+                   reference: str | None = Query(None, max_length=64), user_id: uuid.UUID | None = None,
                    principal: Principal = Depends(require_permission("payments.read_all")), db: Session = Depends(get_db)):
-    return service.list_payments(db, params, status=status, reference=reference)
+    return service.list_payments(db, params, status=status, reference=reference, user_id=user_id)
 
 
 @admin_router.get("/reconciliation", response_model=Page[CaseOut])
@@ -159,3 +171,68 @@ def create_discount(body: DiscountIn, principal: Principal = Depends(require_per
 def update_discount(discount_id: uuid.UUID, body: DiscountUpdate,
                     principal: Principal = Depends(require_permission("discounts.manage")), db: Session = Depends(get_db)):
     return commerce.update_discount(db, principal.user.id, discount_id, body.model_dump(exclude_unset=True))
+
+
+# ============================================================================ resolution tools
+@admin_router.get("/payments/{payment_id}", response_model=PaymentDetailOut)
+def admin_payment_detail(payment_id: uuid.UUID, principal: Principal = Depends(require_permission("payments.read_all")),
+                         db: Session = Depends(get_db)):
+    """Payment with its refunds, reconciliation cases and provider events."""
+    return service.payment_detail(db, payment_id)
+
+
+@admin_router.post("/payments/{payment_id}/verify", response_model=VerifyOutcomeOut)
+def admin_verify_payment(payment_id: uuid.UUID,
+                         principal: Principal = Depends(staff_financial("payments.reconcile", step_up=False)),
+                         db: Session = Depends(get_db)):
+    """Re-verify with Paystack now and apply the authoritative result (fulfils a paid order whose webhook was lost)."""
+    hit("admin_payment_verify", f"user:{principal.user.id}", 30, 60)
+    return service.admin_verify_payment(db, principal.user.id, payment_id)
+
+
+@admin_router.get("/refunds/{refund_id}", response_model=RefundOut)
+def admin_get_refund(refund_id: uuid.UUID, principal: Principal = Depends(require_permission("payments.read_all")),
+                     db: Session = Depends(get_db)):
+    return service.get_refund(db, refund_id)
+
+
+@admin_router.post("/refunds/{refund_id}/sync", response_model=RefundSyncOut)
+def admin_sync_refund(refund_id: uuid.UUID,
+                      principal: Principal = Depends(staff_financial("payments.reconcile", step_up=False)),
+                      db: Session = Depends(get_db)):
+    return service.admin_sync_refund(db, principal.user.id, refund_id)
+
+
+@admin_router.get("/reconciliation/{case_id}", response_model=CaseOut)
+def get_case(case_id: uuid.UUID, principal: Principal = Depends(require_permission("payments.reconcile")),
+             db: Session = Depends(get_db)):
+    return service.get_case(db, case_id)
+
+
+@admin_router.get("/webhooks", response_model=Page[WebhookEventOut])
+def list_webhooks(params: PageParams = Depends(),
+                  status: Literal["RECEIVED", "PROCESSED", "IGNORED"] | None = None,
+                  reference: str | None = Query(None, max_length=64),
+                  event_type: str | None = Query(None, max_length=64, pattern="^[a-z_.]+$"),
+                  principal: Principal = Depends(require_permission("payments.reconcile")), db: Session = Depends(get_db)):
+    return service.list_webhook_events(db, params, status=status, reference=reference, event_type=event_type)
+
+
+@admin_router.get("/webhooks/{event_id}", response_model=WebhookEventOut)
+def get_webhook(event_id: uuid.UUID, principal: Principal = Depends(require_permission("payments.reconcile")),
+                db: Session = Depends(get_db)):
+    return service.get_webhook_event(db, event_id)
+
+
+@admin_router.post("/webhooks/{event_id}/reprocess", response_model=WebhookEventOut)
+def reprocess_webhook(event_id: uuid.UUID,
+                      principal: Principal = Depends(staff_financial("payments.reconcile", step_up=False)),
+                      db: Session = Depends(get_db)):
+    return service.reprocess_webhook_event(db, principal.user.id, event_id)
+
+
+@admin_router.post("/orders/{order_id}/cancel", response_model=OrderOut)
+def admin_cancel_order(order_id: uuid.UUID, body: OrderCancelIn,
+                       principal: Principal = Depends(require_permission("orders.manage")), db: Session = Depends(get_db)):
+    """Cancel an unpaid order for a customer (paid orders are reversed with a refund)."""
+    return commerce.order_out(db, commerce.admin_cancel_order(db, principal.user.id, order_id, body.reason))

@@ -16,8 +16,10 @@ from app.integrations.storage.provider import get_storage
 from app.modules.fulfilment import service
 from app.modules.fulfilment.schemas import (
     DownloadEventOut,
+    EntitlementAdminOut,
     EntitlementOut,
     EntitlementStatusIn,
+    ExtraDownloadsIn,
     GrantOut,
     RedeemIn,
 )
@@ -60,6 +62,36 @@ def set_status(entitlement_id: uuid.UUID, body: EntitlementStatusIn,
                db: Session = Depends(get_db)) -> EntitlementOut:
     e = service.set_entitlement_status(db, principal.user.id, entitlement_id, body.status, body.reason)
     return service.entitlements_out(db, [e])[0]
+
+
+@admin_router.get("/entitlements", response_model=Page[EntitlementAdminOut])
+def list_entitlements(params: PageParams = Depends(), user_id: uuid.UUID | None = None,
+                      order_id: uuid.UUID | None = None, product_id: uuid.UUID | None = None,
+                      status: Literal["ACTIVE", "REVOKED"] | None = None,
+                      watermark_status: Literal["PENDING", "READY"] | None = None,
+                      principal: Principal = Depends(require_permission("entitlements.read")),
+                      db: Session = Depends(get_db)):
+    return service.list_entitlements(db, params, user_id=user_id, order_id=order_id, product_id=product_id,
+                                     status=status, watermark_status=watermark_status)
+
+
+@admin_router.get("/entitlements/{entitlement_id}", response_model=EntitlementAdminOut)
+def get_entitlement(entitlement_id: uuid.UUID, principal: Principal = Depends(require_permission("entitlements.read")),
+                    db: Session = Depends(get_db)):
+    return service.get_entitlement_admin(db, entitlement_id)
+
+
+@admin_router.post("/entitlements/{entitlement_id}/extra-downloads", response_model=EntitlementAdminOut)
+def extra_downloads(entitlement_id: uuid.UUID, body: ExtraDownloadsIn,
+                    principal: Principal = Depends(require_permission("entitlements.manage")),
+                    db: Session = Depends(get_db)):
+    return service.grant_extra_downloads(db, principal.user.id, entitlement_id, body.additional, body.reason)
+
+
+@admin_router.post("/entitlements/{entitlement_id}/regenerate", response_model=EntitlementAdminOut, status_code=202)
+def regenerate(entitlement_id: uuid.UUID, principal: Principal = Depends(require_permission("entitlements.manage")),
+               db: Session = Depends(get_db)):
+    return service.regenerate_watermark(db, principal.user.id, entitlement_id)
 
 
 @admin_router.get("/downloads/events", response_model=Page[DownloadEventOut])

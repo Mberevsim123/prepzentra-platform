@@ -332,13 +332,17 @@ def request_password_reset(db: Session, email: str, ip: str | None) -> None:
     user = get_user_by_email(db, email)
     if user is None or user.status == UserStatus.DELETED:
         return
+    _issue_reset(db, user)
+    audit.record(db, action="identity.password_reset_request", actor_id=user.id, ip_address=ip)
+    db.commit()
+
+
+def _issue_reset(db: Session, user: User) -> None:
     tokens = OneTimeTokenRepository(db, ResetToken)
     tokens.invalidate_open(user.id, utcnow())
     token = generate_token()
     tokens.add(user.id, hash_token(token), utcnow() + timedelta(minutes=settings.RESET_TOKEN_MINUTES))
     emit(db, "user.password_reset_requested", {"user_id": user.id, "token_enc": encrypt_field(token, "outbox.token")})
-    audit.record(db, action="identity.password_reset_request", actor_id=user.id, ip_address=ip)
-    db.commit()
 
 
 def reset_password(db: Session, token: str, new_password: str, ip: str | None) -> None:
@@ -546,3 +550,83 @@ def create_user_with_roles(db: Session, *, email: str, password: str, roles: lis
     db.commit()
     db.refresh(user)
     return user
+
+
+# --------------------------------------------------------------------------- account support (administration)
+def _target(db: Session, actor: User, user_id: uuid.UUID, action: str) -> User:
+    user = get_user(db, user_id)
+    if user.id == actor.id:
+        raise Forbidden(f"You cannot {action} your own account here.", code="SELF_ACTION")
+    return user
+
+
+def admin_unlock(db: Session, actor: User, user_id: uuid.UUID) -> User:
+    """Clear a brute-force lockout (after confirming the customer's identity out of band)."""
+    user = _target(db, actor, user_id, "unlock")
+    user.failed_login_count, user.locked_until = 0, None
+    audit.record(db, action="identity.account_unlocked", actor_id=actor.id, resource_type="user", resource_id=user.id)
+    db.commit()
+    return user
+
+
+def admin_reset_mfa(db: Session, actor: User, user_id: uuid.UUID, reason: str) -> User:
+    """Lost authenticator: remove the factor and recovery codes and sign the user out everywhere. A privileged user
+    must enrol a new factor before they can act again; the user is alerted by e-mail."""
+    user = _target(db, actor, user_id, "reset MFA for")
+    MfaRepository(db).delete_for_user(user.id)
+    revoke_all_sessions(db, user.id, "mfa_reset")
+    emit(db, "user.security_alert", {"user_id": user.id, "reason": "mfa_reset_by_staff"})
+    audit.record(db, action="identity.mfa_reset", actor_id=actor.id, resource_type="user", resource_id=user.id,
+                 details={"reason": reason})
+    db.commit()
+    return user
+
+
+def admin_send_password_reset(db: Session, actor: User, user_id: uuid.UUID) -> None:
+    """E-mail the user a reset link. Staff never see or set the password."""
+    user = _target(db, actor, user_id, "reset the password of")
+    if user.status == UserStatus.DELETED:
+        raise Conflict("The account has been erased.", code="ACCOUNT_DELETED")
+    _issue_reset(db, user)
+    audit.record(db, action="identity.password_reset_sent_by_staff", actor_id=actor.id, resource_type="user",
+                 resource_id=user.id)
+    db.commit()
+
+
+def admin_resend_verification(db: Session, actor: User, user_id: uuid.UUID) -> None:
+    user = get_user(db, user_id)
+    if user.verified_at is not None:
+        raise Conflict("The e-mail address is already verified.", code="ALREADY_VERIFIED")
+    OneTimeTokenRepository(db, VerificationToken).invalidate_open(user.id, utcnow())
+    _issue_verification(db, user)
+    audit.record(db, action="identity.verification_resent_by_staff", actor_id=actor.id, resource_type="user",
+                 resource_id=user.id)
+    db.commit()
+
+
+def anonymise_user(db: Session, actor: User, user_id: uuid.UUID, reason: str) -> User:
+    """Erasure (NDPA right to deletion). Personal data on the account is removed irreversibly; the row is kept as a
+    tombstone so orders, payments and receipts (statutory financial records) keep their integrity. Staff accounts
+    must lose their privileged roles first, so an administrator can never be erased by mistake. Caller commits."""
+    user = _target(db, actor, user_id, "erase")
+    if _is_privileged(user):
+        raise Conflict("Remove the account's staff roles before erasing it.", code="PRIVILEGED_ACCOUNT")
+    if user.status == UserStatus.DELETED:
+        raise Conflict("The account has already been erased.", code="ACCOUNT_DELETED")
+    user.email = f"deleted-{user.id.hex}@deleted.invalid"
+    user.full_name = user.phone = user.region = user.state_of_origin = None
+    user.password_hash = hash_password(generate_token())  # unusable: nobody knows it
+    user.status, user.failed_login_count, user.locked_until = UserStatus.DELETED, 0, None
+    MfaRepository(db).delete_for_user(user.id)
+    for model in (VerificationToken, ResetToken):
+        OneTimeTokenRepository(db, model).invalidate_open(user.id, utcnow())
+    revoke_all_sessions(db, user.id, "account_erased")
+    audit.record(db, action="identity.account_erased", actor_id=actor.id, resource_type="user", resource_id=user.id,
+                 details={"reason": reason})
+    return user
+
+
+def user_has_permission(db: Session, user_id: uuid.UUID, permission: str) -> bool:
+    user = UserRepository(db).get(user_id)
+    return bool(user and user.status == UserStatus.ACTIVE
+                and any(p.code == permission for r in user.roles for p in r.permissions))

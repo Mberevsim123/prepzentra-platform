@@ -60,6 +60,21 @@ class EntitlementRepository(Repository[Entitlement]):
         return self.all(select(Entitlement).where(Entitlement.user_id == user_id))
 
 
+    def admin_stmt(self, *, user_id: uuid.UUID | None, order_id: uuid.UUID | None, product_id: uuid.UUID | None,
+                   status: str | None, watermark_status: str | None) -> Select:
+        stmt = select(Entitlement)
+        for col, value in ((Entitlement.user_id, user_id), (Entitlement.order_id, order_id),
+                           (Entitlement.product_id, product_id), (Entitlement.status, status),
+                           (Entitlement.watermark_status, watermark_status)):
+            if value is not None:
+                stmt = stmt.where(col == value)
+        return stmt.order_by(Entitlement.created_at.desc())
+
+    def count_pending_watermarks(self) -> int:
+        return self.db.scalar(select(func.count()).select_from(Entitlement).where(
+            Entitlement.watermark_status == "PENDING", Entitlement.status == EntitlementStatus.ACTIVE)) or 0
+
+
 class GrantRepository(Repository[DownloadGrant]):
     model = DownloadGrant
 

@@ -235,6 +235,18 @@ def create_job_category(db: Session, actor_id: uuid.UUID, name: str) -> JobCateg
     return jc
 
 
+def rename_job_category(db: Session, actor_id: uuid.UUID, category_id: uuid.UUID, name: str) -> JobCategory:
+    """Renames keep the slug, so public filter URLs and bookmarks stay valid."""
+    jc = JobCategoryRepository(db).get_for_update(category_id)
+    if jc is None:
+        raise NotFound("Job category not found.")
+    old, jc.name = jc.name, plain_text(name)
+    audit.record(db, action="content.job_category_renamed", actor_id=actor_id, resource_type="job_category",
+                 resource_id=jc.id, details={"from": old, "to": jc.name})
+    db.commit()
+    return jc
+
+
 # ---------------------------------------------------------------------------- scheduled tasks
 def run_scheduled_publication(db: Session) -> int:
     due = JobRepository(db).due_scheduled_for_update(utcnow())

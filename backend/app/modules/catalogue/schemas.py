@@ -215,3 +215,16 @@ class PreviewIn(StrictModel):
     excerpt: str | None = Field(default=None, max_length=10_000)
     page_from: int | None = Field(default=None, ge=1, le=10_000)
     page_to: int | None = Field(default=None, ge=1, le=10_000)
+
+
+class FileRejectIn(StrictModel):
+    reason: str = Field(min_length=5, max_length=500)
+
+
+class ReviewQueueOut(ResponseModel):
+    """Everything in the materials workflow that is waiting for a human decision."""
+
+    files_ready_to_publish: list[FileOut]
+    files_failed_processing: list[FileOut]
+    rights_pending_review: list[RightsOut]
+    previews_awaiting_approval: list[PreviewOut]

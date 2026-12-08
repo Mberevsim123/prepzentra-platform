@@ -110,6 +110,18 @@ def job_revisions(job_id: uuid.UUID, principal: Principal = Depends(require_perm
     return service.revisions(db, "job", job_id)
 
 
+@admin_router.get("/job-categories", response_model=list[JobCategoryOut])
+def admin_job_categories(principal: Principal = Depends(require_permission("jobs.create")),
+                         db: Session = Depends(get_db)):
+    return service.list_job_categories(db)
+
+
+@admin_router.patch("/job-categories/{category_id}", response_model=JobCategoryOut)
+def rename_job_category(category_id: uuid.UUID, body: JobCategoryIn,
+                        principal: Principal = Depends(require_permission("jobs.publish")), db: Session = Depends(get_db)):
+    return service.rename_job_category(db, principal.user.id, category_id, body.name)
+
+
 @admin_router.post("/job-categories", response_model=JobCategoryOut, status_code=201)
 def create_job_category(body: JobCategoryIn, principal: Principal = Depends(require_permission("jobs.publish")),
                         db: Session = Depends(get_db)):

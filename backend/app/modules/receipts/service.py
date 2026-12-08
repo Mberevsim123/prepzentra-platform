@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.exceptions import Conflict, NotFound
 from app.core.schemas import PageParams
 from app.core.time import utcnow
+from app.events.outbox import emit
 from app.modules.audit import service as audit
 from app.modules.receipts.models import Receipt
 from app.modules.receipts.repository import ReceiptRepository
@@ -98,3 +99,27 @@ def download_receipt(db: Session, receipt_id: uuid.UUID, actor_id: uuid.UUID, re
     audit.record(db, action="receipts.downloaded", actor_id=actor_id, resource_type="receipt", resource_id=r.id)
     db.commit()
     return ReceiptFile(object_key=r.object_key, filename=f"{r.receipt_number}.pdf", checksum=r.checksum)
+
+
+# ------------------------------------------------------------------------------------------ administration
+def list_receipts(db: Session, params: PageParams, **filters: Any) -> dict[str, Any]:
+    repo = ReceiptRepository(db)
+    return repo.page(repo.admin_stmt(**filters), params, lambda rows: [receipt_out(r) for r in rows])
+
+
+def regenerate_receipt(db: Session, actor_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptOut:
+    """Re-render the PDF from the immutable snapshot (failed generation, lost object). The receipt number, amounts
+    and snapshot never change — the database trigger forbids it."""
+    r = ReceiptRepository(db).get_for_update(receipt_id)
+    if r is None:
+        raise NotFound("Receipt not found.")
+    r.generation_status = "PENDING"
+    emit(db, "receipt.issued", {"receipt_id": r.id, "user_id": r.user_id}, dedupe_key=f"receipt.regenerate:{uuid.uuid4()}")
+    audit.record(db, action="receipts.regeneration_requested", actor_id=actor_id, resource_type="receipt",
+                 resource_id=r.id)
+    db.commit()
+    return receipt_out(r)
+
+
+def pending_receipt_count(db: Session) -> int:
+    return ReceiptRepository(db).count_not_generated()

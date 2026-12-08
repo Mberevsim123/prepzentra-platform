@@ -6,6 +6,7 @@ Deliberately free of application imports so it can run inside an isolated, resou
 
 from __future__ import annotations
 
+import html
 import io
 from typing import Any
 
@@ -137,6 +138,11 @@ def render_receipt(snapshot: dict[str, Any]) -> bytes:
     def naira(kobo: int) -> str:
         return f"NGN {kobo / 100:,.2f}"
 
+    def markup(value: Any) -> str:
+        # Paragraph parses XML-like markup: every interpolated value is escaped. unescape() first keeps receipts
+        # whose immutable snapshots were stored HTML-escaped by earlier releases rendering correctly.
+        return html.escape(html.unescape(str(value or "")), quote=False)
+
     styles = getSampleStyleSheet()
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm,
@@ -144,8 +150,8 @@ def render_receipt(snapshot: dict[str, Any]) -> bytes:
                             author=snapshot["seller"]["name"])
     seller, buyer = snapshot["seller"], snapshot["buyer"]
     story: list[Any] = [
-        Paragraph(f"<b>{seller['name']}</b> — Payment Receipt", styles["Title"]),
-        Paragraph(f"Receipt No: <b>{snapshot['receipt_number']}</b>", styles["Normal"]),
+        Paragraph(f"<b>{markup(seller['name'])}</b> — Payment Receipt", styles["Title"]),
+        Paragraph(f"Receipt No: <b>{markup(snapshot['receipt_number'])}</b>", styles["Normal"]),
         Paragraph(f"Issued: {snapshot['issued_at'][:19].replace('T', ' ')} UTC", styles["Normal"]),
         Spacer(1, 6 * mm),
     ]
@@ -161,7 +167,7 @@ def render_receipt(snapshot: dict[str, Any]) -> bytes:
     story += [t, Spacer(1, 6 * mm)]
     rows = [["Item", "Price", "Discount", "Amount"]]
     for item in snapshot["items"]:
-        rows.append([Paragraph(item["title"], styles["Normal"]), naira(item["unit_price_kobo"]),
+        rows.append([Paragraph(markup(item["title"]), styles["Normal"]), naira(item["unit_price_kobo"]),
                      naira(item["discount_kobo"]), naira(item["line_total_kobo"])])
     rows += [["", "", "Subtotal", naira(snapshot["subtotal_kobo"])],
              ["", "", "Discount", naira(snapshot["discount_kobo"])],
@@ -173,7 +179,7 @@ def render_receipt(snapshot: dict[str, Any]) -> bytes:
         ("LINEBELOW", (0, 0), (-1, -4), 0.25, colors.grey), ("FONT", (2, -1), (-1, -1), "Helvetica-Bold"),
     ]))
     story += [items, Spacer(1, 8 * mm),
-              Paragraph(f"Currency: {snapshot['currency']}. {snapshot['tax']['note']}", styles["Italic"]),
+              Paragraph(f"Currency: {markup(snapshot['currency'])}. {markup(snapshot['tax']['note'])}", styles["Italic"]),
               Paragraph("Card details are never stored or shown on this receipt.", styles["Italic"])]
     doc.build(story)
     return buf.getvalue()

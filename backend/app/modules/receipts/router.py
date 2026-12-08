@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from app.modules.receipts import service
 from app.modules.receipts.schemas import ReceiptOut
 
 router = APIRouter(tags=["receipts"])
+admin_router = APIRouter(prefix="/admin", tags=["admin: receipts"])
 
 
 @router.get("/me/receipts", response_model=Page[ReceiptOut])
@@ -36,3 +38,18 @@ def download_receipt(receipt_id: uuid.UUID, principal: Principal = Depends(requi
                              headers={"Content-Disposition": f'attachment; filename="{f.filename}"',
                                       "X-Content-Checksum-SHA256": f.checksum or "",
                                       "Cache-Control": "private, no-store"})
+
+
+@admin_router.get("/receipts", response_model=Page[ReceiptOut])
+def admin_receipts(params: PageParams = Depends(), user_id: uuid.UUID | None = None, order_id: uuid.UUID | None = None,
+                   generation_status: Literal["PENDING", "GENERATED", "FAILED"] | None = None,
+                   receipt_number: str | None = Query(None, max_length=40),
+                   principal: Principal = Depends(require_permission("receipts.read_all")), db: Session = Depends(get_db)):
+    return service.list_receipts(db, params, user_id=user_id, order_id=order_id, generation_status=generation_status,
+                                 receipt_number=receipt_number)
+
+
+@admin_router.post("/receipts/{receipt_id}/regenerate", response_model=ReceiptOut, status_code=202)
+def regenerate_receipt(receipt_id: uuid.UUID, principal: Principal = Depends(require_permission("receipts.manage")),
+                       db: Session = Depends(get_db)):
+    return service.regenerate_receipt(db, principal.user.id, receipt_id)

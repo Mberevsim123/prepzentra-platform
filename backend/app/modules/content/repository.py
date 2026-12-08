@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, Select, and_, func, literal, or_, select, update
 
 from app.core.repository import Repository
-from app.core.text import contains_pattern
+from app.core.text import HEADLINE_OPTIONS, contains_pattern
 from app.modules.content.models import ContentRevision, ContentStatus, Job, JobCategory, Page
 
 
@@ -65,7 +65,7 @@ class JobRepository(Repository[Job]):
         return (select(literal("job").label("type"), Job.id.label("id"), Job.slug, Job.title, Job.summary,
                        func.ts_rank(Job.search_vector, tsq).label("rank"),
                        func.ts_headline("english", func.coalesce(Job.summary, Job.title), tsq,
-                                        "MaxWords=25, MinWords=8, StartSel=<mark>, StopSel=</mark>").label("snippet"),
+                                        HEADLINE_OPTIONS).label("snippet"),
                        literal(None).label("price_kobo"))
                 .where(public_job_filter(now), Job.search_vector.op("@@")(tsq)))
 

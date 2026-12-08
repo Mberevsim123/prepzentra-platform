@@ -93,3 +93,18 @@ def handle_delivery_webhook(db: Session, *, provider_message_id: str, event: str
                      details={"provider_message_id": provider_message_id})
     db.commit()
     return ok
+
+
+# ------------------------------------------------------------------------------------------ administration
+def list_notifications(db: Session, params: Any, **filters: Any) -> dict[str, Any]:
+    repo = NotificationRepository(db)
+    return repo.page(repo.stmt(**filters), params)
+
+
+def failed_delivery_count(db: Session) -> int:
+    return NotificationRepository(db).failed_count()
+
+
+def erase_user(db: Session, user_id: uuid.UUID) -> int:
+    """Data-subject erasure: drop the e-mail address from the delivery log (caller commits)."""
+    return NotificationRepository(db).erase_recipient(user_id, "erased")

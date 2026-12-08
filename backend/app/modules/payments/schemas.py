@@ -71,3 +71,36 @@ class CaseOut(ResponseModel):
     resolution_action: str | None
     created_at: datetime
     resolved_at: datetime | None
+
+
+class WebhookEventOut(ResponseModel):
+    id: uuid.UUID
+    provider: str
+    event_type: str
+    reference: str | None
+    status: str
+    note: str | None
+    payload: dict[str, Any]
+    payload_hash: str
+    received_at: datetime
+    processed_at: datetime | None
+
+
+class OrderCancelIn(StrictModel):
+    reason: str = Field(min_length=5, max_length=500)
+
+
+class PaymentDetailOut(ResponseModel):
+    payment: PaymentOut
+    refunds: list[RefundOut]
+    reconciliation_cases: list[CaseOut]
+    webhook_events: list[WebhookEventOut]
+
+
+class VerifyOutcomeOut(ResponseModel):
+    outcome: str
+    payment: PaymentOut
+
+
+class RefundSyncOut(ResponseModel):
+    refund: RefundOut

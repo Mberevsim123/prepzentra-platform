@@ -24,6 +24,7 @@ from app.modules.catalogue.schemas import (
     EmployerOut,
     EmployerUpdate,
     FileOut,
+    FileRejectIn,
     InstitutionIn,
     InstitutionOut,
     InstitutionUpdate,
@@ -34,6 +35,7 @@ from app.modules.catalogue.schemas import (
     ProductIn,
     ProductPublicOut,
     ProductUpdate,
+    ReviewQueueOut,
     RightsIn,
     RightsOut,
     RightsReviewIn,
@@ -193,6 +195,18 @@ def archive_product(product_id: uuid.UUID, principal: Principal = Depends(requir
     return service.product_out(db, service.archive_product(db, principal.user.id, product_id), admin=True)
 
 
+@admin_router.post("/products/{product_id}/restore", response_model=ProductAdminOut)
+def restore_product(product_id: uuid.UUID, principal: Principal = Depends(require_permission("products.publish")),
+                    db: Session = Depends(get_db)):
+    return service.product_out(db, service.restore_product(db, principal.user.id, product_id), admin=True)
+
+
+@admin_router.get("/review-queue", response_model=ReviewQueueOut)
+def review_queue(principal: Principal = Depends(require_permission("products.read")), db: Session = Depends(get_db)):
+    """Materials awaiting a decision: files to publish or retry, rights to review, previews to approve."""
+    return service.review_queue(db)
+
+
 @admin_router.put("/products/{product_id}/image", response_model=ProductImageOut)
 async def upload_product_image(product_id: uuid.UUID, file: UploadFile = File(...),
                                principal: Principal = Depends(require_permission("products.update")),
@@ -239,6 +253,28 @@ def publish_file(file_id: uuid.UUID, principal: Principal = Depends(require_perm
     return service.publish_file(db, principal.user.id, file_id)
 
 
+@admin_router.get("/files/{file_id}/content")
+def review_file_content(file_id: uuid.UUID, principal: Principal = Depends(require_permission("products.read")),
+                        db: Session = Depends(get_db)) -> StreamingResponse:
+    """Open the sanitised copy of an uploaded file for content review (audited)."""
+    f = service.review_file_content(db, principal.user.id, file_id)
+    return StreamingResponse(get_storage().stream(f.object_key), media_type="application/pdf",
+                             headers={"Content-Disposition": f'inline; filename="{f.filename}"',
+                                      "Cache-Control": "private, no-store", "X-Content-Checksum-SHA256": f.sha256 or ""})
+
+
+@admin_router.post("/files/{file_id}/reject", response_model=FileOut)
+def reject_file(file_id: uuid.UUID, body: FileRejectIn,
+                principal: Principal = Depends(require_permission("products.publish")), db: Session = Depends(get_db)):
+    return service.reject_file(db, principal.user.id, file_id, body.reason)
+
+
+@admin_router.post("/files/{file_id}/rescan", response_model=FileOut, status_code=status.HTTP_202_ACCEPTED)
+def rescan_file(file_id: uuid.UUID, principal: Principal = Depends(require_permission("products.update")),
+                db: Session = Depends(get_db)):
+    return service.rescan_file(db, principal.user.id, file_id)
+
+
 # ============================================================================ rights & previews
 @admin_router.post("/products/{product_id}/rights", response_model=RightsOut, status_code=201)
 def submit_rights(product_id: uuid.UUID, body: RightsIn,
@@ -268,3 +304,15 @@ def create_preview(product_id: uuid.UUID, body: PreviewIn,
 def approve_preview(preview_id: uuid.UUID, principal: Principal = Depends(require_permission("products.publish")),
                     db: Session = Depends(get_db)):
     return service.preview_out(service.approve_preview(db, principal.user.id, preview_id))
+
+
+@admin_router.get("/products/{product_id}/previews", response_model=list[PreviewOut])
+def list_previews(product_id: uuid.UUID, principal: Principal = Depends(require_permission("products.read")),
+                  db: Session = Depends(get_db)):
+    return service.list_previews(db, product_id)
+
+
+@admin_router.post("/previews/{preview_id}/withdraw", response_model=PreviewOut)
+def withdraw_preview(preview_id: uuid.UUID, principal: Principal = Depends(require_permission("products.publish")),
+                     db: Session = Depends(get_db)):
+    return service.preview_out(service.withdraw_preview(db, principal.user.id, preview_id))

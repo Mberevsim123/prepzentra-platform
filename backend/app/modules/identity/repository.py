@@ -131,6 +131,10 @@ class MfaRepository(Repository[MfaFactor]):
         self.db.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user_id))
         self.db.add_all([MfaRecoveryCode(user_id=user_id, code_hash=h) for h in code_hashes])
 
+    def delete_for_user(self, user_id: uuid.UUID) -> None:
+        self.db.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user_id))
+        self.db.execute(delete(MfaFactor).where(MfaFactor.user_id == user_id))
+
     def unused_recovery_code_for_update(self, user_id: uuid.UUID, code_hash: str) -> MfaRecoveryCode | None:
         return self.db.scalar(select(MfaRecoveryCode).where(
             MfaRecoveryCode.user_id == user_id, MfaRecoveryCode.code_hash == code_hash,

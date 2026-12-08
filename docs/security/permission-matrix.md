@@ -24,12 +24,19 @@ Deny by default. Every privileged permission additionally requires an MFA-verifi
 | `refunds.approve` | Approve or reject refunds |  |  |  | ✓ |  |  |  |
 | `receipts.read_own` | Read own receipts | ✓ |  |  |  |  |  |  |
 | `receipts.read_all` | Read all receipts |  |  |  | ✓ | ✓ |  |  |
+| `receipts.manage` | Regenerate receipt documents |  |  |  | ✓ |  | ✓ |  |
+| `orders.manage` | Cancel unpaid orders on a customer's behalf |  |  |  | ✓ | ✓ |  |  |
 | `reports.read` | Read financial and operational reports |  |  |  | ✓ |  | ✓ |  |
 | `discounts.manage` | Manage discount codes |  |  |  | ✓ |  |  |  |
 | `downloads.redeem` | Create and redeem download grants for own entitlements | ✓ |  |  |  |  |  |  |
-| `entitlements.manage` | Revoke or restore entitlements |  |  |  |  |  | ✓ |  |
+| `entitlements.read` | Read all customer entitlements |  |  |  | ✓ | ✓ | ✓ |  |
+| `entitlements.manage` | Revoke/restore entitlements, grant extra downloads, regenerate files |  |  |  |  |  | ✓ |  |
 | `users.read` | Read customer accounts |  |  |  |  | ✓ | ✓ |  |
-| `users.manage` | Suspend/reactivate accounts and revoke sessions |  |  |  |  |  | ✓ |  |
+| `users.manage` | Suspend/reactivate accounts, revoke sessions, resend verification |  |  |  |  |  | ✓ |  |
+| `users.security` | Unlock accounts, reset MFA and send password resets |  |  |  |  |  | ✓ |  |
+| `privacy.manage` | Fulfil data-subject access and erasure requests |  |  |  |  |  | ✓ |  |
+| `notifications.read` | Read the e-mail delivery log |  |  |  |  | ✓ | ✓ |  |
+| `admin.access` | Open the staff dashboard |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `roles.assign` | Assign and remove roles |  |  |  |  |  | ✓ |  |
 | `audit.read` | Read audit records |  |  |  |  |  |  | ✓ |
 | `support.manage` | Handle support requests |  |  |  |  | ✓ | ✓ |  |

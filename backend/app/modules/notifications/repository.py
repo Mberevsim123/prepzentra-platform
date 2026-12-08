@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.repository import Repository
@@ -30,3 +30,20 @@ class NotificationRepository(Repository[Notification]):
 
     def for_user(self, user_id: uuid.UUID) -> list[Notification]:
         return self.all(select(Notification).where(Notification.user_id == user_id))
+
+    def stmt(self, *, user_id: uuid.UUID | None, status: str | None, template: str | None) -> Select:
+        stmt = select(Notification)
+        for col, value in ((Notification.user_id, user_id), (Notification.status, status),
+                           (Notification.template, template)):
+            if value is not None:
+                stmt = stmt.where(col == value)
+        return stmt.order_by(Notification.created_at.desc())
+
+    def failed_count(self) -> int:
+        return self.db.scalar(select(func.count()).select_from(Notification).where(
+            Notification.status.in_(("FAILED", "BOUNCED", "COMPLAINED")))) or 0
+
+    def erase_recipient(self, user_id: uuid.UUID, placeholder: str) -> int:
+        # ORM-level UPDATE so the placeholder is encrypted like every other recipient value.
+        return self.db.execute(update(Notification).where(Notification.user_id == user_id)
+                               .values(recipient=placeholder)).rowcount or 0

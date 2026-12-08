@@ -47,3 +47,14 @@ class DownloadEventOut(BaseModel):
     detail: str | None
     ip_address: str | None
     created_at: str
+
+
+class EntitlementAdminOut(EntitlementOut):
+    user_id: str
+    watermark_status: str
+    revoke_reason: str | None
+
+
+class ExtraDownloadsIn(StrictModel):
+    additional: int = Field(ge=1, le=20, description="Downloads to add to the current limit (total capped at 100)")
+    reason: str = Field(min_length=5, max_length=200)

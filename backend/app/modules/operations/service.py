@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import BadRequest, NotFound
+from app.core.exceptions import BadRequest, Conflict, NotFound
 from app.core.logging import get_logger
 from app.core.redis import get_redis
 from app.core.schemas import PageParams
@@ -73,9 +73,38 @@ def my_support_requests(db: Session, user_id: uuid.UUID) -> list[SupportRequest]
     return SupportRepository(db).recent_for_user(user_id)
 
 
-def list_support_requests(db: Session, params: PageParams, status: str | None) -> dict[str, Any]:
+def list_support_requests(db: Session, params: PageParams, status: str | None, **filters: Any) -> dict[str, Any]:
     repo = SupportRepository(db)
-    return repo.page(repo.admin_stmt(status), params)
+    return repo.page(repo.admin_stmt(status=status, **filters), params)
+
+
+def get_support_request(db: Session, request_id: uuid.UUID) -> SupportRequest:
+    req = SupportRepository(db).get(request_id)
+    if req is None:
+        raise NotFound("Support request not found.")
+    return req
+
+
+def assign_support_request(db: Session, actor_id: uuid.UUID, request_id: uuid.UUID,
+                           assignee_id: uuid.UUID) -> SupportRequest:
+    from app.modules.identity import service as identity
+
+    if not identity.user_has_permission(db, assignee_id, "support.manage"):
+        raise Conflict("The assignee must be an active member of support staff.", code="INVALID_ASSIGNEE")
+    req = SupportRepository(db).get_for_update(request_id)
+    if req is None:
+        raise NotFound("Support request not found.")
+    req.assigned_to = assignee_id
+    if req.status == "OPEN":
+        req.status = "IN_PROGRESS"
+    audit.record(db, action="support.request_assigned", actor_id=actor_id, resource_type="support_request",
+                 resource_id=req.id, details={"assignee_id": str(assignee_id)})
+    db.commit()
+    return req
+
+
+def open_support_count(db: Session) -> int:
+    return SupportRepository(db).open_count()
 
 
 def update_support_request(db: Session, actor_id: uuid.UUID, request_id: uuid.UUID, status: str,
@@ -97,7 +126,7 @@ def _rows(items: list[Any], *cols: str) -> list[dict[str, Any]]:
     return [{c: (str(getattr(r, c)) if getattr(r, c) is not None else None) for c in cols} for r in items]
 
 
-def data_export(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
+def data_export(db: Session, user_id: uuid.UUID, actor_id: uuid.UUID | None = None) -> dict[str, Any]:
     """Machine-readable copy of the personal data held about the user (data access / portability right).
     Each module exposes its own export query; this function only composes them."""
     from app.modules.commerce import service as commerce
@@ -125,7 +154,9 @@ def data_export(db: Session, user_id: uuid.UUID) -> dict[str, Any]:
         "support_requests": _rows(SupportRepository(db).recent_for_user(user_id, limit=1000), "id", "category",
                                   "subject", "status", "created_at"),
     }
-    audit.record(db, action="privacy.data_export", actor_id=user_id)
+    # Staff-fulfilled requests (actor ≠ subject) are recorded as such for the DSAR register.
+    audit.record(db, action="privacy.data_export" if actor_id in (None, user_id) else "privacy.data_export_by_staff",
+                 actor_id=actor_id or user_id, resource_type="user", resource_id=user_id)
     db.commit()
     return out
 
@@ -142,3 +173,24 @@ def request_deletion(db: Session, user_id: uuid.UUID, confirm: bool, reason: str
                  resource_id=req.id)
     db.commit()
     return req
+
+
+def erase_account(db: Session, actor: Any, user_id: uuid.UUID, reason: str,
+                  support_request_id: uuid.UUID | None) -> dict[str, Any]:
+    """Fulfil an erasure request across modules in ONE transaction: identity tombstone, e-mail delivery log, support
+    free text. Orders, payments, receipts and their buyer snapshots are retained as statutory financial records."""
+    from app.modules.identity import service as identity
+    from app.modules.notifications import service as notifications
+
+    identity.anonymise_user(db, actor, user_id, reason)
+    erased = {"notifications": notifications.erase_user(db, user_id),
+              "support_requests": SupportRepository(db).erase_for_user(user_id)}
+    if support_request_id is not None:
+        req = SupportRepository(db).get_for_update(support_request_id)
+        if req is not None and req.category == "data_request":
+            req.status, req.resolution, req.assigned_to = "RESOLVED", "Account erased.", actor.id
+    audit.record(db, action="privacy.erasure_completed", actor_id=actor.id, resource_type="user", resource_id=user_id,
+                 details=erased)
+    db.commit()
+    return {"user_id": str(user_id), "status": "DELETED", "erased": erased,
+            "retained": ["orders", "payments", "refunds", "receipts", "audit_events", "consent_records"]}

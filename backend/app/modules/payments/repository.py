@@ -52,8 +52,10 @@ class PaymentRepository(Repository[Payment]):
     def user_stmt(self, user_id: uuid.UUID) -> Select:
         return select(Payment).where(Payment.user_id == user_id).order_by(Payment.created_at.desc())
 
-    def admin_stmt(self, *, status: str | None, reference: str | None) -> Select:
+    def admin_stmt(self, *, status: str | None, reference: str | None, user_id: uuid.UUID | None = None) -> Select:
         stmt = select(Payment)
+        if user_id:
+            stmt = stmt.where(Payment.user_id == user_id)
         if status:
             stmt = stmt.where(Payment.status == status)
         if reference:
@@ -116,8 +118,30 @@ class WebhookEventRepository(Repository[WebhookEvent]):
                                .returning(WebhookEvent.id)).scalar_one_or_none()
 
 
+    def stmt(self, *, status: str | None, reference: str | None, event_type: str | None) -> Select:
+        stmt = select(WebhookEvent)
+        if status:
+            stmt = stmt.where(WebhookEvent.status == status)
+        if reference:
+            stmt = stmt.where(WebhookEvent.reference == reference)
+        if event_type:
+            stmt = stmt.where(WebhookEvent.event_type == event_type)
+        return stmt.order_by(WebhookEvent.received_at.desc())
+
+    def count_status(self, status: str) -> int:
+        return self.db.scalar(select(func.count()).select_from(WebhookEvent).where(WebhookEvent.status == status)) or 0
+
+    def for_reference(self, reference: str) -> list[WebhookEvent]:
+        return self.all(select(WebhookEvent).where(WebhookEvent.reference == reference)
+                        .order_by(WebhookEvent.received_at))
+
+
 class CaseRepository(Repository[ReconciliationCase]):
     model = ReconciliationCase
+
+    def for_payment(self, payment_id: uuid.UUID) -> list[ReconciliationCase]:
+        return self.all(select(ReconciliationCase).where(ReconciliationCase.payment_id == payment_id)
+                        .order_by(ReconciliationCase.created_at))
 
     def open_case(self, kind: str, payment_id: uuid.UUID) -> ReconciliationCase | None:
         return self.db.scalar(select(ReconciliationCase).where(ReconciliationCase.kind == kind,

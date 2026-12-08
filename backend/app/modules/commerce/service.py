@@ -302,18 +302,34 @@ def consume_discount(db: Session, order: Order) -> None:
     red.status = "CONSUMED"
 
 
-def cancel_order(db: Session, user_id: uuid.UUID, order_id: uuid.UUID) -> Order:
-    order = OrderRepository(db).owned_for_update(order_id, user_id)
-    if order is None:
-        raise NotFound("Order not found.")
+def _cancel(db: Session, order: Order, actor_id: uuid.UUID, reason: str | None) -> Order:
     if _has_active_payment(db, order.id):
         raise Conflict("A payment for this order is in progress.", code="PAYMENT_IN_PROGRESS")
     transition_order(order, OrderStatus.CANCELLED)
     order.cancelled_at = utcnow()
     release_discount(db, order)
-    audit.record(db, action="commerce.order_cancelled", actor_id=user_id, resource_type="order", resource_id=order.id)
+    audit.record(db, action="commerce.order_cancelled", actor_id=actor_id, resource_type="order", resource_id=order.id,
+                 details={"reason": reason} if reason else None)
     db.commit()
     return order
+
+
+def cancel_order(db: Session, user_id: uuid.UUID, order_id: uuid.UUID) -> Order:
+    order = OrderRepository(db).owned_for_update(order_id, user_id)
+    if order is None:
+        raise NotFound("Order not found.")
+    return _cancel(db, order, user_id, None)
+
+
+def admin_cancel_order(db: Session, actor_id: uuid.UUID, order_id: uuid.UUID, reason: str) -> Order:
+    """Staff cancel an unpaid order on the customer's behalf (paid orders are reversed by refund, never here)."""
+    order = OrderRepository(db).get_for_update(order_id)
+    if order is None:
+        raise NotFound("Order not found.")
+    if order.status != OrderStatus.PENDING_PAYMENT:
+        raise Conflict("Only orders awaiting payment can be cancelled; use a refund for paid orders.",
+                       code="ORDER_NOT_CANCELLABLE", details={"status": order.status})
+    return _cancel(db, order, actor_id, plain_text(reason))
 
 
 def expire_orders(db: Session) -> int:

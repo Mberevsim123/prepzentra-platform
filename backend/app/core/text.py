@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 import secrets
 import unicodedata
@@ -27,9 +28,25 @@ def _nofollow(attrs, new=False):  # type: ignore[no-untyped-def]
 
 
 def plain_text(value: str | None) -> str | None:
+    """Strip markup and store TRUE plain text ("A & B", not "A &amp; B"). Output encoding is the renderer's job:
+    JSON consumers escape on display, e-mail templates and receipt PDFs escape explicitly, and search snippets are
+    escaped in the search service (see HIGHLIGHT_START)."""
     if value is None:
         return None
-    return bleach.clean(value, tags=[], strip=True).strip()
+    return html.unescape(bleach.clean(value, tags=[], strip=True)).strip()
+
+
+# ts_headline highlight markers: neutral tokens that survive HTML-escaping, swapped for <mark> afterwards.
+HIGHLIGHT_START, HIGHLIGHT_STOP = "\u27e6", "\u27e7"
+HEADLINE_OPTIONS = f"MaxWords=25, MinWords=8, StartSel={HIGHLIGHT_START}, StopSel={HIGHLIGHT_STOP}"
+
+
+def safe_snippet(raw: str | None) -> str | None:
+    """HTML-escape a ts_headline result, then turn the markers into <mark> — the only markup a snippet may carry."""
+    if raw is None:
+        return None
+    escaped = html.escape(raw, quote=True)
+    return escaped.replace(HIGHLIGHT_START, "<mark>").replace(HIGHLIGHT_STOP, "</mark>")
 
 
 def contains_pattern(term: str) -> str:

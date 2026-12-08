@@ -43,11 +43,14 @@ from app.modules.catalogue.repository import (
     SluggedRepository,
 )
 from app.modules.catalogue.schemas import (
+    FileOut,
     PreviewOut,
     ProductAdminOut,
     ProductImageOut,
     ProductPublicOut,
     RefOut,
+    ReviewQueueOut,
+    RightsOut,
 )
 
 MIN_PUBLISHED_PRICE_KOBO = 5_000  # ₦50 — Paystack minimum charge
@@ -330,6 +333,20 @@ def archive_product(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID) -> 
     return p
 
 
+def restore_product(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID) -> Product:
+    """ARCHIVED → DRAFT. Selling again requires the normal publication checks (file, rights, price)."""
+    p = ProductRepository(db).get_for_update(product_id)
+    if p is None:
+        raise NotFound("Product not found.")
+    if p.status != ProductStatus.ARCHIVED:
+        raise Conflict("Only archived products can be restored.", code="NOT_ARCHIVED", details={"status": p.status})
+    p.status = ProductStatus.DRAFT
+    p.updated_by = actor_id
+    audit.record(db, action="catalogue.product_restored", actor_id=actor_id, resource_type="product", resource_id=p.id)
+    db.commit()
+    return p
+
+
 # ------------------------------------------------------------------------------------------- product image
 # Only raster formats identified by their magic bytes are accepted. SVG (script-capable) and anything whose
 # signature does not match is rejected; the stored type comes from the signature, never from the client.
@@ -476,6 +493,78 @@ def publish_file(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID) -> Produc
     return f
 
 
+def reject_file(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID, reason: str) -> ProductFile:
+    """Reviewer rejects a clean file that is not fit to sell (wrong paper, poor scan, …). Published versions are
+    replaced by uploading a new version instead, so buyers' entitlements never point at a rejected file."""
+    f = ProductFileRepository(db).get_for_update(file_id)
+    if f is None:
+        raise NotFound("File not found.")
+    if f.status != FileStatus.READY:
+        raise Conflict("Only files awaiting publication can be rejected.", code="FILE_NOT_REJECTABLE",
+                       details={"status": f.status})
+    f.status = FileStatus.REJECTED
+    f.scan_detail = f"rejected by reviewer: {plain_text(reason)}"[:500]
+    audit.record(db, action="catalogue.file_rejected_by_reviewer", actor_id=actor_id, resource_type="product_file",
+                 resource_id=f.id, details={"reason": plain_text(reason)})
+    db.commit()
+    return f
+
+
+def rescan_file(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID) -> ProductFile:
+    """Re-queue a file whose processing failed for an operational reason (scanner/sanitiser error).
+    Files found INFECTED are never re-queued: upload a new, clean copy instead."""
+    f = ProductFileRepository(db).get_for_update(file_id)
+    if f is None:
+        raise NotFound("File not found.")
+    if f.status != FileStatus.REJECTED or f.scan_status != ScanStatus.ERROR:
+        raise Conflict("Only files that failed processing with an error can be rescanned.", code="FILE_NOT_RESCANNABLE",
+                       details={"status": f.status, "scan_status": f.scan_status})
+    f.status, f.scan_status, f.scan_detail, f.processed_at = FileStatus.QUARANTINED, ScanStatus.PENDING, None, None
+    emit(db, "file.uploaded", {"file_id": f.id, "product_id": f.product_id}, dedupe_key=f"file.rescan:{uuid.uuid4()}")
+    audit.record(db, action="catalogue.file_rescan_requested", actor_id=actor_id, resource_type="product_file",
+                 resource_id=f.id)
+    db.commit()
+    return f
+
+
+@dataclass(frozen=True)
+class FileContent:
+    object_key: str
+    filename: str
+    sha256: str | None
+
+
+def review_file_content(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID) -> FileContent:
+    """Staff read access to the SANITISED copy, for content review. The quarantine original is never served,
+    so an infected upload cannot reach a reviewer's machine. Every access is audited."""
+    f = get_file(db, file_id)
+    if f.scan_status != ScanStatus.CLEAN or not f.clean_object_key:
+        raise Conflict("Only files that passed scanning and sanitisation can be opened.", code="FILE_NOT_CLEAN",
+                       details={"status": f.status, "scan_status": f.scan_status})
+    audit.record(db, action="catalogue.file_reviewed", actor_id=actor_id, resource_type="product_file", resource_id=f.id)
+    db.commit()
+    return FileContent(object_key=f.clean_object_key, filename=f"review-v{f.version}-{f.id}.pdf", sha256=f.clean_sha256)
+
+
+def review_queue(db: Session) -> ReviewQueueOut:
+    files = ProductFileRepository(db)
+    failed = [f for f in files.by_status(FileStatus.REJECTED) if f.scan_status == ScanStatus.ERROR]
+    return ReviewQueueOut(
+        files_ready_to_publish=[FileOut.model_validate(f) for f in files.by_status(FileStatus.READY)],
+        files_failed_processing=[FileOut.model_validate(f) for f in failed],
+        rights_pending_review=[RightsOut.model_validate(r) for r in RightsRepository(db).pending()],
+        previews_awaiting_approval=[preview_out(v) for v in PreviewRepository(db).drafts()])
+
+
+def review_counts(db: Session) -> dict[str, int]:
+    """Cheap counters for the admin dashboard."""
+    by_status = ProductFileRepository(db).count_by_status()
+    return {"files_ready_to_publish": int(by_status.get(FileStatus.READY, 0)),
+            "files_quarantined": int(by_status.get(FileStatus.QUARANTINED, 0)),
+            "rights_pending_review": len(RightsRepository(db).pending(limit=1000)),
+            "previews_awaiting_approval": len(PreviewRepository(db).drafts(limit=1000))}
+
+
 def lock_file(db: Session, file_id: uuid.UUID) -> ProductFile | None:
     return ProductFileRepository(db).get_for_update(file_id)
 
@@ -566,6 +655,23 @@ def approve_preview(db: Session, actor_id: uuid.UUID, preview_id: uuid.UUID) -> 
     v.status = "APPROVED"
     v.approved_by = actor_id
     audit.record(db, action="catalogue.preview_approved", actor_id=actor_id, resource_type="preview", resource_id=v.id)
+    db.commit()
+    return v
+
+
+def list_previews(db: Session, product_id: uuid.UUID) -> list[PreviewOut]:
+    get_product(db, product_id)
+    return [preview_out(v) for v in PreviewRepository(db).for_product(product_id)]
+
+
+def withdraw_preview(db: Session, actor_id: uuid.UUID, preview_id: uuid.UUID) -> Preview:
+    """APPROVED → DRAFT: takes a preview off the public product page immediately."""
+    v = PreviewRepository(db).get_for_update(preview_id)
+    if v is None:
+        raise NotFound("Preview not found.")
+    v.status = "DRAFT"
+    v.approved_by = None
+    audit.record(db, action="catalogue.preview_withdrawn", actor_id=actor_id, resource_type="preview", resource_id=v.id)
     db.commit()
     return v
 

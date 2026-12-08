@@ -37,8 +37,10 @@ class SupportAdminOut(ResponseModel):
     message: str
     order_id: uuid.UUID | None
     status: str
+    assigned_to: uuid.UUID | None = None
     resolution: str | None
     created_at: datetime
+    updated_at: datetime | None = None
 
 
 class SupportUpdateIn(StrictModel):
@@ -59,3 +61,13 @@ class DataExportOut(ResponseModel):
     entitlements: list[dict[str, Any]]
     consents: list[dict[str, Any]]
     support_requests: list[dict[str, Any]]
+
+
+class SupportAssignIn(StrictModel):
+    assignee_id: uuid.UUID
+
+
+class ErasureIn(StrictModel):
+    reason: str = Field(min_length=5, max_length=500)
+    support_request_id: uuid.UUID | None = Field(default=None, description="Deletion request being fulfilled")
+    confirm: Literal[True]

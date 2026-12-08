@@ -12,7 +12,7 @@ from sqlalchemy import Select, func, literal, or_, select
 from sqlalchemy.orm import aliased
 
 from app.core.repository import Repository
-from app.core.text import contains_pattern
+from app.core.text import HEADLINE_OPTIONS, contains_pattern
 from app.modules.catalogue.models import (
     Category,
     Employer,
@@ -107,7 +107,7 @@ class ProductRepository(SluggedRepository):
         return (select(literal("product").label("type"), Product.id.label("id"), Product.slug, Product.title,
                        Product.summary, func.ts_rank(Product.search_vector, tsq).label("rank"),
                        func.ts_headline("english", func.coalesce(Product.summary, Product.title), tsq,
-                                        "MaxWords=25, MinWords=8, StartSel=<mark>, StopSel=</mark>").label("snippet"),
+                                        HEADLINE_OPTIONS).label("snippet"),
                        Product.price_kobo.label("price_kobo"))
                 .where(Product.status == ProductStatus.PUBLISHED, Product.search_vector.op("@@")(tsq)))
 
@@ -117,6 +117,13 @@ class ProductFileRepository(Repository[ProductFile]):
 
     def next_version(self, product_id: uuid.UUID) -> int:
         return (self.db.scalar(select(func.max(ProductFile.version)).where(ProductFile.product_id == product_id)) or 0) + 1
+
+    def by_status(self, status: str, limit: int = 100) -> list[ProductFile]:
+        return self.all(select(ProductFile).where(ProductFile.status == status)
+                        .order_by(ProductFile.created_at).limit(limit))
+
+    def count_by_status(self) -> dict[str, int]:
+        return dict(self.db.execute(select(ProductFile.status, func.count()).group_by(ProductFile.status)).all())
 
     def for_product(self, product_id: uuid.UUID) -> list[ProductFile]:
         return self.all(select(ProductFile).where(ProductFile.product_id == product_id)
@@ -132,6 +139,10 @@ class RightsRepository(Repository[RightsRecord]):
             .where(RightsRecord.product_id == product_id, RightsRecord.status == RightsStatus.APPROVED,
                    or_(RightsRecord.valid_until.is_(None), RightsRecord.valid_until > now))
             .order_by(RightsRecord.reviewed_at.desc()).limit(1))
+
+    def pending(self, limit: int = 100) -> list[RightsRecord]:
+        return self.all(select(RightsRecord).where(RightsRecord.status == "PENDING")
+                        .order_by(RightsRecord.created_at).limit(limit))
 
     def for_product(self, product_id: uuid.UUID) -> list[RightsRecord]:
         return self.all(select(RightsRecord).where(RightsRecord.product_id == product_id)
@@ -163,3 +174,9 @@ class PreviewRepository(Repository[Preview]):
         for v in self.db.scalars(stmt.order_by(Preview.created_at)):
             out[v.product_id].append(v)
         return out
+
+    def for_product(self, product_id: uuid.UUID) -> list[Preview]:
+        return self.all(select(Preview).where(Preview.product_id == product_id).order_by(Preview.created_at))
+
+    def drafts(self, limit: int = 100) -> list[Preview]:
+        return self.all(select(Preview).where(Preview.status == "DRAFT").order_by(Preview.created_at).limit(limit))

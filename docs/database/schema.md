@@ -25,56 +25,56 @@ PostgreSQL 16 · UUID primary keys · `timestamptz` (UTC) · money as `BIGINT` k
 ```mermaid
 erDiagram
     categories ||--o{ categories : "parent_id"
-    product_files ||--o{ products : "current_file_id"
-    categories ||--o{ products : "category_id"
     employers ||--o{ products : "employer_id"
     users ||--o{ products : "updated_by"
     institutions ||--o{ products : "institution_id"
+    categories ||--o{ products : "category_id"
+    product_files ||--o{ products : "current_file_id"
     users ||--o{ products : "created_by"
     users ||--o{ product_files : "approved_by"
-    products ||--o{ product_files : "product_id"
     users ||--o{ product_files : "uploaded_by"
+    products ||--o{ product_files : "product_id"
     products ||--o{ rights_records : "product_id"
-    users ||--o{ rights_records : "submitted_by"
     users ||--o{ rights_records : "reviewed_by"
+    users ||--o{ rights_records : "submitted_by"
     users ||--o{ previews : "created_by"
     products ||--o{ previews : "product_id"
     users ||--o{ previews : "approved_by"
     users ||--o{ carts : "user_id"
-    products ||--o{ cart_items : "product_id"
     carts ||--o{ cart_items : "cart_id"
-    categories ||--o{ discounts : "category_id"
+    products ||--o{ cart_items : "product_id"
     users ||--o{ discounts : "created_by"
+    categories ||--o{ discounts : "category_id"
+    users ||--o{ discount_redemptions : "user_id"
     discounts ||--o{ discount_redemptions : "discount_id"
     orders ||--o{ discount_redemptions : "order_id"
-    users ||--o{ discount_redemptions : "user_id"
     discounts ||--o{ orders : "discount_id"
     users ||--o{ orders : "user_id"
-    products ||--o{ order_items : "product_id"
     orders ||--o{ order_items : "order_id"
     product_files ||--o{ order_items : "file_version_id"
-    job_categories ||--o{ jobs : "job_category_id"
-    users ||--o{ jobs : "updated_by"
+    products ||--o{ order_items : "product_id"
     employers ||--o{ jobs : "employer_id"
     users ||--o{ jobs : "created_by"
+    job_categories ||--o{ jobs : "job_category_id"
+    users ||--o{ jobs : "updated_by"
     users ||--o{ pages : "created_by"
     users ||--o{ pages : "updated_by"
     users ||--o{ content_revisions : "changed_by"
+    orders ||--o{ entitlements : "order_id"
+    product_files ||--o{ entitlements : "file_version_id"
     users ||--o{ entitlements : "user_id"
     order_items ||--o{ entitlements : "order_item_id"
-    product_files ||--o{ entitlements : "file_version_id"
     products ||--o{ entitlements : "product_id"
-    orders ||--o{ entitlements : "order_id"
-    entitlements ||--o{ download_grants : "entitlement_id"
     users ||--o{ download_grants : "user_id"
-    users ||--o{ download_events : "user_id"
+    entitlements ||--o{ download_grants : "entitlement_id"
     download_grants ||--o{ download_events : "grant_id"
+    users ||--o{ download_events : "user_id"
     entitlements ||--o{ download_events : "entitlement_id"
-    users ||--o{ user_roles : "assigned_by"
-    roles ||--o{ user_roles : "role_id"
     users ||--o{ user_roles : "user_id"
-    permissions ||--o{ role_permissions : "permission_id"
+    roles ||--o{ user_roles : "role_id"
+    users ||--o{ user_roles : "assigned_by"
     roles ||--o{ role_permissions : "role_id"
+    permissions ||--o{ role_permissions : "permission_id"
     users ||--o{ sessions : "user_id"
     users ||--o{ verification_tokens : "user_id"
     users ||--o{ reset_tokens : "user_id"
@@ -82,20 +82,21 @@ erDiagram
     users ||--o{ mfa_recovery_codes : "user_id"
     users ||--o{ notifications : "user_id"
     users ||--o{ consent_records : "user_id"
+    orders ||--o{ support_requests : "order_id"
     users ||--o{ support_requests : "assigned_to"
     users ||--o{ support_requests : "user_id"
     users ||--o{ payments : "user_id"
     orders ||--o{ payments : "order_id"
-    payments ||--o{ refunds : "payment_id"
-    orders ||--o{ refunds : "order_id"
     users ||--o{ refunds : "requested_by"
     users ||--o{ refunds : "approved_by"
+    payments ||--o{ refunds : "payment_id"
+    orders ||--o{ refunds : "order_id"
     orders ||--o{ reconciliation_cases : "order_id"
-    users ||--o{ reconciliation_cases : "resolved_by"
     payments ||--o{ reconciliation_cases : "payment_id"
+    users ||--o{ reconciliation_cases : "resolved_by"
     orders ||--o{ receipts : "order_id"
-    users ||--o{ receipts : "user_id"
     payments ||--o{ receipts : "payment_id"
+    users ||--o{ receipts : "user_id"
 ```
 
 ## Module: identity
@@ -107,7 +108,9 @@ erDiagram
 | email | VARCHAR(320) | no | unique |
 | password_hash | VARCHAR(255) | no |  |
 | full_name | VARCHAR(200) | yes |  |
-| phone | VARCHAR(32) | yes |  |
+| phone | TEXT | yes |  |
+| state_of_origin | TEXT | yes |  |
+| region | VARCHAR(16) | yes |  |
 | status | VARCHAR(32) | no |  |
 | verified_at | DATETIME | yes |  |
 | last_login_at | DATETIME | yes |  |
@@ -118,7 +121,9 @@ erDiagram
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `uq_users_email`
+Constraints: `ck_users_email_lowercase`, `ck_users_failed_logins_non_negative`, `ck_users_region_valid`, `ck_users_status_valid`, `uq_users_email`
+
+Indexes: `ix_users_created_at`, `ix_users_region`
 
 ### `roles`
 
@@ -182,7 +187,7 @@ Constraints: `fk_role_permissions_permission_id_permissions`, `fk_role_permissio
 
 Constraints: `fk_sessions_user_id_users`, `uq_sessions_token_hash`
 
-Indexes: `ix_sessions_user_active`
+Indexes: `ix_sessions_expires_at`, `ix_sessions_user_active`
 
 ### `verification_tokens`
 
@@ -256,7 +261,9 @@ Indexes: `ix_mfa_recovery_codes_user_id`
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `fk_categories_parent_id_categories`, `uq_categories_slug`
+Constraints: `ck_categories_not_own_parent`, `ck_categories_status_valid`, `fk_categories_parent_id_categories`, `uq_categories_slug`
+
+Indexes: `ix_categories_parent_id`, `uq_categories_parent_name`
 
 ### `institutions`
 
@@ -273,6 +280,8 @@ Constraints: `fk_categories_parent_id_categories`, `uq_categories_slug`
 
 Constraints: `uq_institutions_slug`
 
+Indexes: `uq_institutions_name`
+
 ### `employers`
 
 | Column | Type | Null | Notes |
@@ -287,6 +296,8 @@ Constraints: `uq_institutions_slug`
 | updated_at | DATETIME | no |  |
 
 Constraints: `uq_employers_slug`
+
+Indexes: `uq_employers_name`
 
 ### `products`
 
@@ -305,6 +316,9 @@ Constraints: `uq_employers_slug`
 | currency | VARCHAR(3) | no |  |
 | status | VARCHAR(16) | no |  |
 | download_limit | INTEGER | yes |  |
+| image_object_key | VARCHAR(400) | yes |  |
+| image_content_type | VARCHAR(32) | yes |  |
+| image_sha256 | VARCHAR(64) | yes |  |
 | current_file_id | CHAR(32) | yes | FK → product_files.id |
 | published_at | DATETIME | yes |  |
 | created_by | CHAR(32) | yes | FK → users.id |
@@ -314,9 +328,9 @@ Constraints: `uq_employers_slug`
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `ck_products_currency_ngn`, `ck_products_price_non_negative`, `fk_products_category_id_categories`, `fk_products_created_by_users`, `fk_products_current_file`, `fk_products_employer_id_employers`, `fk_products_institution_id_institutions`, `fk_products_updated_by_users`, `uq_products_slug`
+Constraints: `ck_products_currency_ngn`, `ck_products_download_limit_valid`, `ck_products_exam_year_valid`, `ck_products_image_consistent`, `ck_products_image_type_valid`, `ck_products_price_non_negative`, `ck_products_published_complete`, `ck_products_status_valid`, `fk_products_category_id_categories`, `fk_products_created_by_users`, `fk_products_current_file`, `fk_products_employer_id_employers`, `fk_products_institution_id_institutions`, `fk_products_updated_by_users`, `uq_products_slug`
 
-Indexes: `ix_products_category_id`, `ix_products_employer_id`, `ix_products_exam_type`, `ix_products_institution_id`, `ix_products_public`, `ix_products_search`
+Indexes: `ix_products_category_id`, `ix_products_created_at`, `ix_products_employer_id`, `ix_products_exam_type_lower`, `ix_products_exam_type`, `ix_products_institution_id`, `ix_products_public`, `ix_products_search`
 
 ### `product_files`
 
@@ -342,7 +356,7 @@ Indexes: `ix_products_category_id`, `ix_products_employer_id`, `ix_products_exam
 | published_at | DATETIME | yes |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `ck_product_files_size_positive`, `fk_product_files_approved_by_users`, `fk_product_files_product_id_products`, `fk_product_files_uploaded_by_users`, `uq_product_files_product_id_version`
+Constraints: `ck_product_files_publishable_is_clean`, `ck_product_files_scan_status_valid`, `ck_product_files_size_positive`, `ck_product_files_status_valid`, `ck_product_files_version_positive`, `fk_product_files_approved_by_users`, `fk_product_files_product_id_products`, `fk_product_files_uploaded_by_users`, `uq_product_files_product_id_version`
 
 Indexes: `ix_product_files_product_id`
 
@@ -364,9 +378,9 @@ Indexes: `ix_product_files_product_id`
 | created_at | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `fk_rights_records_product_id_products`, `fk_rights_records_reviewed_by_users`, `fk_rights_records_submitted_by_users`
+Constraints: `ck_rights_records_licence_type_valid`, `ck_rights_records_status_valid`, `fk_rights_records_product_id_products`, `fk_rights_records_reviewed_by_users`, `fk_rights_records_submitted_by_users`
 
-Indexes: `ix_rights_records_product_id`
+Indexes: `ix_rights_records_product_status`
 
 ### `previews`
 
@@ -384,7 +398,7 @@ Indexes: `ix_rights_records_product_id`
 | created_at | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `fk_previews_approved_by_users`, `fk_previews_created_by_users`, `fk_previews_product_id_products`
+Constraints: `ck_previews_page_range_complete`, `ck_previews_page_range_valid`, `ck_previews_status_valid`, `fk_previews_approved_by_users`, `fk_previews_created_by_users`, `fk_previews_product_id_products`
 
 Indexes: `ix_previews_product_id`
 
@@ -417,9 +431,9 @@ Indexes: `ix_previews_product_id`
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `fk_jobs_created_by_users`, `fk_jobs_employer_id_employers`, `fk_jobs_job_category_id_job_categories`, `fk_jobs_updated_by_users`, `uq_jobs_slug`
+Constraints: `ck_jobs_application_url_https`, `ck_jobs_employment_type_valid`, `ck_jobs_scheduled_has_time`, `ck_jobs_status_valid`, `fk_jobs_created_by_users`, `fk_jobs_employer_id_employers`, `fk_jobs_job_category_id_job_categories`, `fk_jobs_updated_by_users`, `uq_jobs_slug`
 
-Indexes: `ix_jobs_employer_id`, `ix_jobs_job_category_id`, `ix_jobs_public`, `ix_jobs_scheduled`, `ix_jobs_search`, `ix_jobs_state`
+Indexes: `ix_jobs_created_at`, `ix_jobs_employer_id`, `ix_jobs_job_category_id`, `ix_jobs_public`, `ix_jobs_scheduled`, `ix_jobs_search`, `ix_jobs_state_lower`, `ix_jobs_state`
 
 ### `job_categories`
 
@@ -430,6 +444,8 @@ Indexes: `ix_jobs_employer_id`, `ix_jobs_job_category_id`, `ix_jobs_public`, `ix
 | id | CHAR(32) | no | PK |
 
 Constraints: `uq_job_categories_slug`
+
+Indexes: `uq_job_categories_name`
 
 ### `pages`
 
@@ -446,7 +462,9 @@ Constraints: `uq_job_categories_slug`
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `fk_pages_created_by_users`, `fk_pages_updated_by_users`, `uq_pages_slug`
+Constraints: `ck_pages_status_valid`, `fk_pages_created_by_users`, `fk_pages_updated_by_users`, `uq_pages_slug`
+
+Indexes: `ix_pages_updated_at`
 
 ### `content_revisions`
 
@@ -461,9 +479,7 @@ Constraints: `fk_pages_created_by_users`, `fk_pages_updated_by_users`, `uq_pages
 | created_at | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `fk_content_revisions_changed_by_users`, `uq_content_revisions_entity_type_entity_id_revision`
-
-Indexes: `ix_content_revisions_entity_id`
+Constraints: `ck_content_revisions_entity_type_valid`, `ck_content_revisions_revision_positive`, `fk_content_revisions_changed_by_users`, `uq_content_revisions_entity_type_entity_id_revision`
 
 ## Module: commerce
 
@@ -478,7 +494,7 @@ Indexes: `ix_content_revisions_entity_id`
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `fk_carts_user_id_users`
+Constraints: `ck_carts_status_valid`, `fk_carts_user_id_users`
 
 Indexes: `ix_carts_user_id`, `uq_carts_one_active_per_user`
 
@@ -518,9 +534,9 @@ Indexes: `ix_cart_items_cart_id`
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `ck_orders_amounts_non_negative`, `ck_orders_currency_ngn`, `ck_orders_total_consistent`, `fk_orders_discount_id_discounts`, `fk_orders_user_id_users`, `uq_orders_order_reference`
+Constraints: `ck_orders_amounts_non_negative`, `ck_orders_currency_ngn`, `ck_orders_discount_reference_consistent`, `ck_orders_paid_has_timestamp`, `ck_orders_status_valid`, `ck_orders_total_consistent`, `fk_orders_discount_id_discounts`, `fk_orders_user_id_users`, `uq_orders_order_reference`
 
-Indexes: `ix_orders_pending_expiry`, `ix_orders_status`, `ix_orders_user_id`
+Indexes: `ix_orders_created_at`, `ix_orders_pending_expiry`, `ix_orders_status`, `ix_orders_user_created`
 
 ### `order_items`
 
@@ -537,7 +553,7 @@ Indexes: `ix_orders_pending_expiry`, `ix_orders_status`, `ix_orders_user_id`
 
 Constraints: `ck_order_items_amounts_valid`, `fk_order_items_file_version_id_product_files`, `fk_order_items_order_id_orders`, `fk_order_items_product_id_products`, `uq_order_items_order_id_product_id`
 
-Indexes: `ix_order_items_order_id`, `ix_order_items_product_id`
+Indexes: `ix_order_items_product_id`
 
 ### `discounts`
 
@@ -561,7 +577,7 @@ Indexes: `ix_order_items_order_id`, `ix_order_items_product_id`
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `ck_discounts_kind_valid`, `ck_discounts_redemptions_cap`, `ck_discounts_redemptions_non_negative`, `ck_discounts_value_valid`, `fk_discounts_category_id_categories`, `fk_discounts_created_by_users`, `uq_discounts_code`
+Constraints: `ck_discounts_code_uppercase`, `ck_discounts_kind_valid`, `ck_discounts_max_discount_positive`, `ck_discounts_max_redemptions_positive`, `ck_discounts_min_subtotal_non_negative`, `ck_discounts_per_user_limit_positive`, `ck_discounts_redemptions_cap`, `ck_discounts_redemptions_non_negative`, `ck_discounts_status_valid`, `ck_discounts_validity_window`, `ck_discounts_value_valid`, `fk_discounts_category_id_categories`, `fk_discounts_created_by_users`, `uq_discounts_code`
 
 ### `discount_redemptions`
 
@@ -574,9 +590,9 @@ Constraints: `ck_discounts_kind_valid`, `ck_discounts_redemptions_cap`, `ck_disc
 | created_at | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `fk_discount_redemptions_discount_id_discounts`, `fk_discount_redemptions_order_id_orders`, `fk_discount_redemptions_user_id_users`, `uq_discount_redemptions_order_id`
+Constraints: `ck_discount_redemptions_status_valid`, `fk_discount_redemptions_discount_id_discounts`, `fk_discount_redemptions_order_id_orders`, `fk_discount_redemptions_user_id_users`, `uq_discount_redemptions_order_id`
 
-Indexes: `ix_discount_redemptions_discount_id`, `ix_discount_redemptions_user_id`
+Indexes: `ix_discount_redemptions_usage`, `ix_discount_redemptions_user_id`
 
 ## Module: payments
 
@@ -607,9 +623,9 @@ Indexes: `ix_discount_redemptions_discount_id`, `ix_discount_redemptions_user_id
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `ck_payments_amount_positive`, `ck_payments_currency_ngn`, `ck_payments_refund_within_amount`, `fk_payments_order_id_orders`, `fk_payments_user_id_users`, `uq_payments_provider_provider_transaction_id`, `uq_payments_provider_reference`
+Constraints: `ck_payments_allocated_is_settled`, `ck_payments_amount_positive`, `ck_payments_attempt_positive`, `ck_payments_currency_ngn`, `ck_payments_refund_within_amount`, `ck_payments_settled_is_verified`, `ck_payments_status_valid`, `fk_payments_order_id_orders`, `fk_payments_user_id_users`, `uq_payments_provider_provider_transaction_id`, `uq_payments_provider_reference`
 
-Indexes: `ix_payments_order_id`, `ix_payments_reconcile`, `ix_payments_user_id`, `uq_payments_one_active_per_order`, `uq_payments_one_allocation_per_order`
+Indexes: `ix_payments_allocated_verified`, `ix_payments_created_at`, `ix_payments_order_id`, `ix_payments_reconcile`, `ix_payments_user_created`, `uq_payments_one_active_per_order`, `uq_payments_one_allocation_per_order`
 
 ### `refunds`
 
@@ -622,6 +638,7 @@ Indexes: `ix_payments_order_id`, `ix_payments_reconcile`, `ix_payments_user_id`,
 | reason | VARCHAR(500) | no |  |
 | status | VARCHAR(24) | no |  |
 | revoke_access | BOOLEAN | no |  |
+| auto_approved | BOOLEAN | no |  |
 | requested_by | CHAR(32) | no | FK → users.id |
 | approved_by | CHAR(32) | yes | FK → users.id |
 | decision_note | VARCHAR(500) | yes |  |
@@ -633,9 +650,9 @@ Indexes: `ix_payments_order_id`, `ix_payments_reconcile`, `ix_payments_user_id`,
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `ck_refunds_amount_positive`, `fk_refunds_approved_by_users`, `fk_refunds_order_id_orders`, `fk_refunds_payment_id_payments`, `fk_refunds_requested_by_users`, `uq_refunds_provider_refund_id`, `uq_refunds_reference`
+Constraints: `ck_refunds_amount_positive`, `ck_refunds_completed_has_timestamp`, `ck_refunds_maker_checker`, `ck_refunds_status_valid`, `fk_refunds_approved_by_users`, `fk_refunds_order_id_orders`, `fk_refunds_payment_id_payments`, `fk_refunds_requested_by_users`, `uq_refunds_provider_refund_id`, `uq_refunds_reference`
 
-Indexes: `ix_refunds_open`, `ix_refunds_order_id`, `ix_refunds_payment_id`
+Indexes: `ix_refunds_created_at`, `ix_refunds_open`, `ix_refunds_order_id`, `ix_refunds_payment_id`
 
 ### `financial_idempotency`
 
@@ -654,7 +671,7 @@ Indexes: `ix_refunds_open`, `ix_refunds_order_id`, `ix_refunds_payment_id`
 | expires_at | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `uq_financial_idempotency_actor_id_operation_key`
+Constraints: `ck_financial_idempotency_state_valid`, `uq_financial_idempotency_actor_id_operation_key`
 
 Indexes: `ix_idem_expiry`
 
@@ -674,7 +691,7 @@ Indexes: `ix_idem_expiry`
 | processed_at | DATETIME | yes |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `uq_webhook_events_provider_event_key`
+Constraints: `ck_webhook_events_status_valid`, `uq_webhook_events_provider_event_key`
 
 Indexes: `ix_webhook_events_reference`
 
@@ -695,9 +712,9 @@ Indexes: `ix_webhook_events_reference`
 | created_at | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `fk_reconciliation_cases_order_id_orders`, `fk_reconciliation_cases_payment_id_payments`, `fk_reconciliation_cases_resolved_by_users`
+Constraints: `ck_reconciliation_cases_resolution_complete`, `ck_reconciliation_cases_status_valid`, `fk_reconciliation_cases_order_id_orders`, `fk_reconciliation_cases_payment_id_payments`, `fk_reconciliation_cases_resolved_by_users`
 
-Indexes: `ix_reconciliation_cases_payment_id`, `uq_recon_open_case`
+Indexes: `ix_recon_provider_reference`, `ix_recon_status_created`, `ix_reconciliation_cases_payment_id`, `uq_recon_open_case`
 
 ## Module: receipts
 
@@ -720,9 +737,9 @@ Indexes: `ix_reconciliation_cases_payment_id`, `uq_recon_open_case`
 | issued_at | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `fk_receipts_order_id_orders`, `fk_receipts_payment_id_payments`, `fk_receipts_user_id_users`, `uq_receipts_payment_id`, `uq_receipts_receipt_number`
+Constraints: `ck_receipts_amount_positive`, `ck_receipts_attempts_non_negative`, `ck_receipts_currency_upper`, `ck_receipts_generated_complete`, `ck_receipts_generation_status_valid`, `fk_receipts_order_id_orders`, `fk_receipts_payment_id_payments`, `fk_receipts_user_id_users`, `uq_receipts_payment_id`, `uq_receipts_receipt_number`
 
-Indexes: `ix_receipts_order_id`, `ix_receipts_user_id`
+Indexes: `ix_receipts_order_id`, `ix_receipts_user_issued`
 
 ## Module: fulfilment
 
@@ -746,9 +763,9 @@ Indexes: `ix_receipts_order_id`, `ix_receipts_user_id`
 | revoke_reason | VARCHAR(200) | yes |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `ck_entitlements_limit_positive`, `ck_entitlements_quota_valid`, `fk_entitlements_file_version_id_product_files`, `fk_entitlements_order_id_orders`, `fk_entitlements_order_item_id_order_items`, `fk_entitlements_product_id_products`, `fk_entitlements_user_id_users`, `uq_entitlements_order_item_id`
+Constraints: `ck_entitlements_limit_positive`, `ck_entitlements_quota_valid`, `ck_entitlements_ready_has_object`, `ck_entitlements_revocation_consistent`, `ck_entitlements_status_valid`, `ck_entitlements_watermark_status_valid`, `fk_entitlements_file_version_id_product_files`, `fk_entitlements_order_id_orders`, `fk_entitlements_order_item_id_order_items`, `fk_entitlements_product_id_products`, `fk_entitlements_user_id_users`, `uq_entitlements_order_item_id`
 
-Indexes: `ix_entitlements_order_id`, `ix_entitlements_user_product`
+Indexes: `ix_entitlements_order_id`, `ix_entitlements_user_created`, `ix_entitlements_user_product`
 
 ### `download_grants`
 
@@ -764,7 +781,7 @@ Indexes: `ix_entitlements_order_id`, `ix_entitlements_user_product`
 
 Constraints: `fk_download_grants_entitlement_id_entitlements`, `fk_download_grants_user_id_users`, `uq_download_grants_token_hash`
 
-Indexes: `ix_download_grants_entitlement_id`
+Indexes: `ix_download_grants_entitlement_id`, `ix_download_grants_open`, `ix_download_grants_user_id`
 
 ### `download_events`
 
@@ -780,9 +797,9 @@ Indexes: `ix_download_grants_entitlement_id`
 | created_at | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `fk_download_events_entitlement_id_entitlements`, `fk_download_events_grant_id_download_grants`, `fk_download_events_user_id_users`
+Constraints: `ck_download_events_event_valid`, `fk_download_events_entitlement_id_entitlements`, `fk_download_events_grant_id_download_grants`, `fk_download_events_user_id_users`
 
-Indexes: `ix_download_events_entitlement_id`, `ix_download_events_user_id`
+Indexes: `ix_download_events_created_at`, `ix_download_events_entitlement_id`, `ix_download_events_grant_id`, `ix_download_events_user_id`
 
 ## Module: notifications
 
@@ -794,7 +811,7 @@ Indexes: `ix_download_events_entitlement_id`, `ix_download_events_user_id`
 | channel | VARCHAR(16) | no |  |
 | template | VARCHAR(64) | no |  |
 | category | VARCHAR(16) | no |  |
-| recipient | VARCHAR(320) | no |  |
+| recipient | TEXT | no |  |
 | dedupe_key | VARCHAR(200) | no | unique |
 | status | VARCHAR(16) | no |  |
 | provider_message_id | VARCHAR(128) | yes |  |
@@ -805,9 +822,9 @@ Indexes: `ix_download_events_entitlement_id`, `ix_download_events_user_id`
 | delivered_at | DATETIME | yes |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `fk_notifications_user_id_users`, `uq_notifications_dedupe_key`
+Constraints: `ck_notifications_attempts_non_negative`, `ck_notifications_category_valid`, `ck_notifications_channel_valid`, `ck_notifications_status_valid`, `fk_notifications_user_id_users`, `uq_notifications_dedupe_key`
 
-Indexes: `ix_notifications_provider_message_id`, `ix_notifications_user_id`
+Indexes: `ix_notifications_provider_message_id`, `ix_notifications_status_created`, `ix_notifications_user_id`
 
 ## Module: audit
 
@@ -826,7 +843,7 @@ Indexes: `ix_notifications_provider_message_id`, `ix_notifications_user_id`
 | timestamp | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Indexes: `ix_audit_events_action`, `ix_audit_events_actor_time`, `ix_audit_events_resource`
+Indexes: `ix_audit_events_action`, `ix_audit_events_actor_time`, `ix_audit_events_resource`, `ix_audit_events_timestamp`
 
 ## Module: operations
 
@@ -848,9 +865,9 @@ Indexes: `ix_audit_events_action`, `ix_audit_events_actor_time`, `ix_audit_event
 | processed_at | DATETIME | yes |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `uq_outbox_events_dedupe_key`
+Constraints: `ck_outbox_events_attempts_non_negative`, `ck_outbox_events_status_valid`, `uq_outbox_events_dedupe_key`
 
-Indexes: `ix_outbox_events_event_type`, `ix_outbox_pending`
+Indexes: `ix_outbox_events_event_type`, `ix_outbox_pending`, `ix_outbox_status_created`
 
 ### `consent_records`
 
@@ -864,9 +881,9 @@ Indexes: `ix_outbox_events_event_type`, `ix_outbox_pending`
 | created_at | DATETIME | no |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `fk_consent_records_user_id_users`
+Constraints: `ck_consent_records_purpose_valid`, `fk_consent_records_user_id_users`
 
-Indexes: `ix_consent_records_user_id`
+Indexes: `ix_consent_records_user_purpose_time`
 
 ### `support_requests`
 
@@ -876,7 +893,7 @@ Indexes: `ix_consent_records_user_id`
 | category | VARCHAR(32) | no |  |
 | subject | VARCHAR(200) | no |  |
 | message | TEXT | no |  |
-| order_id | CHAR(32) | yes |  |
+| order_id | CHAR(32) | yes | FK → orders.id |
 | status | VARCHAR(16) | no |  |
 | assigned_to | CHAR(32) | yes | FK → users.id |
 | resolution | TEXT | yes |  |
@@ -884,7 +901,7 @@ Indexes: `ix_consent_records_user_id`
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `fk_support_requests_assigned_to_users`, `fk_support_requests_user_id_users`
+Constraints: `ck_support_requests_category_valid`, `ck_support_requests_status_valid`, `fk_support_requests_assigned_to_users`, `fk_support_requests_order_id_orders`, `fk_support_requests_user_id_users`
 
-Indexes: `ix_support_requests_user_id`
+Indexes: `ix_support_requests_order_id`, `ix_support_requests_status_created`, `ix_support_requests_user_created`
 

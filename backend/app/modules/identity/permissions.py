@@ -26,14 +26,21 @@ PERMISSIONS: dict[str, str] = {
     "refunds.approve": "Approve or reject refunds",
     "receipts.read_own": "Read own receipts",
     "receipts.read_all": "Read all receipts",
+    "receipts.manage": "Regenerate receipt documents",
+    "orders.manage": "Cancel unpaid orders on a customer's behalf",
     "reports.read": "Read financial and operational reports",
     "discounts.manage": "Manage discount codes",
     # fulfilment
     "downloads.redeem": "Create and redeem download grants for own entitlements",
-    "entitlements.manage": "Revoke or restore entitlements",
+    "entitlements.read": "Read all customer entitlements",
+    "entitlements.manage": "Revoke/restore entitlements, grant extra downloads, regenerate files",
     # admin
     "users.read": "Read customer accounts",
-    "users.manage": "Suspend/reactivate accounts and revoke sessions",
+    "users.manage": "Suspend/reactivate accounts, revoke sessions, resend verification",
+    "users.security": "Unlock accounts, reset MFA and send password resets",
+    "privacy.manage": "Fulfil data-subject access and erasure requests",
+    "notifications.read": "Read the e-mail delivery log",
+    "admin.access": "Open the staff dashboard",
     "roles.assign": "Assign and remove roles",
     "audit.read": "Read audit records",
     "support.manage": "Handle support requests",
@@ -59,13 +66,14 @@ ROLES: dict[str, dict] = {
     "editor": {
         "description": "Create and edit draft content",
         "privileged": True,
-        "permissions": ["products.read", "products.create", "products.update", "jobs.create", "pages.manage"],
+        "permissions": ["admin.access", "products.read", "products.create", "products.update", "jobs.create",
+                        "pages.manage"],
     },
     "publisher": {
         "description": "Approve and publish content",
         "privileged": True,
         "permissions": [
-            "products.read", "products.update", "products.publish", "jobs.create", "jobs.publish",
+            "admin.access", "products.read", "products.update", "products.publish", "jobs.create", "jobs.publish",
             "pages.manage", "pages.publish", "catalogue.manage",
         ],
     },
@@ -73,27 +81,30 @@ ROLES: dict[str, dict] = {
         "description": "Perform authorised financial operations",
         "privileged": True,
         "permissions": [
-            "orders.read_all", "payments.read_all", "payments.reconcile", "refunds.create", "refunds.approve",
-            "receipts.read_all", "reports.read", "discounts.manage",
+            "admin.access", "orders.read_all", "orders.manage", "payments.read_all", "payments.reconcile",
+            "refunds.create", "refunds.approve", "receipts.read_all", "receipts.manage", "reports.read",
+            "discounts.manage", "entitlements.read",
         ],
     },
     "support_officer": {
         "description": "Perform restricted customer support",
         "privileged": True,
-        "permissions": ["users.read", "orders.read_all", "receipts.read_all", "support.manage"],
+        "permissions": ["admin.access", "users.read", "orders.read_all", "orders.manage", "receipts.read_all",
+                        "support.manage", "entitlements.read", "notifications.read"],
     },
     # Administrators manage the system but do NOT automatically receive financial permissions (plan §7.6).
     "administrator": {
         "description": "Manage authorised system operations",
         "privileged": True,
         "permissions": [
-            "products.read", "catalogue.manage", "users.read", "users.manage", "roles.assign",
-            "operations.manage", "support.manage", "entitlements.manage", "reports.read", "ai.use",
+            "admin.access", "products.read", "catalogue.manage", "users.read", "users.manage", "users.security",
+            "roles.assign", "privacy.manage", "operations.manage", "support.manage", "entitlements.read",
+            "entitlements.manage", "notifications.read", "receipts.manage", "reports.read", "ai.use",
         ],
     },
     "audit_reader": {
         "description": "Access authorised audit records",
         "privileged": True,
-        "permissions": ["audit.read"],
+        "permissions": ["admin.access", "audit.read"],
     },
 }

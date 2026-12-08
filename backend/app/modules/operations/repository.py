@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select, update
 
 from app.core.repository import Repository
 from app.modules.operations.models import ConsentRecord, SupportRequest
@@ -31,8 +31,20 @@ class SupportRepository(Repository[SupportRequest]):
         return self.all(select(SupportRequest).where(SupportRequest.user_id == user_id)
                         .order_by(SupportRequest.created_at.desc()).limit(limit))
 
-    def admin_stmt(self, status: str | None) -> Select:
+    def admin_stmt(self, *, status: str | None, category: str | None = None, assigned_to: uuid.UUID | None = None,
+                   user_id: uuid.UUID | None = None) -> Select:
         stmt = select(SupportRequest)
-        if status:
-            stmt = stmt.where(SupportRequest.status == status)
+        for col, value in ((SupportRequest.status, status), (SupportRequest.category, category),
+                           (SupportRequest.assigned_to, assigned_to), (SupportRequest.user_id, user_id)):
+            if value is not None:
+                stmt = stmt.where(col == value)
         return stmt.order_by(SupportRequest.created_at.desc())
+
+    def open_count(self) -> int:
+        return self.db.scalar(select(func.count()).select_from(SupportRequest)
+                              .where(SupportRequest.status.in_(("OPEN", "IN_PROGRESS")))) or 0
+
+    def erase_for_user(self, user_id: uuid.UUID) -> int:
+        # ORM-level UPDATE: the placeholder goes through EncryptedString like any other message.
+        return self.db.execute(update(SupportRequest).where(SupportRequest.user_id == user_id)
+                               .values(subject="[erased]", message="[erased]")).rowcount or 0
