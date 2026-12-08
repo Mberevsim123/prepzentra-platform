@@ -1,0 +1,108 @@
+name: Backend checks
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.9-alpine
+        env:
+          POSTGRES_USER: prepzentra
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: prepzentra
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U prepzentra -d prepzentra"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7.4.3-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql+psycopg://prepzentra:ci_password@localhost:5432/prepzentra
+      REDIS_URL: redis://localhost:6379/0
+      SECURE_COOKIES: 'false'
+      MFA_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11.18'
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: '0.9.18'
+      - run: uv sync --locked --extra dev
+      - run: uv run --locked --extra dev ruff check .
+      - run: uv run --locked --extra dev mypy app --ignore-missing-imports --follow-imports=skip
+      - run: uv run --locked --extra dev alembic upgrade head
+      - run: uv run --locked --extra dev alembic check
+      - run: uv run --locked --extra dev alembic downgrade base
+      - run: uv run --locked --extra dev alembic upgrade head
+      - run: uv run --locked --extra dev python -m pytest -q
+      - name: Audit locked production dependencies
+        run: |
+          uv export --locked --no-dev --no-emit-project --no-hashes --format requirements-txt --output-file /tmp/prepzentra-requirements.txt > /dev/null
+          uv tool run --from pip-audit==2.9.0 pip-audit --disable-pip --no-deps -r /tmp/prepzentra-requirements.txt
+      - name: Static security analysis
+        run: uv tool run --from bandit==1.8.6 bandit -r app -ll
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: Scan repository history
+        env:
+          GOBIN: ${{ runner.temp }}/bin
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.28.0
+          "$GOBIN/gitleaks" git --redact --no-banner .
+
+  container:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build locked application image
+        run: docker build -t prepzentra-api:ci .
+      - name: Start local stack and test health and schema
+        run: |
+          cp .env.example .env
+          docker compose up --build -d
+          docker compose exec -T api alembic upgrade head
+          curl --fail --retry 12 --retry-delay 5 --retry-connrefused http://127.0.0.1:8000/health/ready
+          curl --fail --silent http://127.0.0.1:8000/openapi.json > /dev/null
+      - name: Inspect logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop local stack
+        if: always()
+        run: docker compose down -v --remove-orphans
+      - name: Scan image for high and critical vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: prepzentra-api:ci
+          scanners: vuln
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
