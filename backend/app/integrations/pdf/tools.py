@@ -1,0 +1,183 @@
+"""PDF processing: sanitisation, personalised watermarking and receipt rendering.
+
+Deliberately free of application imports so it can run inside an isolated, resource-limited child process
+(see `app.workers.isolation`).
+"""
+
+from __future__ import annotations
+
+import io
+from typing import Any
+
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, NameObject
+
+MAX_PAGES = 3000
+_DANGEROUS_ACTIONS = {"/JavaScript", "/Launch", "/SubmitForm", "/ImportData", "/GoToR", "/GoToE", "/RichMediaExecute",
+                      "/Rendition", "/Sound", "/Movie"}
+_DANGEROUS_ANNOTS = {"/FileAttachment", "/RichMedia", "/Movie", "/Sound", "/Screen", "/3D", "/Widget"}
+
+
+class PdfRejected(Exception):
+    pass
+
+
+def _resolve(obj: Any) -> Any:
+    return obj.get_object() if hasattr(obj, "get_object") else obj
+
+
+def _annotation_is_dangerous(annot: Any) -> bool:
+    a = _resolve(annot)
+    if a.get("/Subtype") in _DANGEROUS_ANNOTS:
+        return True
+    action = _resolve(a.get("/A")) if a.get("/A") is not None else None
+    if action is not None and action.get("/S") in _DANGEROUS_ACTIONS:
+        return True
+    return a.get("/AA") is not None
+
+
+def sanitise(data: bytes) -> tuple[bytes, int, list[str]]:
+    """Rebuild the document page-by-page, dropping active content.
+
+    Removes: document-level OpenAction/AA/JavaScript/EmbeddedFiles/AcroForm/XFA (by not copying the catalog),
+    page-level /AA, and annotations carrying scripts, launch/submit actions, attachments or rich media.
+    Returns (clean_bytes, page_count, removed_items).
+    """
+    try:
+        reader = PdfReader(io.BytesIO(data), strict=False)
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise PdfRejected("encrypted PDFs are not accepted")
+        n = len(reader.pages)
+    except PdfRejected:
+        raise
+    except Exception as exc:  # malformed structure
+        raise PdfRejected(f"unparseable PDF: {type(exc).__name__}") from exc
+    if n == 0:
+        raise PdfRejected("PDF has no pages")
+    if n > MAX_PAGES:
+        raise PdfRejected("PDF has too many pages")
+    removed: list[str] = []
+    root = reader.trailer["/Root"]
+    for key in ("/OpenAction", "/AA", "/AcroForm"):
+        if key in root:
+            removed.append(key)
+    names = _resolve(root.get("/Names")) if root.get("/Names") is not None else None
+    if names is not None:
+        for key in ("/JavaScript", "/EmbeddedFiles"):
+            if key in names:
+                removed.append(f"/Names{key}")
+    writer = PdfWriter()
+    for page in reader.pages:
+        if "/AA" in page:
+            del page[NameObject("/AA")]
+            removed.append("/Page/AA")
+        annots = page.get("/Annots")
+        if annots is not None:
+            kept = ArrayObject()
+            for annot in _resolve(annots):
+                if _annotation_is_dangerous(annot):
+                    removed.append(f"/Annot{_resolve(annot).get('/Subtype')}")
+                else:
+                    kept.append(annot)
+            if kept:
+                page[NameObject("/Annots")] = kept
+            else:
+                del page[NameObject("/Annots")]
+        writer.add_page(page)
+    writer.add_metadata({"/Producer": "PrepZendra sanitiser", "/Creator": "PrepZendra"})
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue(), n, removed
+
+
+def _overlay(width: float, height: float, lines: list[str]) -> Any:
+    from reportlab.lib.colors import Color
+    from reportlab.pdfgen import canvas
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(width, height))
+    c.setFillColor(Color(0.55, 0.55, 0.55, alpha=0.18))
+    c.setFont("Helvetica-Bold", max(14, min(width, height) / 22))
+    c.saveState()
+    c.translate(width / 2, height / 2)
+    c.rotate(35)
+    c.drawCentredString(0, 0, lines[0])
+    c.restoreState()
+    c.setFillColor(Color(0.35, 0.35, 0.35, alpha=0.75))
+    c.setFont("Helvetica", 7)
+    c.drawString(24, 14, " · ".join(lines))
+    c.save()
+    buf.seek(0)
+    return PdfReader(buf).pages[0]
+
+
+def watermark(data: bytes, lines: list[str], metadata: dict[str, str] | None = None) -> bytes:
+    """Stamp every page with a personalised watermark (deterrent; cannot prevent copying — plan §14.5)."""
+    writer = PdfWriter(clone_from=io.BytesIO(data))  # input is the already-sanitised clean file
+    cache: dict[tuple[int, int], Any] = {}
+    for page in writer.pages:
+        w, h = float(page.mediabox.width), float(page.mediabox.height)
+        key = (round(w), round(h))
+        if key not in cache:
+            cache[key] = _overlay(w, h, lines)
+        page.merge_page(cache[key])
+    writer.add_metadata({"/Producer": "PrepZendra", **(metadata or {})})
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def render_receipt(snapshot: dict[str, Any]) -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    def naira(kobo: int) -> str:
+        return f"NGN {kobo / 100:,.2f}"
+
+    styles = getSampleStyleSheet()
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm,
+                            bottomMargin=18 * mm, title=f"Receipt {snapshot['receipt_number']}",
+                            author=snapshot["seller"]["name"])
+    seller, buyer = snapshot["seller"], snapshot["buyer"]
+    story: list[Any] = [
+        Paragraph(f"<b>{seller['name']}</b> — Payment Receipt", styles["Title"]),
+        Paragraph(f"Receipt No: <b>{snapshot['receipt_number']}</b>", styles["Normal"]),
+        Paragraph(f"Issued: {snapshot['issued_at'][:19].replace('T', ' ')} UTC", styles["Normal"]),
+        Spacer(1, 6 * mm),
+    ]
+    meta = [["Seller", f"{seller['name']}, {seller['address']} ({seller['email']})"
+                       + (f" · Tax ID {seller['tax_id']}" if seller.get("tax_id") else "")],
+            ["Buyer", f"{buyer.get('name') or ''} <{buyer['email']}>"],
+            ["Order reference", snapshot["order_reference"]],
+            ["Payment reference", snapshot["payment_reference"]],
+            ["Payment date", snapshot["payment_date"][:19].replace("T", " ") + " UTC"]]
+    t = Table(meta, colWidths=[40 * mm, 130 * mm])
+    t.setStyle(TableStyle([("FONT", (0, 0), (0, -1), "Helvetica-Bold"), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                           ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+    story += [t, Spacer(1, 6 * mm)]
+    rows = [["Item", "Price", "Discount", "Amount"]]
+    for item in snapshot["items"]:
+        rows.append([Paragraph(item["title"], styles["Normal"]), naira(item["unit_price_kobo"]),
+                     naira(item["discount_kobo"]), naira(item["line_total_kobo"])])
+    rows += [["", "", "Subtotal", naira(snapshot["subtotal_kobo"])],
+             ["", "", "Discount", naira(snapshot["discount_kobo"])],
+             ["", "", "Total paid", naira(snapshot["total_paid_kobo"])]]
+    items = Table(rows, colWidths=[85 * mm, 28 * mm, 28 * mm, 30 * mm])
+    items.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1d4ed8")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONT", (0, 0), (-1, 0), "Helvetica-Bold"), ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
+        ("LINEBELOW", (0, 0), (-1, -4), 0.25, colors.grey), ("FONT", (2, -1), (-1, -1), "Helvetica-Bold"),
+    ]))
+    story += [items, Spacer(1, 8 * mm),
+              Paragraph(f"Currency: {snapshot['currency']}. {snapshot['tax']['note']}", styles["Italic"]),
+              Paragraph("Card details are never stored or shown on this receipt.", styles["Italic"])]
+    doc.build(story)
+    return buf.getvalue()
+
+
+def page_count(data: bytes) -> int:
+    return len(PdfReader(io.BytesIO(data), strict=False).pages)

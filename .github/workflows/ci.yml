@@ -1,0 +1,100 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, platform-hardening]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: prepzendra
+          POSTGRES_PASSWORD: prepzendra
+          POSTGRES_DB: prepzendra_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U prepzendra" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://prepzendra:prepzendra@localhost:5432/prepzendra_test
+      DATABASE_URL: postgresql+psycopg://prepzendra:prepzendra@localhost:5432/prepzendra_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: 1. Install dependencies (locked)
+        run: pip install -r requirements.lock && pip install -e ".[dev]" --no-deps
+      - name: 2-3. Formatting and lint
+        run: ruff check app tests
+      - name: 4. Static type checking (advisory)
+        run: mypy app || true
+      - name: 5-6. Unit, integration, security, concurrency and contract tests
+        run: pytest -o addopts="" -q --cov=app --cov-report=term-missing --cov-fail-under=80
+      - name: 7. Migration validation (upgrade → downgrade → upgrade, no drift)
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+          python scripts/check_migrations.py
+      - name: 9. Static security analysis
+        run: pip install bandit==1.8.6 && bandit -q -r app -ll
+      - name: 10. Dependency vulnerability scan
+        run: pip install pip-audit==2.9.0 && pip-audit -r requirements.lock --strict
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 8. Secret scanning
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  image:
+    runs-on: ubuntu-24.04
+    needs: [test]
+    steps:
+      - uses: actions/checkout@v4
+      - name: 12. Build validation
+        run: docker build -t prepzendra-backend:ci backend
+      - name: 11. Container image scan
+        uses: aquasecurity/trivy-action@v0.28.0
+        with:
+          image-ref: prepzendra-backend:ci
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: prepzendra-backend:ci
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.spdx.json

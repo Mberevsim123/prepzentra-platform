@@ -1,0 +1,85 @@
+"""Email templates. All interpolated values are HTML-escaped."""
+
+from __future__ import annotations
+
+from html import escape
+from typing import Any
+
+from app.core.config import settings
+
+
+def _wrap(title: str, paragraphs: list[str], action: tuple[str, str] | None = None) -> tuple[str, str]:
+    text_parts = [title, ""] + paragraphs
+    html_parts = [f"<h2 style='font-family:sans-serif'>{escape(title)}</h2>"]
+    html_parts += [f"<p style='font-family:sans-serif'>{escape(p)}</p>" for p in paragraphs]
+    if action:
+        label, url = action
+        text_parts += ["", f"{label}: {url}"]
+        html_parts.append(
+            f"<p><a href='{escape(url, quote=True)}' style='font-family:sans-serif;background:#1d4ed8;color:#fff;"
+            f"padding:10px 16px;border-radius:6px;text-decoration:none'>{escape(label)}</a></p>"
+        )
+    footer = f"{settings.SELLER_NAME} · {settings.SELLER_EMAIL}"
+    text_parts += ["", "—", footer]
+    html_parts.append(f"<hr><p style='font-family:sans-serif;color:#666;font-size:12px'>{escape(footer)}</p>")
+    return "\n".join(text_parts), "".join(html_parts)
+
+
+def _naira(kobo: int) -> str:
+    return f"₦{kobo / 100:,.2f}"
+
+
+def render(template: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
+    fe = settings.FRONTEND_BASE_URL.rstrip("/")
+    name = ctx.get("name") or "there"
+    if template == "verify_email":
+        subject = "Verify your PrepZendra account"
+        text, html = _wrap("Welcome to PrepZendra", [f"Hi {name}, please confirm your email address. The link expires in "
+                                                     f"{settings.VERIFICATION_TOKEN_HOURS} hours."],
+                           ("Verify email", f"{fe}/verify-email?token={ctx['token']}"))
+    elif template == "password_reset":
+        subject = "Reset your PrepZendra password"
+        text, html = _wrap("Password reset requested", [
+            f"Hi {name}, use the link below to choose a new password. It expires in {settings.RESET_TOKEN_MINUTES} minutes.",
+            "If you did not request this, you can ignore this email; your password will not change."],
+            ("Reset password", f"{fe}/reset-password?token={ctx['token']}"))
+    elif template == "password_changed":
+        subject = "Your PrepZendra password was changed"
+        text, html = _wrap("Password changed", [f"Hi {name}, your password was just changed. If this was not you, reset "
+                                                "your password immediately and contact support."])
+    elif template == "security_alert":
+        reasons = {
+            "registration_attempt_existing_account": "Someone tried to register a new account with your email address.",
+            "account_locked": "Your account was temporarily locked after repeated failed sign-in attempts.",
+            "mfa_enabled": "Two-factor authentication was enabled on your account.",
+            "roles_changed": "Your account permissions were changed by an administrator.",
+        }
+        subject = "Security notice for your PrepZendra account"
+        text, html = _wrap("Security notice", [reasons.get(ctx.get("reason", ""), "A security-relevant change occurred."),
+                                               "If this was not you, reset your password and contact support."])
+    elif template == "order_confirmation":
+        subject = f"Order {ctx['order_reference']} received"
+        text, html = _wrap("Order received", [f"Hi {name}, we received your order {ctx['order_reference']} for "
+                                              f"{_naira(ctx['total_kobo'])}. Complete payment to access your materials."])
+    elif template == "payment_confirmation":
+        subject = f"Payment confirmed — {ctx['order_reference']}"
+        text, html = _wrap("Payment confirmed", [f"Hi {name}, your payment of {_naira(ctx['amount_kobo'])} for order "
+                                                 f"{ctx['order_reference']} was verified."], ("View order", f"{fe}/account/orders"))
+    elif template == "receipt_available":
+        subject = f"Your receipt {ctx['receipt_number']}"
+        text, html = _wrap("Receipt available", [f"Receipt {ctx['receipt_number']} for order {ctx['order_reference']} is "
+                                                 "ready to download from your account."], ("View receipts", f"{fe}/account/receipts"))
+    elif template == "download_available":
+        subject = "Your materials are ready to download"
+        text, html = _wrap("Downloads ready", [f"Hi {name}, your purchased materials for order {ctx['order_reference']} "
+                                               "are ready."], ("Go to my library", f"{fe}/account/library"))
+    elif template == "refund_status":
+        subject = f"Refund update — {ctx['order_reference']}"
+        text, html = _wrap("Refund update", [f"Your refund of {_naira(ctx['amount_kobo'])} for order "
+                                             f"{ctx['order_reference']} is now {ctx['status'].lower()}."])
+    elif template == "finance_alert":
+        subject = f"[Finance alert] {ctx['kind']}"
+        text, html = _wrap("Reconciliation required", [f"Case {ctx['case_id']}: {ctx['kind']}.", ctx.get("summary", "")])
+    else:
+        raise ValueError(f"unknown template {template}")
+    return subject, text, html

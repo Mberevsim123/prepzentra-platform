@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field, HttpUrl, field_validator
+
+from app.core.schemas import Kobo, ResponseModel, StrictModel
+
+MAX_PRICE_KOBO = 100_000_000  # ₦1,000,000
+
+
+class CategoryIn(StrictModel):
+    name: str = Field(min_length=2, max_length=120)
+    parent_id: uuid.UUID | None = None
+    description: str | None = Field(default=None, max_length=2000)
+    sort_order: int = Field(default=0, ge=0, le=10_000)
+
+
+class CategoryUpdate(StrictModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    parent_id: uuid.UUID | None = None
+    description: str | None = Field(default=None, max_length=2000)
+    sort_order: int | None = Field(default=None, ge=0, le=10_000)
+    status: Literal["ACTIVE", "ARCHIVED"] | None = None
+
+
+class CategoryOut(ResponseModel):
+    id: uuid.UUID
+    parent_id: uuid.UUID | None
+    name: str
+    slug: str
+    description: str | None
+    status: str
+    sort_order: int
+
+
+class InstitutionIn(StrictModel):
+    name: str = Field(min_length=2, max_length=200)
+    short_name: str | None = Field(default=None, max_length=40)
+    state: str | None = Field(default=None, max_length=40)
+    description: str | None = Field(default=None, max_length=5000)
+
+
+class InstitutionUpdate(StrictModel):
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    short_name: str | None = Field(default=None, max_length=40)
+    state: str | None = Field(default=None, max_length=40)
+    description: str | None = Field(default=None, max_length=5000)
+
+
+class InstitutionOut(ResponseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+    short_name: str | None
+    state: str | None
+    description: str | None
+
+
+class EmployerIn(StrictModel):
+    name: str = Field(min_length=2, max_length=200)
+    sector: str | None = Field(default=None, max_length=80)
+    website: HttpUrl | None = None
+    description: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("website")
+    @classmethod
+    def _https(cls, v: HttpUrl | None) -> HttpUrl | None:
+        if v is not None and v.scheme != "https":
+            raise ValueError("website must use https")
+        return v
+
+
+class EmployerUpdate(EmployerIn):
+    name: str | None = Field(default=None, min_length=2, max_length=200)  # type: ignore[assignment]
+
+
+class EmployerOut(ResponseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+    sector: str | None
+    website: str | None
+    description: str | None
+
+
+class ProductIn(StrictModel):
+    title: str = Field(min_length=3, max_length=200)
+    category_id: uuid.UUID | None = None
+    institution_id: uuid.UUID | None = None
+    employer_id: uuid.UUID | None = None
+    summary: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, max_length=50_000)
+    exam_type: str | None = Field(default=None, max_length=40)
+    exam_year: int | None = Field(default=None, ge=1970, le=2100)
+    price_kobo: Kobo = Field(ge=0, le=MAX_PRICE_KOBO)
+    download_limit: int | None = Field(default=None, ge=1, le=100)
+
+
+class ProductUpdate(StrictModel):
+    title: str | None = Field(default=None, min_length=3, max_length=200)
+    category_id: uuid.UUID | None = None
+    institution_id: uuid.UUID | None = None
+    employer_id: uuid.UUID | None = None
+    summary: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, max_length=50_000)
+    exam_type: str | None = Field(default=None, max_length=40)
+    exam_year: int | None = Field(default=None, ge=1970, le=2100)
+    price_kobo: Kobo | None = Field(default=None, ge=0, le=MAX_PRICE_KOBO)
+    download_limit: int | None = Field(default=None, ge=1, le=100)
+
+
+class RefOut(ResponseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+
+
+class PreviewOut(ResponseModel):
+    id: uuid.UUID
+    title: str
+    excerpt: str | None
+    page_from: int | None
+    page_to: int | None
+    has_file: bool = False
+    status: str
+
+
+class ProductPublicOut(ResponseModel):
+    id: uuid.UUID
+    title: str
+    slug: str
+    summary: str | None
+    description: str | None
+    exam_type: str | None
+    exam_year: int | None
+    price_kobo: int
+    currency: str
+    page_count: int | None = None
+    category: RefOut | None = None
+    institution: RefOut | None = None
+    employer: RefOut | None = None
+    previews: list[PreviewOut] = []
+    image_url: str | None = Field(default=None, description="Cover image; null when the product has none")
+    published_at: datetime | None
+
+
+class ProductAdminOut(ProductPublicOut):
+    status: str
+    current_file_id: uuid.UUID | None
+    download_limit: int | None
+    rights_status: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class FileOut(ResponseModel):
+    id: uuid.UUID
+    product_id: uuid.UUID
+    version: int
+    original_filename: str
+    sha256: str
+    clean_sha256: str | None
+    file_size: int
+    page_count: int | None
+    scan_status: str
+    scan_detail: str | None
+    status: str
+    created_at: datetime
+    processed_at: datetime | None
+    published_at: datetime | None
+
+
+class RightsIn(StrictModel):
+    rights_holder: str = Field(min_length=2, max_length=200)
+    licence_type: Literal["OWNED", "LICENSED", "PUBLIC_DOMAIN", "AUTHOR_CONSENT"]
+    evidence_reference: str = Field(min_length=3, max_length=300)
+    evidence_notes: str | None = Field(default=None, max_length=5000)
+    valid_until: datetime | None = None
+
+
+class RightsReviewIn(StrictModel):
+    decision: Literal["APPROVED", "REJECTED", "REVOKED"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class RightsOut(ResponseModel):
+    id: uuid.UUID
+    product_id: uuid.UUID
+    rights_holder: str
+    licence_type: str
+    evidence_reference: str
+    evidence_notes: str | None
+    valid_until: datetime | None
+    status: str
+    submitted_by: uuid.UUID | None
+    reviewed_by: uuid.UUID | None
+    review_note: str | None
+    reviewed_at: datetime | None
+    created_at: datetime
+
+
+class ProductImageOut(ResponseModel):
+    product_id: uuid.UUID
+    image_url: str
+    content_type: str
+    sha256: str
+    size: int
+
+
+class PreviewIn(StrictModel):
+    title: str = Field(min_length=2, max_length=200)
+    excerpt: str | None = Field(default=None, max_length=10_000)
+    page_from: int | None = Field(default=None, ge=1, le=10_000)
+    page_to: int | None = Field(default=None, ge=1, le=10_000)

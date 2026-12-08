@@ -1,0 +1,98 @@
+# Reproducible local environment (plan §4.1): API, worker, scheduler, PostgreSQL, Redis,
+# S3-compatible private storage (MinIO), ClamAV and a Paystack sandbox/fake provider.
+#   docker compose up --build
+#   docker compose run --rm api python -m app.cli create-user admin@prepzendra.local administrator
+name: prepzendra
+
+x-backend: &backend
+  build: ./backend
+  image: prepzendra-backend:local
+  env_file: ./backend/.env.compose
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: prepzendra
+      POSTGRES_PASSWORD: prepzendra
+      POSTGRES_DB: prepzendra
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prepzendra"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: prepzendra
+      MINIO_ROOT_PASSWORD: prepzendra-dev-secret
+    volumes: [objects:/data]
+    ports: ["127.0.0.1:9001:9001"]
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on: [minio]
+    entrypoint: >
+      /bin/sh -c "until mc alias set local http://minio:9000 prepzendra prepzendra-dev-secret; do sleep 1; done;
+      mc mb --ignore-existing local/prepzendra-private; mc anonymous set none local/prepzendra-private;
+      mc version enable local/prepzendra-private"
+
+  clamav:
+    image: clamav/clamav:1.4
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      retries: 20
+
+  migrate:
+    build: ./backend
+    image: prepzendra-backend:local
+    env_file: ./backend/.env.compose
+    depends_on:
+      postgres: { condition: service_healthy }
+    command: ["sh", "-c", "alembic upgrade head && python -m app.cli seed"]
+    restart: "no"
+
+  api:
+    <<: *backend
+    ports: ["127.0.0.1:8000:8000"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--workers", "2"]
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app:celery", "worker", "--loglevel=INFO", "--concurrency=4",
+              "--max-tasks-per-child=200"]
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 1536M }
+
+  scheduler:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app:celery", "beat", "--loglevel=INFO",
+              "--schedule=/tmp/celerybeat-schedule"]
+
+volumes:
+  pgdata:
+  redisdata:
+  objects:

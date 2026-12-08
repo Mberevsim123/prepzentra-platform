@@ -1,0 +1,74 @@
+[project]
+name = "prepzendra-backend"
+version = "1.0.0"
+description = "PrepZendra — educational resource marketplace, exam preparation and recruitment information backend"
+requires-python = ">=3.12"
+# Versions locked during Sprint 0 (tested together on Python 3.12/3.13).
+dependencies = [
+    "fastapi==0.165.2",
+    "uvicorn[standard]==0.54.0",
+    "SQLAlchemy==2.1.10",
+    "alembic==1.20.1",
+    "psycopg[binary]==3.3.10",
+    "pydantic==2.13.5",
+    "pydantic-settings==2.16.4",
+    "email-validator==2.4.0",
+    "argon2-cffi==25.1.0",
+    "cryptography==50.0.1",
+    "pyotp==2.12.4",
+    "redis==8.2.0",
+    "celery==5.7.0",
+    "httpx==0.29.0",
+    "boto3==1.44.20",
+    "reportlab==5.0.1",
+    "pypdf==7.3.1",
+    "bleach==6.4.0",
+    "python-multipart==0.0.32",
+    "sentry-sdk==3.0.2",
+    "opentelemetry-api==1.46.1",
+    "opentelemetry-sdk==1.46.1",
+    "opentelemetry-instrumentation-fastapi==0.67b1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "fakeredis==2.41.0",
+    "ruff==0.17.6",
+    "mypy==2.3.1",
+]
+
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider"
+markers = [
+    "concurrency: tests that require real PostgreSQL concurrency",
+    "performance: lightweight performance smoke tests",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "S", "UP"]
+ignore = ["S101", "B008", "S105", "S106", "E501", "UP017", "B904", "UP046", "UP047"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "B"]
+"alembic/**" = ["E", "W", "I"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+check_untyped_defs = false
+warn_unused_ignores = false

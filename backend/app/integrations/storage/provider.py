@@ -1,0 +1,160 @@
+"""Private object storage adapters (plan §14, §15.7). No public URLs are ever produced."""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Protocol
+
+from app.core.config import settings
+
+_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9/_\-.]{0,400}$")
+
+
+class StorageError(Exception):
+    pass
+
+
+def _check_key(key: str) -> str:
+    if not _KEY_RE.match(key) or ".." in key or key.startswith("/"):
+        raise StorageError("invalid object key")
+    return key
+
+
+class ObjectStorage(Protocol):
+    def put(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None: ...
+    def get(self, key: str) -> bytes: ...
+    def stream(self, key: str, chunk_size: int = 65536) -> Iterator[bytes]: ...
+    def exists(self, key: str) -> bool: ...
+    def delete(self, key: str) -> None: ...
+    def ping(self) -> bool: ...
+
+
+class LocalStorage:
+    """Filesystem storage for development/tests. Files are created 0600 under a private directory."""
+
+    def __init__(self, root: str) -> None:
+        self.root = Path(root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.fail_writes = False
+
+    def _path(self, key: str) -> Path:
+        p = (self.root / _check_key(key)).resolve()
+        if not str(p).startswith(str(self.root)):
+            raise StorageError("path traversal")
+        return p
+
+    def put(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+        if self.fail_writes:
+            raise StorageError("simulated storage outage")
+        p = self._path(key)
+        p.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        tmp = p.with_suffix(p.suffix + ".tmp")
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, p)
+
+    def get(self, key: str) -> bytes:
+        try:
+            return self._path(key).read_bytes()
+        except FileNotFoundError as exc:
+            raise StorageError("object not found") from exc
+
+    def stream(self, key: str, chunk_size: int = 65536) -> Iterator[bytes]:
+        path = self._path(key)
+        if not path.exists():
+            raise StorageError("object not found")
+
+        def _gen() -> Iterator[bytes]:
+            with open(path, "rb") as fh:
+                while chunk := fh.read(chunk_size):
+                    yield chunk
+
+        return _gen()
+
+    def exists(self, key: str) -> bool:
+        return self._path(key).exists()
+
+    def delete(self, key: str) -> None:
+        self._path(key).unlink(missing_ok=True)
+
+    def ping(self) -> bool:
+        return self.root.exists()
+
+
+class S3Storage:
+    """Private S3-compatible bucket with server-side encryption."""
+
+    def __init__(self) -> None:
+        import boto3
+        from botocore.config import Config
+
+        self.bucket = settings.STORAGE_BUCKET
+        self.client = boto3.client(
+            "s3",
+            endpoint_url=settings.STORAGE_ENDPOINT,
+            aws_access_key_id=settings.STORAGE_ACCESS_KEY,
+            aws_secret_access_key=settings.STORAGE_SECRET_KEY,
+            region_name=settings.STORAGE_REGION,
+            config=Config(signature_version="s3v4", retries={"max_attempts": 3, "mode": "standard"},
+                          connect_timeout=5, read_timeout=30),
+        )
+
+    def put(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+        try:
+            self.client.put_object(Bucket=self.bucket, Key=_check_key(key), Body=data, ContentType=content_type,
+                                   ServerSideEncryption="AES256", ACL="private")
+        except Exception as exc:
+            raise StorageError(f"put failed: {type(exc).__name__}") from exc
+
+    def get(self, key: str) -> bytes:
+        try:
+            return self.client.get_object(Bucket=self.bucket, Key=_check_key(key))["Body"].read()
+        except Exception as exc:
+            raise StorageError(f"get failed: {type(exc).__name__}") from exc
+
+    def stream(self, key: str, chunk_size: int = 65536) -> Iterator[bytes]:
+        try:
+            body = self.client.get_object(Bucket=self.bucket, Key=_check_key(key))["Body"]
+        except Exception as exc:
+            raise StorageError(f"get failed: {type(exc).__name__}") from exc
+        return body.iter_chunks(chunk_size)
+
+    def exists(self, key: str) -> bool:
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=_check_key(key))
+            return True
+        except Exception:
+            return False
+
+    def delete(self, key: str) -> None:
+        self.client.delete_object(Bucket=self.bucket, Key=_check_key(key))
+
+    def ping(self) -> bool:
+        try:
+            self.client.head_bucket(Bucket=self.bucket)
+            return True
+        except Exception:
+            return False
+
+
+_storage: ObjectStorage | None = None
+
+
+def get_storage() -> ObjectStorage:
+    global _storage
+    if _storage is None:
+        _storage = S3Storage() if settings.STORAGE_BACKEND == "s3" else LocalStorage(settings.STORAGE_LOCAL_PATH)
+    return _storage
+
+
+def set_storage(storage: ObjectStorage | None) -> None:
+    global _storage
+    _storage = storage
+
+
+def reset_storage() -> None:
+    set_storage(None)

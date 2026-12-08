@@ -1,0 +1,37 @@
+"""Router registry — one place listing every module's HTTP surface."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+
+def root_routers() -> list[APIRouter]:
+    from app.modules.operations.router import health_router
+
+    return [health_router]
+
+
+def api_routers() -> list[APIRouter]:
+    from app.modules.administration.router import router as admin_router
+    from app.modules.ai.router import admin_router as ai_admin
+    from app.modules.catalogue.router import admin_router as catalogue_admin
+    from app.modules.catalogue.router import router as catalogue_router
+    from app.modules.commerce.router import router as commerce_router
+    from app.modules.content.router import admin_router as content_admin
+    from app.modules.content.router import router as content_router
+    from app.modules.fulfilment.router import admin_router as fulfilment_admin
+    from app.modules.fulfilment.router import router as fulfilment_router
+    from app.modules.identity.router import router as identity_router
+    from app.modules.notifications.router import router as email_webhook_router
+    from app.modules.operations.router import router as operations_router
+    from app.modules.payments.router import admin_router as finance_admin
+    from app.modules.payments.router import router as payments_router
+    from app.modules.payments.router import webhook_router
+    from app.modules.receipts.router import router as receipts_router
+    from app.modules.search.router import router as search_router
+
+    return [
+        identity_router, operations_router, catalogue_router, content_router, search_router,
+        commerce_router, payments_router, receipts_router, fulfilment_router, webhook_router, email_webhook_router,
+        admin_router, catalogue_admin, content_admin, finance_admin, fulfilment_admin, ai_admin,
+    ]
