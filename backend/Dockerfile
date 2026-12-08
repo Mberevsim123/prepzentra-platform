@@ -10,7 +10,9 @@ RUN pip wheel --wheel-dir /wheels -r requirements.lock
 FROM python:3.12-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     APP_ENV=production PORT=8000
-RUN apt-get update && apt-get install -y --no-install-recommends libpq5 tini \
+# Apply pending Debian security updates on every build: the base image lags behind fixed CVEs (Trivy gate in CI).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends libpq5 tini \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --home /app --shell /usr/sbin/nologin app
 WORKDIR /app
