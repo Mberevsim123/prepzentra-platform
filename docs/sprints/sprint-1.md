@@ -1,18 +1,18 @@
 # Sprint 1: Foundation and identity
 
-Status: implementation and local verification progressed; sprint acceptance remains pending GitHub and staging evidence.
+Status: GitHub checks passed; sprint acceptance remains pending staging evidence and review.
 
 The backend includes registration, email verification, login/logout, password reset, profile fields, hashed sessions and tokens, CSRF and origin checks, privileged MFA and role permissions, audit records, Redis rate limiting, health probes, migrations and an administrator bootstrap. Database access is centralized and identity queries are kept in the repository.
 
-## Evidence prepared locally
+## Verification evidence
 
 - 18 PostgreSQL/Redis, security and SMTP adapter tests passed against isolated local services; a regression test covers serialization of concurrent login and password reset. The fresh migration upgrade, rollback, drift check, lint and typing checks also passed.
 - `uv.lock` resolves the dependency set; the locked production dependency export was checked for known vulnerabilities. Bandit static analysis and a Gitleaks scan of a workspace snapshot excluding generated caches were run.
-- GitHub Actions is configured to run locked installs, lint, typing, migration checks, tests, dependency and secret scans, SAST, a container build, Compose smoke test and container scan on hosted Linux; its syntax passed actionlint locally. See [GitHub checks](../runbooks/github-checks.md).
+- [GitHub Backend checks](https://github.com/Mberevsim123/prepzentra-platform/actions/runs/48043302772) passed for commit `9709e83`, including 18 tests, migration checks, lint, typing, dependency and secret scans, SAST, a container build, Compose smoke test and image scan.
 
 ## Acceptance still pending
 
-- Push the project to a GitHub repository and inspect a successful **Backend checks** run for the exact commit. The GitHub workflow, secret-history scan, container build and image scan must be verified on the pushed commit.
+- Check that the latest commit has a successful **Backend checks** run before acceptance.
 - Configure and verify a staging deployment, OpenAPI and an approved TLS mail provider. The local SMTP test uses a synthetic server without TLS and does not establish provider delivery.
 - Simon reviews the code, security results and staging evidence, demonstrates the increment, and records acceptance. Obtain the owner's approval before Sprint 2.
 
