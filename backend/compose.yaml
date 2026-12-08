@@ -2,6 +2,8 @@ services:
   api:
     build: .
     env_file: .env
+    volumes:
+      - quarantine_data:/var/lib/prepzentra/quarantine
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -13,6 +15,8 @@ services:
     build: .
     command: ["python", "-m", "app.workers.main"]
     env_file: .env
+    volumes:
+      - quarantine_data:/var/lib/prepzentra/quarantine
     depends_on:
       db:
         condition: service_healthy
@@ -44,3 +48,4 @@ services:
       retries: 10
 volumes:
   postgres_data:
+  quarantine_data:

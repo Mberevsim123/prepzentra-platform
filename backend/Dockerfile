@@ -8,7 +8,10 @@ COPY app ./app
 RUN apk upgrade --no-cache \
     && uv sync --locked --no-dev --no-editable \
     && rm -rf /usr/local/lib/python3.11/site-packages \
-    && adduser -D -u 10001 appuser
+    && adduser -D -u 10001 appuser \
+    && mkdir -p /var/lib/prepzentra/quarantine \
+    && chown appuser:appuser /var/lib/prepzentra/quarantine \
+    && chmod 700 /var/lib/prepzentra/quarantine
 COPY alembic.ini ./
 COPY alembic ./alembic
 USER appuser

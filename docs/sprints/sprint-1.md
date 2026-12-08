@@ -1,6 +1,6 @@
 # Sprint 1: Foundation and identity
 
-Status: GitHub checks passed; sprint acceptance remains pending staging evidence and review.
+Status: GitHub checks passed. The owner authorized Sprint 2 on 8 December 2026 and deferred staging verification during development. Independent review and staging evidence remain outstanding.
 
 The backend includes registration, email verification, login/logout, password reset, profile fields, hashed sessions and tokens, CSRF and origin checks, privileged MFA and role permissions, audit records, Redis rate limiting, health probes, migrations and an administrator bootstrap. Database access is centralized and identity queries are kept in the repository.
 
@@ -14,6 +14,6 @@ The backend includes registration, email verification, login/logout, password re
 
 - Check that the latest commit has a successful **Backend checks** run before acceptance.
 - Configure and verify a staging deployment, OpenAPI and an approved TLS mail provider. The local SMTP test uses a synthetic server without TLS and does not establish provider delivery.
-- Simon reviews the code, security results and staging evidence, demonstrates the increment, and records acceptance. Obtain the owner's approval before Sprint 2.
+- Simon reviews the code, security results and eventual staging evidence, demonstrates the increment, and records acceptance. The owner authorized Sprint 2 while deferring staging.
 
 A GitHub-hosted runner is the chosen alternative to local Docker. The synchronous SMTP adapter does not retry failed messages; users must request another verification or reset message. Durable outbox, email retries and full notification workflows remain Sprint 4 scope. The optional phone number, region and state of origin are editable profile fields; business-specific validation and meaning have not been established.

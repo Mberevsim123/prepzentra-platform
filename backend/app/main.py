@@ -10,11 +10,19 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.database import engine
+from app.modules.catalogue.files.router import router as files_router
+from app.modules.catalogue.router import router as catalogue_router
+from app.modules.content.router import router as content_router
 from app.modules.identity.errors import IdentityError
 from app.modules.identity.router import router as identity_router
+from app.modules.search.router import router as search_router
 
 app = FastAPI(title="PrepZentra API", version="0.1.0")
 app.include_router(identity_router)
+app.include_router(catalogue_router)
+app.include_router(files_router)
+app.include_router(content_router)
+app.include_router(search_router)
 logger = logging.getLogger("prepzentra.requests")
 
 
