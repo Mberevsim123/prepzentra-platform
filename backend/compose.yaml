@@ -32,7 +32,7 @@ services:
       timeout: 3s
       retries: 10
   mailpit:
-    image: axllent/mailpit:v1.25.3
+    image: axllent/mailpit:v1.34.1
     ports:
       - "127.0.0.1:8025:8025"
   redis:
