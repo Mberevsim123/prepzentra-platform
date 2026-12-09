@@ -23,11 +23,11 @@ def public_job_filter(now: datetime, include_expired: bool = False) -> ColumnEle
 class JobRepository(Repository[Job]):
     model = Job
 
-    def slug_taken(self, slug: str) -> bool:
-        return self.exists(slug=slug)
+    async def slug_taken(self, slug: str) -> bool:
+        return await self.exists(slug=slug)
 
-    def public_by_slug(self, slug: str, now: datetime) -> Job | None:
-        return self.db.scalar(select(Job).where(Job.slug == slug, public_job_filter(now, include_expired=True)))
+    async def public_by_slug(self, slug: str, now: datetime) -> Job | None:
+        return await self.db.scalar(select(Job).where(Job.slug == slug, public_job_filter(now, include_expired=True)))
 
     def public_stmt(self, now: datetime, *, include_expired: bool, employer_ids: list[uuid.UUID] | None,
                     category: str | None, state: str | None, employment_type: str | None) -> Select:
@@ -50,15 +50,15 @@ class JobRepository(Repository[Job]):
             stmt = stmt.where(Job.title.ilike(contains_pattern(q), escape="\\"))
         return stmt.order_by(Job.created_at.desc())
 
-    def due_scheduled_for_update(self, now: datetime) -> list[Job]:
-        return self.all(select(Job).where(Job.status == ContentStatus.SCHEDULED, Job.publish_at <= now)
+    async def due_scheduled_for_update(self, now: datetime) -> list[Job]:
+        return await self.all(select(Job).where(Job.status == ContentStatus.SCHEDULED, Job.publish_at <= now)
                         .with_for_update(skip_locked=True))
 
-    def expire_past_deadline(self, now: datetime) -> int:
-        return self.db.execute(update(Job).where(Job.status == ContentStatus.PUBLISHED,
+    async def expire_past_deadline(self, now: datetime) -> int:
+        return (await self.db.execute(update(Job).where(Job.status == ContentStatus.PUBLISHED,
                                                  Job.application_deadline.is_not(None),
                                                  Job.application_deadline <= now)
-                               .values(status=ContentStatus.EXPIRED)).rowcount or 0
+                               .values(status=ContentStatus.EXPIRED))).rowcount or 0
 
     @staticmethod
     def search_selectable(tsq: Any, now: datetime) -> Select:
@@ -73,34 +73,34 @@ class JobRepository(Repository[Job]):
 class JobCategoryRepository(Repository[JobCategory]):
     model = JobCategory
 
-    def slug_taken(self, slug: str) -> bool:
-        return self.exists(slug=slug)
+    async def slug_taken(self, slug: str) -> bool:
+        return await self.exists(slug=slug)
 
-    def ordered(self) -> list[JobCategory]:
-        return self.all(select(JobCategory).order_by(JobCategory.name))
+    async def ordered(self) -> list[JobCategory]:
+        return await self.all(select(JobCategory).order_by(JobCategory.name))
 
 
 class PageRepository(Repository[Page]):
     model = Page
 
-    def slug_taken(self, slug: str) -> bool:
-        return self.exists(slug=slug)
+    async def slug_taken(self, slug: str) -> bool:
+        return await self.exists(slug=slug)
 
-    def published_by_slug(self, slug: str) -> Page | None:
-        return self.db.scalar(select(Page).where(Page.slug == slug, Page.status == ContentStatus.PUBLISHED))
+    async def published_by_slug(self, slug: str) -> Page | None:
+        return await self.db.scalar(select(Page).where(Page.slug == slug, Page.status == ContentStatus.PUBLISHED))
 
-    def ordered(self) -> list[Page]:
-        return self.all(select(Page).order_by(Page.updated_at.desc()))
+    async def ordered(self) -> list[Page]:
+        return await self.all(select(Page).order_by(Page.updated_at.desc()))
 
 
 class RevisionRepository(Repository[ContentRevision]):
     model = ContentRevision
 
-    def next_number(self, entity_type: str, entity_id: uuid.UUID) -> int:
-        return (self.db.scalar(select(func.max(ContentRevision.revision)).where(
+    async def next_number(self, entity_type: str, entity_id: uuid.UUID) -> int:
+        return (await self.db.scalar(select(func.max(ContentRevision.revision)).where(
             ContentRevision.entity_type == entity_type, ContentRevision.entity_id == entity_id)) or 0) + 1
 
-    def history(self, entity_type: str, entity_id: uuid.UUID) -> list[ContentRevision]:
-        return self.all(select(ContentRevision).where(ContentRevision.entity_type == entity_type,
+    async def history(self, entity_type: str, entity_id: uuid.UUID) -> list[ContentRevision]:
+        return await self.all(select(ContentRevision).where(ContentRevision.entity_type == entity_type,
                                                       ContentRevision.entity_id == entity_id)
                         .order_by(ContentRevision.revision.desc()))

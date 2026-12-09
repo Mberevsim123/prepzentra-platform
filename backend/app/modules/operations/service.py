@@ -6,7 +6,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequest, Conflict, NotFound
 from app.core.logging import get_logger
@@ -20,16 +20,16 @@ log = get_logger(__name__)
 
 
 # ------------------------------------------------------------------------------------------ health
-def readiness(db: Session) -> dict[str, Any]:
+async def readiness(db: AsyncSession) -> dict[str, Any]:
     checks: dict[str, str] = {}
     try:
-        db.execute(text("SELECT 1"))
+        await db.execute(text("SELECT 1"))
         checks["database"] = "ok"
     except Exception as exc:  # pragma: no cover - exercised in failure-injection tests via monkeypatch
         log.error("readiness_db_failed", error=type(exc).__name__)
         checks["database"] = "unavailable"
     try:
-        get_redis().ping()
+        await get_redis().ping()
         checks["redis"] = "ok"
     except Exception as exc:
         log.error("readiness_redis_failed", error=type(exc).__name__)
@@ -39,59 +39,59 @@ def readiness(db: Session) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------ consent
-def record_consent(db: Session, *, user_id: uuid.UUID, purpose: str, granted: bool, ip: str | None) -> ConsentRecord:
+def record_consent(db: AsyncSession, *, user_id: uuid.UUID, purpose: str, granted: bool, ip: str | None) -> ConsentRecord:
     return ConsentRepository(db).add(ConsentRecord(user_id=user_id, purpose=purpose, granted=granted, ip_address=ip))
 
 
-def latest_consents(db: Session, user_id: uuid.UUID) -> dict[str, bool]:
-    return {r.purpose: r.granted for r in ConsentRepository(db).latest(user_id)}
+async def latest_consents(db: AsyncSession, user_id: uuid.UUID) -> dict[str, bool]:
+    return {r.purpose: r.granted for r in await ConsentRepository(db).latest(user_id)}
 
 
-def set_consent(db: Session, user_id: uuid.UUID, purpose: str, granted: bool, ip: str | None) -> dict[str, bool]:
+async def set_consent(db: AsyncSession, user_id: uuid.UUID, purpose: str, granted: bool, ip: str | None) -> dict[str, bool]:
     record_consent(db, user_id=user_id, purpose=purpose, granted=granted, ip=ip)
     audit.record(db, action="privacy.consent", actor_id=user_id, details={"purpose": purpose, "granted": granted})
-    db.commit()
-    return latest_consents(db, user_id)
+    await db.commit()
+    return await latest_consents(db, user_id)
 
 
 # ------------------------------------------------------------------------------------------ support
-def create_support_request(db: Session, user_id: uuid.UUID, data: dict[str, Any]) -> SupportRequest:
+async def create_support_request(db: AsyncSession, user_id: uuid.UUID, data: dict[str, Any]) -> SupportRequest:
     from app.modules.commerce import service as commerce
 
     if data.get("order_id") is not None:
         # The order must be the requester's own: otherwise a customer could attach (and get staff to act on)
         # someone else's order. Same 404 either way — no existence leak.
-        commerce.get_owned_order(db, user_id, data["order_id"])
-    req = SupportRepository(db).add_and_flush(SupportRequest(user_id=user_id, **data))
+        await commerce.get_owned_order(db, user_id, data["order_id"])
+    req = await SupportRepository(db).add_and_flush(SupportRequest(user_id=user_id, **data))
     audit.record(db, action="support.request_created", actor_id=user_id, resource_type="support_request",
                  resource_id=req.id)
-    db.commit()
+    await db.commit()
     return req
 
 
-def my_support_requests(db: Session, user_id: uuid.UUID) -> list[SupportRequest]:
-    return SupportRepository(db).recent_for_user(user_id)
+async def my_support_requests(db: AsyncSession, user_id: uuid.UUID) -> list[SupportRequest]:
+    return await SupportRepository(db).recent_for_user(user_id)
 
 
-def list_support_requests(db: Session, params: PageParams, status: str | None, **filters: Any) -> dict[str, Any]:
+async def list_support_requests(db: AsyncSession, params: PageParams, status: str | None, **filters: Any) -> dict[str, Any]:
     repo = SupportRepository(db)
-    return repo.page(repo.admin_stmt(status=status, **filters), params)
+    return await repo.page(repo.admin_stmt(status=status, **filters), params)
 
 
-def get_support_request(db: Session, request_id: uuid.UUID) -> SupportRequest:
-    req = SupportRepository(db).get(request_id)
+async def get_support_request(db: AsyncSession, request_id: uuid.UUID) -> SupportRequest:
+    req = await SupportRepository(db).get(request_id)
     if req is None:
         raise NotFound("Support request not found.")
     return req
 
 
-def assign_support_request(db: Session, actor_id: uuid.UUID, request_id: uuid.UUID,
+async def assign_support_request(db: AsyncSession, actor_id: uuid.UUID, request_id: uuid.UUID,
                            assignee_id: uuid.UUID) -> SupportRequest:
     from app.modules.identity import service as identity
 
-    if not identity.user_has_permission(db, assignee_id, "support.manage"):
+    if not await identity.user_has_permission(db, assignee_id, "support.manage"):
         raise Conflict("The assignee must be an active member of support staff.", code="INVALID_ASSIGNEE")
-    req = SupportRepository(db).get_for_update(request_id)
+    req = await SupportRepository(db).get_for_update(request_id)
     if req is None:
         raise NotFound("Support request not found.")
     req.assigned_to = assignee_id
@@ -99,17 +99,17 @@ def assign_support_request(db: Session, actor_id: uuid.UUID, request_id: uuid.UU
         req.status = "IN_PROGRESS"
     audit.record(db, action="support.request_assigned", actor_id=actor_id, resource_type="support_request",
                  resource_id=req.id, details={"assignee_id": str(assignee_id)})
-    db.commit()
+    await db.commit()
     return req
 
 
-def open_support_count(db: Session) -> int:
-    return SupportRepository(db).open_count()
+async def open_support_count(db: AsyncSession) -> int:
+    return await SupportRepository(db).open_count()
 
 
-def update_support_request(db: Session, actor_id: uuid.UUID, request_id: uuid.UUID, status: str,
+async def update_support_request(db: AsyncSession, actor_id: uuid.UUID, request_id: uuid.UUID, status: str,
                            resolution: str | None) -> SupportRequest:
-    req = SupportRepository(db).get_for_update(request_id)
+    req = await SupportRepository(db).get_for_update(request_id)
     if req is None:
         raise NotFound("Support request not found.")
     req.status = status
@@ -117,7 +117,7 @@ def update_support_request(db: Session, actor_id: uuid.UUID, request_id: uuid.UU
     req.assigned_to = actor_id
     audit.record(db, action="support.request_updated", actor_id=actor_id, resource_type="support_request",
                  resource_id=req.id, details={"status": status})
-    db.commit()
+    await db.commit()
     return req
 
 
@@ -126,7 +126,7 @@ def _rows(items: list[Any], *cols: str) -> list[dict[str, Any]]:
     return [{c: (str(getattr(r, c)) if getattr(r, c) is not None else None) for c in cols} for r in items]
 
 
-def data_export(db: Session, user_id: uuid.UUID, actor_id: uuid.UUID | None = None) -> dict[str, Any]:
+async def data_export(db: AsyncSession, user_id: uuid.UUID, actor_id: uuid.UUID | None = None) -> dict[str, Any]:
     """Machine-readable copy of the personal data held about the user (data access / portability right).
     Each module exposes its own export query; this function only composes them."""
     from app.modules.commerce import service as commerce
@@ -135,62 +135,62 @@ def data_export(db: Session, user_id: uuid.UUID, actor_id: uuid.UUID | None = No
     from app.modules.payments import service as payments
     from app.modules.receipts import service as receipts
 
-    u = identity.get_user(db, user_id)
+    u = await identity.get_user(db, user_id)
     out = {
         "profile": {"id": str(u.id), "email": u.email, "full_name": u.full_name, "phone": u.phone,
                     "region": u.region, "state_of_origin": u.state_of_origin, "status": u.status,
                     "created_at": u.created_at.isoformat(),
                     "verified_at": u.verified_at.isoformat() if u.verified_at else None},
-        "orders": _rows(commerce.orders_for_export(db, user_id), "id", "order_reference", "status", "total_kobo",
+        "orders": _rows(await commerce.orders_for_export(db, user_id), "id", "order_reference", "status", "total_kobo",
                         "currency", "created_at", "paid_at"),
-        "payments": _rows(payments.payments_for_export(db, user_id), "id", "reference", "status", "amount_kobo",
+        "payments": _rows(await payments.payments_for_export(db, user_id), "id", "reference", "status", "amount_kobo",
                           "paid_at"),
-        "receipts": _rows(receipts.receipts_for_export(db, user_id), "id", "receipt_number", "amount_kobo",
+        "receipts": _rows(await receipts.receipts_for_export(db, user_id), "id", "receipt_number", "amount_kobo",
                           "issued_at"),
-        "entitlements": _rows(fulfilment.entitlements_for_export(db, user_id), "id", "product_id", "status",
+        "entitlements": _rows(await fulfilment.entitlements_for_export(db, user_id), "id", "product_id", "status",
                               "used_count", "download_limit", "created_at"),
-        "consents": _rows(ConsentRepository(db).history(user_id), "purpose", "granted", "policy_version",
+        "consents": _rows(await ConsentRepository(db).history(user_id), "purpose", "granted", "policy_version",
                           "created_at"),
-        "support_requests": _rows(SupportRepository(db).recent_for_user(user_id, limit=1000), "id", "category",
+        "support_requests": _rows(await SupportRepository(db).recent_for_user(user_id, limit=1000), "id", "category",
                                   "subject", "status", "created_at"),
     }
     # Staff-fulfilled requests (actor ≠ subject) are recorded as such for the DSAR register.
     audit.record(db, action="privacy.data_export" if actor_id in (None, user_id) else "privacy.data_export_by_staff",
                  actor_id=actor_id or user_id, resource_type="user", resource_id=user_id)
-    db.commit()
+    await db.commit()
     return out
 
 
-def request_deletion(db: Session, user_id: uuid.UUID, confirm: bool, reason: str | None) -> SupportRequest:
+async def request_deletion(db: AsyncSession, user_id: uuid.UUID, confirm: bool, reason: str | None) -> SupportRequest:
     """Records an erasure request. Financial records are retained as legally required; the privacy team
     processes the remainder (anonymisation) through the support workflow."""
     if not confirm:
         raise BadRequest("Please confirm the deletion request.", code="CONFIRMATION_REQUIRED")
-    req = SupportRepository(db).add_and_flush(SupportRequest(
+    req = await SupportRepository(db).add_and_flush(SupportRequest(
         user_id=user_id, category="data_request", subject="Account deletion request",
         message=reason or "User requested deletion of personal data."))
     audit.record(db, action="privacy.deletion_requested", actor_id=user_id, resource_type="support_request",
                  resource_id=req.id)
-    db.commit()
+    await db.commit()
     return req
 
 
-def erase_account(db: Session, actor: Any, user_id: uuid.UUID, reason: str,
+async def erase_account(db: AsyncSession, actor: Any, user_id: uuid.UUID, reason: str,
                   support_request_id: uuid.UUID | None) -> dict[str, Any]:
     """Fulfil an erasure request across modules in ONE transaction: identity tombstone, e-mail delivery log, support
     free text. Orders, payments, receipts and their buyer snapshots are retained as statutory financial records."""
     from app.modules.identity import service as identity
     from app.modules.notifications import service as notifications
 
-    identity.anonymise_user(db, actor, user_id, reason)
-    erased = {"notifications": notifications.erase_user(db, user_id),
-              "support_requests": SupportRepository(db).erase_for_user(user_id)}
+    await identity.anonymise_user(db, actor, user_id, reason)
+    erased = {"notifications": await notifications.erase_user(db, user_id),
+              "support_requests": await SupportRepository(db).erase_for_user(user_id)}
     if support_request_id is not None:
-        req = SupportRepository(db).get_for_update(support_request_id)
+        req = await SupportRepository(db).get_for_update(support_request_id)
         if req is not None and req.category == "data_request":
             req.status, req.resolution, req.assigned_to = "RESOLVED", "Account erased.", actor.id
     audit.record(db, action="privacy.erasure_completed", actor_id=actor.id, resource_type="user", resource_id=user_id,
                  details=erased)
-    db.commit()
+    await db.commit()
     return {"user_id": str(user_id), "status": "DELETED", "erased": erased,
             "retained": ["orders", "payments", "refunds", "receipts", "audit_events", "consent_records"]}

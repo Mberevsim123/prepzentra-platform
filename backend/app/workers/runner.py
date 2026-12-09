@@ -1,8 +1,12 @@
 """Broker-less fallback worker: `python -m app.workers.runner` runs the schedule in a single process.
-Useful for small deployments and local development without Celery."""
+Useful for small deployments and local development without Celery.
+
+All jobs run on one long-lived event loop (so the connection pool is reused); a failing job is logged and retried
+on its next tick without stopping the others."""
 
 from __future__ import annotations
 
+import asyncio
 import signal
 import time
 
@@ -19,10 +23,7 @@ def _stop(*_):  # type: ignore[no-untyped-def]
     _running = False
 
 
-def main() -> None:
-    configure_logging(settings.LOG_LEVEL, settings.LOG_JSON)
-    signal.signal(signal.SIGTERM, _stop)
-    signal.signal(signal.SIGINT, _stop)
+async def _loop() -> None:
     last = dict.fromkeys(SCHEDULE, 0.0)
     log.info("worker_started", jobs=sorted(SCHEDULE))
     while _running:
@@ -31,11 +32,18 @@ def main() -> None:
             if now - last[name] >= every:
                 last[name] = now
                 try:
-                    fn()
+                    await fn()
                 except Exception as exc:  # keep the loop alive; failures are logged and retried next tick
                     log.error("scheduled_job_failed", job=name, exc_info=exc)
-        time.sleep(1)
+        await asyncio.sleep(1)
     log.info("worker_stopped")
+
+
+def main() -> None:
+    configure_logging(settings.LOG_LEVEL, settings.LOG_JSON)
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+    asyncio.run(_loop())
 
 
 if __name__ == "__main__":

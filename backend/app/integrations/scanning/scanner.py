@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import socket
+import asyncio
 import struct
 from dataclasses import dataclass
 from typing import Protocol
@@ -24,28 +24,18 @@ class ScanError(Exception):
 
 
 class Scanner(Protocol):
-    def scan(self, data: bytes) -> ScanResult: ...
+    async def scan(self, data: bytes) -> ScanResult: ...
 
 
 class ClamAVScanner:
     def __init__(self, host: str, port: int, timeout: float = 60.0) -> None:
         self.host, self.port, self.timeout = host, port, timeout
 
-    def scan(self, data: bytes) -> ScanResult:
+    async def scan(self, data: bytes) -> ScanResult:
         try:
-            with socket.create_connection((self.host, self.port), timeout=self.timeout) as s:
-                s.sendall(b"zINSTREAM\0")
-                for i in range(0, len(data), 1 << 16):
-                    chunk = data[i:i + (1 << 16)]
-                    s.sendall(struct.pack("!L", len(chunk)) + chunk)
-                s.sendall(struct.pack("!L", 0))
-                reply = b""
-                while not reply.endswith(b"\0"):
-                    part = s.recv(4096)
-                    if not part:
-                        break
-                    reply += part
-        except OSError as exc:
+            async with asyncio.timeout(self.timeout):
+                reply = await self._instream(data)
+        except (OSError, TimeoutError) as exc:
             raise ScanError(f"clamd unavailable: {type(exc).__name__}") from exc
         text = reply.rstrip(b"\0").decode(errors="replace")
         if text.endswith("OK"):
@@ -54,11 +44,32 @@ class ClamAVScanner:
             return ScanResult(False, text.split(":", 1)[-1].strip()[:200], "clamav")
         raise ScanError(f"unexpected clamd reply: {text[:100]}")
 
+    async def _instream(self, data: bytes) -> bytes:
+        reader, writer = await asyncio.open_connection(self.host, self.port)
+        try:
+            writer.write(b"zINSTREAM\0")
+            for i in range(0, len(data), 1 << 16):
+                chunk = data[i:i + (1 << 16)]
+                writer.write(struct.pack("!L", len(chunk)) + chunk)
+                await writer.drain()
+            writer.write(struct.pack("!L", 0))
+            await writer.drain()
+            reply = b""
+            while not reply.endswith(b"\0"):
+                part = await reader.read(4096)
+                if not part:
+                    break
+                reply += part
+            return reply
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
 
 class HeuristicScanner:
     """Development scanner: detects the EICAR test signature and embedded executables."""
 
-    def scan(self, data: bytes) -> ScanResult:
+    async def scan(self, data: bytes) -> ScanResult:
         if EICAR in data:
             return ScanResult(False, "Eicar-Test-Signature", "heuristic")
         if b"/EmbeddedFile" in data and (b"MZ\x90\x00" in data or b"\x7fELF" in data):

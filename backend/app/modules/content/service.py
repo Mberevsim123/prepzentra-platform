@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequest, Conflict, Forbidden, NotFound
 from app.core.schemas import PageParams
@@ -39,9 +39,9 @@ def _snapshot(obj: Any, fields: list[str]) -> dict[str, Any]:
     return out
 
 
-def _revise(db: Session, entity_type: str, obj: Any, fields: list[str], actor_id: uuid.UUID, note: str | None) -> None:
+async def _revise(db: AsyncSession, entity_type: str, obj: Any, fields: list[str], actor_id: uuid.UUID, note: str | None) -> None:
     repo = RevisionRepository(db)
-    repo.add(ContentRevision(entity_type=entity_type, entity_id=obj.id, revision=repo.next_number(entity_type, obj.id),
+    repo.add(ContentRevision(entity_type=entity_type, entity_id=obj.id, revision=await repo.next_number(entity_type, obj.id),
                              snapshot=_snapshot(obj, fields), change_note=plain_text(note), changed_by=actor_id))
 
 
@@ -59,18 +59,18 @@ def _clean_job_data(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def _check_refs(db: Session, data: dict[str, Any]) -> None:
-    if data.get("employer_id") and not catalogue.employer_exists(db, data["employer_id"]):
+async def _check_refs(db: AsyncSession, data: dict[str, Any]) -> None:
+    if data.get("employer_id") and not await catalogue.employer_exists(db, data["employer_id"]):
         raise NotFound("Employer not found.", code="REFERENCE_NOT_FOUND")
-    if data.get("job_category_id") and JobCategoryRepository(db).get(data["job_category_id"]) is None:
+    if data.get("job_category_id") and await JobCategoryRepository(db).get(data["job_category_id"]) is None:
         raise NotFound("Job category not found.", code="REFERENCE_NOT_FOUND")
 
 
 # ---------------------------------------------------------------------------- jobs: reads
-def jobs_out(db: Session, jobs: Sequence[Job], admin: bool = False) -> list[Any]:
+async def jobs_out(db: AsyncSession, jobs: Sequence[Job], admin: bool = False) -> list[Any]:
     """Batch serialisation: two lookups per page instead of two per job."""
-    emps = catalogue.employer_refs(db, (j.employer_id for j in jobs))
-    cats = JobCategoryRepository(db).get_many(j.job_category_id for j in jobs)
+    emps = await catalogue.employer_refs(db, (j.employer_id for j in jobs))
+    cats = await JobCategoryRepository(db).get_many(j.job_category_id for j in jobs)
     now = utcnow()
     out = []
     for job in jobs:
@@ -91,11 +91,11 @@ def jobs_out(db: Session, jobs: Sequence[Job], admin: bool = False) -> list[Any]
     return out
 
 
-def job_out(db: Session, job: Job, admin: bool = False) -> Any:
-    return jobs_out(db, [job], admin)[0]
+async def job_out(db: AsyncSession, job: Job, admin: bool = False) -> Any:
+    return (await jobs_out(db, [job], admin))[0]
 
 
-def list_public_jobs(db: Session, params: PageParams, *, q: str | None, employer: str | None, category: str | None,
+async def list_public_jobs(db: AsyncSession, params: PageParams, *, q: str | None, employer: str | None, category: str | None,
                      state: str | None, employment_type: str | None, include_expired: bool,
                      sort: str | None) -> dict[str, Any]:
     from sqlalchemy import func
@@ -105,7 +105,7 @@ def list_public_jobs(db: Session, params: PageParams, *, q: str | None, employer
     repo = JobRepository(db)
     employer_ids = None
     if employer:
-        eid = catalogue.employer_id_by_slug(db, employer)
+        eid = await catalogue.employer_id_by_slug(db, employer)
         employer_ids = [eid] if eid else []
     stmt = repo.public_stmt(utcnow(), include_expired=include_expired, employer_ids=employer_ids, category=category,
                             state=state, employment_type=employment_type)
@@ -117,23 +117,23 @@ def list_public_jobs(db: Session, params: PageParams, *, q: str | None, employer
     if not (q and sort is None):
         sorts = {"published_at": Job.published_at, "application_deadline": Job.application_deadline, "title": Job.title}
         stmt = apply_sort(stmt, sort, sorts, Job.published_at.desc().nullslast())
-    return repo.page(stmt, params, lambda rows: jobs_out(db, rows))
+    return await repo.page(stmt, params, lambda rows: jobs_out(db, rows))
 
 
-def get_public_job(db: Session, slug: str) -> Job:
-    job = JobRepository(db).public_by_slug(slug, utcnow())
+async def get_public_job(db: AsyncSession, slug: str) -> Job:
+    job = await JobRepository(db).public_by_slug(slug, utcnow())
     if job is None:
         raise NotFound("Job not found.")
     return job
 
 
-def list_admin_jobs(db: Session, params: PageParams, *, status: str | None, q: str | None) -> dict[str, Any]:
+async def list_admin_jobs(db: AsyncSession, params: PageParams, *, status: str | None, q: str | None) -> dict[str, Any]:
     repo = JobRepository(db)
-    return repo.page(repo.admin_stmt(status=status, q=q), params, lambda rows: jobs_out(db, rows, admin=True))
+    return await repo.page(repo.admin_stmt(status=status, q=q), params, lambda rows: jobs_out(db, rows, admin=True))
 
 
-def get_job(db: Session, job_id: uuid.UUID) -> Job:
-    job = JobRepository(db).get(job_id)
+async def get_job(db: AsyncSession, job_id: uuid.UUID) -> Job:
+    job = await JobRepository(db).get(job_id)
     if job is None:
         raise NotFound("Job not found.")
     return job
@@ -143,47 +143,47 @@ def job_search_selectable(tsq: Any) -> Any:
     return JobRepository.search_selectable(tsq, utcnow())
 
 
-def revisions(db: Session, entity_type: str, entity_id: uuid.UUID) -> list[ContentRevision]:
-    return RevisionRepository(db).history(entity_type, entity_id)
+async def revisions(db: AsyncSession, entity_type: str, entity_id: uuid.UUID) -> list[ContentRevision]:
+    return await RevisionRepository(db).history(entity_type, entity_id)
 
 
 # ---------------------------------------------------------------------------- jobs: writes
-def create_job(db: Session, actor_id: uuid.UUID, data: dict[str, Any]) -> Job:
+async def create_job(db: AsyncSession, actor_id: uuid.UUID, data: dict[str, Any]) -> Job:
     note = data.get("change_note")
     data = _clean_job_data(data)
-    _check_refs(db, data)
+    await _check_refs(db, data)
     repo = JobRepository(db)
-    job = repo.add_and_flush(Job(**data, slug=unique_slug(data["title"], repo.slug_taken), status=ContentStatus.DRAFT,
+    job = await repo.add_and_flush(Job(**data, slug=await unique_slug(data["title"], repo.slug_taken), status=ContentStatus.DRAFT,
                                  created_by=actor_id, updated_by=actor_id))
-    _revise(db, "job", job, _JOB_FIELDS, actor_id, note or "created")
+    await _revise(db, "job", job, _JOB_FIELDS, actor_id, note or "created")
     audit.record(db, action="content.job_created", actor_id=actor_id, resource_type="job", resource_id=job.id)
-    db.commit()
+    await db.commit()
     return job
 
 
-def update_job(db: Session, actor_id: uuid.UUID, perms: frozenset[str], job_id: uuid.UUID, data: dict[str, Any]) -> Job:
-    job = JobRepository(db).get_for_update(job_id)
+async def update_job(db: AsyncSession, actor_id: uuid.UUID, perms: frozenset[str], job_id: uuid.UUID, data: dict[str, Any]) -> Job:
+    job = await JobRepository(db).get_for_update(job_id)
     if job is None:
         raise NotFound("Job not found.")
     if job.status in (ContentStatus.PUBLISHED, ContentStatus.SCHEDULED) and "jobs.publish" not in perms:
         raise Forbidden("Only publishers can edit published or scheduled posts.", code="PUBLISHED_READ_ONLY")
     note = data.get("change_note")
     data = _clean_job_data(data)
-    _check_refs(db, data)
+    await _check_refs(db, data)
     for k, v in data.items():
         setattr(job, k, v)
     job.updated_by = actor_id
     if job.status == ContentStatus.EXPIRED and job.application_deadline and job.application_deadline > utcnow():
         job.status = ContentStatus.PUBLISHED  # deadline extended
-    _revise(db, "job", job, _JOB_FIELDS, actor_id, note)
+    await _revise(db, "job", job, _JOB_FIELDS, actor_id, note)
     audit.record(db, action="content.job_updated", actor_id=actor_id, resource_type="job", resource_id=job.id,
                  details={"fields": sorted(data)})
-    db.commit()
+    await db.commit()
     return job
 
 
-def publish_job(db: Session, actor_id: uuid.UUID, job_id: uuid.UUID, publish_at: Any = None) -> Job:
-    job = JobRepository(db).get_for_update(job_id)
+async def publish_job(db: AsyncSession, actor_id: uuid.UUID, job_id: uuid.UUID, publish_at: Any = None) -> Job:
+    job = await JobRepository(db).get_for_update(job_id)
     if job is None:
         raise NotFound("Job not found.")
     if job.status == ContentStatus.ARCHIVED:
@@ -200,102 +200,102 @@ def publish_job(db: Session, actor_id: uuid.UUID, job_id: uuid.UUID, publish_at:
         job.status = ContentStatus.PUBLISHED
         job.publish_at = now
         job.published_at = now
-        emit(db, "job.published", {"job_id": job.id, "slug": job.slug}, dedupe_key=f"job.published:{job.id}")
+        await emit(db, "job.published", {"job_id": job.id, "slug": job.slug}, dedupe_key=f"job.published:{job.id}")
     job.updated_by = actor_id
-    _revise(db, "job", job, _JOB_FIELDS, actor_id, "scheduled" if job.status == ContentStatus.SCHEDULED else "published")
+    await _revise(db, "job", job, _JOB_FIELDS, actor_id, "scheduled" if job.status == ContentStatus.SCHEDULED else "published")
     audit.record(db, action="content.job_published", actor_id=actor_id, resource_type="job", resource_id=job.id,
                  details={"status": job.status, "publish_at": job.publish_at.isoformat() if job.publish_at else None})
-    db.commit()
+    await db.commit()
     return job
 
 
-def archive_job(db: Session, actor_id: uuid.UUID, job_id: uuid.UUID) -> Job:
-    job = JobRepository(db).get_for_update(job_id)
+async def archive_job(db: AsyncSession, actor_id: uuid.UUID, job_id: uuid.UUID) -> Job:
+    job = await JobRepository(db).get_for_update(job_id)
     if job is None:
         raise NotFound("Job not found.")
     job.status = ContentStatus.ARCHIVED
     job.updated_by = actor_id
-    _revise(db, "job", job, _JOB_FIELDS, actor_id, "archived")
+    await _revise(db, "job", job, _JOB_FIELDS, actor_id, "archived")
     audit.record(db, action="content.job_archived", actor_id=actor_id, resource_type="job", resource_id=job.id)
-    db.commit()
+    await db.commit()
     return job
 
 
-def list_job_categories(db: Session) -> list[JobCategory]:
-    return JobCategoryRepository(db).ordered()
+async def list_job_categories(db: AsyncSession) -> list[JobCategory]:
+    return await JobCategoryRepository(db).ordered()
 
 
-def create_job_category(db: Session, actor_id: uuid.UUID, name: str) -> JobCategory:
+async def create_job_category(db: AsyncSession, actor_id: uuid.UUID, name: str) -> JobCategory:
     repo = JobCategoryRepository(db)
     name = plain_text(name)
-    jc = repo.add_and_flush(JobCategory(name=name, slug=unique_slug(name, repo.slug_taken)))
+    jc = await repo.add_and_flush(JobCategory(name=name, slug=await unique_slug(name, repo.slug_taken)))
     audit.record(db, action="content.job_category_created", actor_id=actor_id, resource_type="job_category",
                  resource_id=jc.id)
-    db.commit()
+    await db.commit()
     return jc
 
 
-def rename_job_category(db: Session, actor_id: uuid.UUID, category_id: uuid.UUID, name: str) -> JobCategory:
+async def rename_job_category(db: AsyncSession, actor_id: uuid.UUID, category_id: uuid.UUID, name: str) -> JobCategory:
     """Renames keep the slug, so public filter URLs and bookmarks stay valid."""
-    jc = JobCategoryRepository(db).get_for_update(category_id)
+    jc = await JobCategoryRepository(db).get_for_update(category_id)
     if jc is None:
         raise NotFound("Job category not found.")
     old, jc.name = jc.name, plain_text(name)
     audit.record(db, action="content.job_category_renamed", actor_id=actor_id, resource_type="job_category",
                  resource_id=jc.id, details={"from": old, "to": jc.name})
-    db.commit()
+    await db.commit()
     return jc
 
 
 # ---------------------------------------------------------------------------- scheduled tasks
-def run_scheduled_publication(db: Session) -> int:
-    due = JobRepository(db).due_scheduled_for_update(utcnow())
+async def run_scheduled_publication(db: AsyncSession) -> int:
+    due = await JobRepository(db).due_scheduled_for_update(utcnow())
     for job in due:
         job.status = ContentStatus.PUBLISHED
         job.published_at = job.publish_at
-        emit(db, "job.published", {"job_id": job.id, "slug": job.slug}, dedupe_key=f"job.published:{job.id}")
-    db.commit()
+        await emit(db, "job.published", {"job_id": job.id, "slug": job.slug}, dedupe_key=f"job.published:{job.id}")
+    await db.commit()
     return len(due)
 
 
-def expire_jobs(db: Session) -> int:
-    n = JobRepository(db).expire_past_deadline(utcnow())
-    db.commit()
+async def expire_jobs(db: AsyncSession) -> int:
+    n = await JobRepository(db).expire_past_deadline(utcnow())
+    await db.commit()
     return n
 
 
 # ---------------------------------------------------------------------------- pages
-def get_published_page(db: Session, slug: str) -> Page:
-    page = PageRepository(db).published_by_slug(slug)
+async def get_published_page(db: AsyncSession, slug: str) -> Page:
+    page = await PageRepository(db).published_by_slug(slug)
     if page is None:
         raise NotFound("Page not found.")
     return page
 
 
-def list_pages(db: Session) -> list[Page]:
-    return PageRepository(db).ordered()
+async def list_pages(db: AsyncSession) -> list[Page]:
+    return await PageRepository(db).ordered()
 
 
-def create_page(db: Session, actor_id: uuid.UUID, data: dict[str, Any]) -> Page:
+async def create_page(db: AsyncSession, actor_id: uuid.UUID, data: dict[str, Any]) -> Page:
     note = data.pop("change_note", None)
     repo = PageRepository(db)
     if data.get("slug"):
-        if repo.slug_taken(data["slug"]):
+        if await repo.slug_taken(data["slug"]):
             raise Conflict("Slug already in use.", code="SLUG_TAKEN")
         slug = data.pop("slug")
     else:
         data.pop("slug", None)
-        slug = unique_slug(data["title"], repo.slug_taken)
-    page = repo.add_and_flush(Page(slug=slug, title=plain_text(data["title"]), body=sanitize_html(data.get("body")),
+        slug = await unique_slug(data["title"], repo.slug_taken)
+    page = await repo.add_and_flush(Page(slug=slug, title=plain_text(data["title"]), body=sanitize_html(data.get("body")),
                                    status=ContentStatus.DRAFT, created_by=actor_id, updated_by=actor_id))
-    _revise(db, "page", page, _PAGE_FIELDS, actor_id, note or "created")
+    await _revise(db, "page", page, _PAGE_FIELDS, actor_id, note or "created")
     audit.record(db, action="content.page_created", actor_id=actor_id, resource_type="page", resource_id=page.id)
-    db.commit()
+    await db.commit()
     return page
 
 
-def update_page(db: Session, actor_id: uuid.UUID, perms: frozenset[str], page_id: uuid.UUID, data: dict[str, Any]) -> Page:
-    page = PageRepository(db).get_for_update(page_id)
+async def update_page(db: AsyncSession, actor_id: uuid.UUID, perms: frozenset[str], page_id: uuid.UUID, data: dict[str, Any]) -> Page:
+    page = await PageRepository(db).get_for_update(page_id)
     if page is None:
         raise NotFound("Page not found.")
     if page.status == ContentStatus.PUBLISHED and "pages.publish" not in perms:
@@ -306,25 +306,25 @@ def update_page(db: Session, actor_id: uuid.UUID, perms: frozenset[str], page_id
     if "body" in data:
         page.body = sanitize_html(data["body"])
     page.updated_by = actor_id
-    _revise(db, "page", page, _PAGE_FIELDS, actor_id, note)
+    await _revise(db, "page", page, _PAGE_FIELDS, actor_id, note)
     audit.record(db, action="content.page_updated", actor_id=actor_id, resource_type="page", resource_id=page.id)
-    db.commit()
+    await db.commit()
     return page
 
 
-def set_page_status(db: Session, actor_id: uuid.UUID, page_id: uuid.UUID, status: str) -> Page:
+async def set_page_status(db: AsyncSession, actor_id: uuid.UUID, page_id: uuid.UUID, status: str) -> Page:
     if status not in (ContentStatus.PUBLISHED, ContentStatus.ARCHIVED, ContentStatus.DRAFT):
         raise BadRequest("Invalid status.")
-    page = PageRepository(db).get_for_update(page_id)
+    page = await PageRepository(db).get_for_update(page_id)
     if page is None:
         raise NotFound("Page not found.")
     page.status = status
     if status == ContentStatus.PUBLISHED:
         page.published_at = page.published_at or utcnow()
     page.updated_by = actor_id
-    _revise(db, "page", page, _PAGE_FIELDS, actor_id, status.lower())
+    await _revise(db, "page", page, _PAGE_FIELDS, actor_id, status.lower())
     audit.record(db, action="content.page_status", actor_id=actor_id, resource_type="page", resource_id=page.id,
                  details={"status": status})
-    db.commit()
+    await db.commit()
     return page
 

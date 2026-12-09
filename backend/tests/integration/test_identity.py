@@ -5,10 +5,10 @@ from datetime import timedelta
 import pyotp
 from sqlalchemy import select
 
-from app.core.database import SessionLocal
 from app.core.time import utcnow
 from app.modules.identity.models import Session as UserSession
 from app.modules.identity.models import User
+from tests.db import SessionLocal
 from tests.helpers import API, PASSWORD, create_user, drain, login, make_customer, make_staff, token_from_mail
 
 

@@ -21,7 +21,7 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def hit(bucket: str, identity: str, limit: int, window_seconds: int) -> None:
+async def hit(bucket: str, identity: str, limit: int, window_seconds: int) -> None:
     if not settings.RATE_LIMIT_ENABLED:
         return
     ident = hashlib.sha256(identity.encode()).hexdigest()[:32]
@@ -29,10 +29,10 @@ def hit(bucket: str, identity: str, limit: int, window_seconds: int) -> None:
     key = f"rl:{bucket}:{ident}:{window}"
     try:
         r = get_redis()
-        pipe = r.pipeline()
-        pipe.incr(key)
-        pipe.expire(key, window_seconds + 1)
-        count = pipe.execute()[0]
+        async with r.pipeline() as pipe:
+            pipe.incr(key)
+            pipe.expire(key, window_seconds + 1)
+            count = (await pipe.execute())[0]
     except Exception as exc:  # fail open on Redis outage, but log for alerting
         log.warning("rate_limit_backend_unavailable", bucket=bucket, error=type(exc).__name__)
         return
@@ -45,12 +45,12 @@ def hit(bucket: str, identity: str, limit: int, window_seconds: int) -> None:
 def rate_limit(bucket: str, limit: int, window_seconds: int, by: str = "ip") -> Callable:
     """FastAPI dependency factory. `by` = 'ip' or 'user' (falls back to ip if anonymous)."""
 
-    def dependency(request: Request) -> None:
+    async def dependency(request: Request) -> None:
         identity = client_ip(request)
         if by == "user":
             principal = getattr(request.state, "principal", None)
             if principal is not None:
                 identity = f"user:{principal.user.id}"
-        hit(bucket, identity, limit, window_seconds)
+        await hit(bucket, identity, limit, window_seconds)
 
     return dependency

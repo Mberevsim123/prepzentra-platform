@@ -8,8 +8,9 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from anyio import to_thread
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import BadRequest, Conflict, Forbidden, NotFound, ValidationFailed
@@ -62,45 +63,45 @@ _SIMPLE_REPOS: dict[str, type[SluggedRepository]] = {"institution": InstitutionR
 
 
 # ------------------------------------------------------------------------------------------- taxonomy
-def list_active_categories(db: Session) -> list[Category]:
-    return CategoryRepository(db).active()
+async def list_active_categories(db: AsyncSession) -> list[Category]:
+    return await CategoryRepository(db).active()
 
 
-def list_all_categories(db: Session) -> list[Category]:
-    return CategoryRepository(db).ordered(Category.sort_order, Category.name)
+async def list_all_categories(db: AsyncSession) -> list[Category]:
+    return await CategoryRepository(db).ordered(Category.sort_order, Category.name)
 
 
-def list_simple(db: Session, kind: str, limit: int | None = None) -> list[Any]:
+async def list_simple(db: AsyncSession, kind: str, limit: int | None = None) -> list[Any]:
     repo = _SIMPLE_REPOS[kind](db)
-    return repo.ordered(repo.model.name, limit=limit)
+    return await repo.ordered(repo.model.name, limit=limit)
 
 
-def create_category(db: Session, actor_id: uuid.UUID, data: dict[str, Any]) -> Category:
+async def create_category(db: AsyncSession, actor_id: uuid.UUID, data: dict[str, Any]) -> Category:
     repo = CategoryRepository(db)
-    if data.get("parent_id") and repo.get(data["parent_id"]) is None:
+    if data.get("parent_id") and await repo.get(data["parent_id"]) is None:
         raise NotFound("Parent category not found.")
     data = {**data, "name": plain_text(data["name"]), "description": plain_text(data.get("description"))}
-    cat = repo.add_and_flush(Category(**data, slug=unique_slug(data["name"], repo.slug_taken)))
+    cat = await repo.add_and_flush(Category(**data, slug=await unique_slug(data["name"], repo.slug_taken)))
     audit.record(db, action="catalogue.category_created", actor_id=actor_id, resource_type="category", resource_id=cat.id)
-    db.commit()
+    await db.commit()
     return cat
 
 
-def update_category(db: Session, actor_id: uuid.UUID, cat_id: uuid.UUID, data: dict[str, Any]) -> Category:
+async def update_category(db: AsyncSession, actor_id: uuid.UUID, cat_id: uuid.UUID, data: dict[str, Any]) -> Category:
     repo = CategoryRepository(db)
-    cat = repo.get(cat_id)
+    cat = await repo.get(cat_id)
     if cat is None:
         raise NotFound("Category not found.")
     if data.get("parent_id"):
-        if repo.get(data["parent_id"]) is None:
+        if await repo.get(data["parent_id"]) is None:
             raise NotFound("Parent category not found.")
-        if cat.id in repo.ancestor_ids(data["parent_id"]):  # covers self-parenting too
+        if cat.id in await repo.ancestor_ids(data["parent_id"]):  # covers self-parenting too
             raise BadRequest("Category hierarchy cycle detected.", code="CATEGORY_CYCLE")
     for k, v in data.items():
         setattr(cat, k, plain_text(v) if k in ("description", "name") else v)
     audit.record(db, action="catalogue.category_updated", actor_id=actor_id, resource_type="category", resource_id=cat.id,
                  details={"fields": sorted(data)})
-    db.commit()
+    await db.commit()
     return cat
 
 
@@ -114,28 +115,28 @@ def _clean_simple(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def create_simple(db: Session, actor_id: uuid.UUID, kind: str, data: dict[str, Any]) -> Any:
+async def create_simple(db: AsyncSession, actor_id: uuid.UUID, kind: str, data: dict[str, Any]) -> Any:
     repo = _SIMPLE_REPOS[kind](db)
     data = _clean_simple(data)
-    obj = repo.add_and_flush(repo.model(**data, slug=unique_slug(data["name"], repo.slug_taken)))
+    obj = await repo.add_and_flush(repo.model(**data, slug=await unique_slug(data["name"], repo.slug_taken)))
     audit.record(db, action=f"catalogue.{kind}_created", actor_id=actor_id, resource_type=kind, resource_id=obj.id)
-    db.commit()
+    await db.commit()
     return obj
 
 
-def update_simple(db: Session, actor_id: uuid.UUID, kind: str, obj_id: uuid.UUID, data: dict[str, Any]) -> Any:
-    obj = _SIMPLE_REPOS[kind](db).get(obj_id)
+async def update_simple(db: AsyncSession, actor_id: uuid.UUID, kind: str, obj_id: uuid.UUID, data: dict[str, Any]) -> Any:
+    obj = await _SIMPLE_REPOS[kind](db).get(obj_id)
     if obj is None:
         raise NotFound(f"{kind.title()} not found.")
     for k, v in _clean_simple(data).items():
         setattr(obj, k, v)
     audit.record(db, action=f"catalogue.{kind}_updated", actor_id=actor_id, resource_type=kind, resource_id=obj.id)
-    db.commit()
+    await db.commit()
     return obj
 
 
-def category_descendants(db: Session, root_id: uuid.UUID) -> list[uuid.UUID]:
-    return CategoryRepository(db).descendant_ids(root_id)
+async def category_descendants(db: AsyncSession, root_id: uuid.UUID) -> list[uuid.UUID]:
+    return await CategoryRepository(db).descendant_ids(root_id)
 
 
 # ------------------------------------------------------------------------------------------- products: reads
@@ -147,14 +148,14 @@ def image_url(p: Product) -> str | None:
     return f"{settings.API_PREFIX}/products/{p.slug}/image" if p.image_object_key else None
 
 
-def products_out(db: Session, products: Sequence[Product], admin: bool = False) -> list[Any]:
+async def products_out(db: AsyncSession, products: Sequence[Product], admin: bool = False) -> list[Any]:
     """Serialise a page of products with a fixed number of queries (no per-row lookups)."""
-    files = ProductFileRepository(db).get_many(p.current_file_id for p in products)
-    cats = CategoryRepository(db).get_many(p.category_id for p in products)
-    insts = InstitutionRepository(db).get_many(p.institution_id for p in products)
-    emps = EmployerRepository(db).get_many(p.employer_id for p in products)
-    previews = PreviewRepository(db).for_products((p.id for p in products), approved_only=not admin)
-    rights = RightsRepository(db).latest_status_by_product(p.id for p in products) if admin else {}
+    files = await ProductFileRepository(db).get_many(p.current_file_id for p in products)
+    cats = await CategoryRepository(db).get_many(p.category_id for p in products)
+    insts = await InstitutionRepository(db).get_many(p.institution_id for p in products)
+    emps = await EmployerRepository(db).get_many(p.employer_id for p in products)
+    previews = await PreviewRepository(db).for_products((p.id for p in products), approved_only=not admin)
+    rights = await RightsRepository(db).latest_status_by_product(p.id for p in products) if admin else {}
     out = []
     for p in products:
         f = files.get(p.current_file_id) if p.current_file_id else None
@@ -175,20 +176,20 @@ def products_out(db: Session, products: Sequence[Product], admin: bool = False) 
     return out
 
 
-def product_out(db: Session, p: Product, admin: bool = False) -> Any:
-    return products_out(db, [p], admin)[0]
+async def product_out(db: AsyncSession, p: Product, admin: bool = False) -> Any:
+    return (await products_out(db, [p], admin))[0]
 
 
-def list_public_products(db: Session, params: PageParams, *, q: str | None, category: str | None,
+async def list_public_products(db: AsyncSession, params: PageParams, *, q: str | None, category: str | None,
                          institution: str | None, employer: str | None, exam_type: str | None,
                          min_price: int | None, max_price: int | None, sort: str | None) -> dict[str, Any]:
     repo = ProductRepository(db)
     category_ids = None
     if category:
-        cat = CategoryRepository(db).by_slug(category)
+        cat = await CategoryRepository(db).by_slug(category)
         if cat is None:
             return {"items": [], "page": params.page, "page_size": params.page_size, "total": 0}
-        category_ids = category_descendants(db, cat.id)
+        category_ids = await category_descendants(db, cat.id)
     stmt = repo.public_stmt(category_ids=category_ids, institution=institution, employer=employer,
                             exam_type=exam_type, min_price=min_price, max_price=max_price)
     if q:
@@ -198,26 +199,26 @@ def list_public_products(db: Session, params: PageParams, *, q: str | None, cate
             stmt = stmt.order_by(func.ts_rank(Product.search_vector, tsq).desc(), Product.id)
     if not (q and sort in (None, "relevance")):
         stmt = apply_sort(stmt, None if sort == "relevance" else sort, PRODUCT_SORTS, Product.published_at.desc())
-    return repo.page(stmt, params, lambda rows: products_out(db, rows))
+    return await repo.page(stmt, params, lambda rows: products_out(db, rows))
 
 
-def list_admin_products(db: Session, params: PageParams, *, status: str | None, q: str | None,
+async def list_admin_products(db: AsyncSession, params: PageParams, *, status: str | None, q: str | None,
                         sort: str | None) -> dict[str, Any]:
     repo = ProductRepository(db)
     stmt = apply_sort(repo.admin_stmt(status=status, q=q), sort, {**PRODUCT_SORTS, "created_at": Product.created_at},
                       Product.created_at.desc())
-    return repo.page(stmt, params, lambda rows: products_out(db, rows, admin=True))
+    return await repo.page(stmt, params, lambda rows: products_out(db, rows, admin=True))
 
 
-def get_published_product(db: Session, slug: str) -> Product:
-    p = ProductRepository(db).published_by_slug(slug)
+async def get_published_product(db: AsyncSession, slug: str) -> Product:
+    p = await ProductRepository(db).published_by_slug(slug)
     if p is None:
         raise NotFound("Product not found.")
     return p
 
 
-def get_product(db: Session, product_id: uuid.UUID) -> Product:
-    p = ProductRepository(db).get(product_id)
+async def get_product(db: AsyncSession, product_id: uuid.UUID) -> Product:
+    p = await ProductRepository(db).get(product_id)
     if p is None:
         raise NotFound("Product not found.")
     return p
@@ -229,12 +230,12 @@ def is_sellable(p: Any) -> bool:
     return p is not None and p.status == ProductStatus.PUBLISHED and p.current_file_id is not None
 
 
-def get_products(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Product]:
-    return ProductRepository(db).get_many(ids)
+async def get_products(db: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Product]:
+    return await ProductRepository(db).get_many(ids)
 
 
-def lock_products(db: Session, ids: Iterable[uuid.UUID]) -> list[Product]:
-    return ProductRepository(db).lock_many(ids)
+async def lock_products(db: AsyncSession, ids: Iterable[uuid.UUID]) -> list[Product]:
+    return await ProductRepository(db).lock_many(ids)
 
 
 def product_search_selectable(tsq: Any) -> Any:
@@ -242,10 +243,10 @@ def product_search_selectable(tsq: Any) -> Any:
 
 
 # ------------------------------------------------------------------------------------------- products: writes
-def _validate_refs(db: Session, data: dict[str, Any]) -> None:
+async def _validate_refs(db: AsyncSession, data: dict[str, Any]) -> None:
     for field, repo in (("category_id", CategoryRepository), ("institution_id", InstitutionRepository),
                         ("employer_id", EmployerRepository)):
-        if data.get(field) and repo(db).get(data[field]) is None:
+        if data.get(field) and await repo(db).get(data[field]) is None:
             raise NotFound(f"{field.replace('_id', '').title()} not found.", code="REFERENCE_NOT_FOUND")
 
 
@@ -259,21 +260,21 @@ def _clean_product(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def create_product(db: Session, actor_id: uuid.UUID, data: dict[str, Any]) -> Product:
-    _validate_refs(db, data)
+async def create_product(db: AsyncSession, actor_id: uuid.UUID, data: dict[str, Any]) -> Product:
+    await _validate_refs(db, data)
     data = _clean_product(data)
     repo = ProductRepository(db)
-    p = repo.add_and_flush(Product(**data, slug=unique_slug(data["title"], repo.slug_taken), status=ProductStatus.DRAFT,
+    p = await repo.add_and_flush(Product(**data, slug=await unique_slug(data["title"], repo.slug_taken), status=ProductStatus.DRAFT,
                                    currency=settings.CURRENCY, created_by=actor_id, updated_by=actor_id))
     audit.record(db, action="catalogue.product_created", actor_id=actor_id, resource_type="product", resource_id=p.id,
                  details={"price_kobo": p.price_kobo})
-    db.commit()
+    await db.commit()
     return p
 
 
-def update_product(db: Session, actor_id: uuid.UUID, perms: frozenset[str], product_id: uuid.UUID,
+async def update_product(db: AsyncSession, actor_id: uuid.UUID, perms: frozenset[str], product_id: uuid.UUID,
                    data: dict[str, Any]) -> Product:
-    p = ProductRepository(db).get_for_update(product_id)
+    p = await ProductRepository(db).get_for_update(product_id)
     if p is None:
         raise NotFound("Product not found.")
     if p.status == ProductStatus.PUBLISHED and "products.publish" not in perms:
@@ -281,7 +282,7 @@ def update_product(db: Session, actor_id: uuid.UUID, perms: frozenset[str], prod
     if p.status == ProductStatus.PUBLISHED and data.get("price_kobo") is not None \
             and data["price_kobo"] < MIN_PUBLISHED_PRICE_KOBO:
         raise ValidationFailed("Published products must cost at least ₦50.", code="PRICE_TOO_LOW")
-    _validate_refs(db, data)
+    await _validate_refs(db, data)
     old_price = p.price_kobo
     for k, v in _clean_product(data).items():
         setattr(p, k, v)
@@ -291,25 +292,25 @@ def update_product(db: Session, actor_id: uuid.UUID, perms: frozenset[str], prod
                      details={"from_kobo": old_price, "to_kobo": data["price_kobo"]})
     audit.record(db, action="catalogue.product_updated", actor_id=actor_id, resource_type="product", resource_id=p.id,
                  details={"fields": sorted(data)})
-    db.commit()
+    await db.commit()
     return p
 
 
-def approved_rights(db: Session, product_id: uuid.UUID) -> RightsRecord | None:
-    return RightsRepository(db).approved(product_id, utcnow())
+async def approved_rights(db: AsyncSession, product_id: uuid.UUID) -> RightsRecord | None:
+    return await RightsRepository(db).approved(product_id, utcnow())
 
 
-def publish_product(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID) -> Product:
-    p = ProductRepository(db).get_for_update(product_id)
+async def publish_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID) -> Product:
+    p = await ProductRepository(db).get_for_update(product_id)
     if p is None:
         raise NotFound("Product not found.")
     if p.status == ProductStatus.PUBLISHED:
         return p
     problems = []
-    f = ProductFileRepository(db).get(p.current_file_id) if p.current_file_id else None
+    f = await ProductFileRepository(db).get(p.current_file_id) if p.current_file_id else None
     if f is None or f.status != FileStatus.PUBLISHED or f.scan_status != ScanStatus.CLEAN:
         problems.append("A scanned, sanitised and approved file version is required.")
-    if approved_rights(db, p.id) is None:
+    if await approved_rights(db, p.id) is None:
         problems.append("Approved distribution rights are required.")
     if p.price_kobo < MIN_PUBLISHED_PRICE_KOBO:
         problems.append("Price must be at least ₦50.")
@@ -318,24 +319,24 @@ def publish_product(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID) -> 
     p.status = ProductStatus.PUBLISHED
     p.published_at = p.published_at or utcnow()
     p.updated_by = actor_id
-    emit(db, "product.published", {"product_id": p.id, "slug": p.slug})
+    await emit(db, "product.published", {"product_id": p.id, "slug": p.slug})
     audit.record(db, action="catalogue.product_published", actor_id=actor_id, resource_type="product", resource_id=p.id)
-    db.commit()
+    await db.commit()
     return p
 
 
-def archive_product(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID) -> Product:
-    p = get_product(db, product_id)
+async def archive_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID) -> Product:
+    p = await get_product(db, product_id)
     p.status = ProductStatus.ARCHIVED
     p.updated_by = actor_id
     audit.record(db, action="catalogue.product_archived", actor_id=actor_id, resource_type="product", resource_id=p.id)
-    db.commit()
+    await db.commit()
     return p
 
 
-def restore_product(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID) -> Product:
+async def restore_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID) -> Product:
     """ARCHIVED → DRAFT. Selling again requires the normal publication checks (file, rights, price)."""
-    p = ProductRepository(db).get_for_update(product_id)
+    p = await ProductRepository(db).get_for_update(product_id)
     if p is None:
         raise NotFound("Product not found.")
     if p.status != ProductStatus.ARCHIVED:
@@ -343,7 +344,7 @@ def restore_product(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID) -> 
     p.status = ProductStatus.DRAFT
     p.updated_by = actor_id
     audit.record(db, action="catalogue.product_restored", actor_id=actor_id, resource_type="product", resource_id=p.id)
-    db.commit()
+    await db.commit()
     return p
 
 
@@ -371,9 +372,9 @@ class ImageContent:
     sha256: str | None
 
 
-def upload_image(db: Session, actor_id: uuid.UUID, perms: frozenset[str], product_id: uuid.UUID,
+async def upload_image(db: AsyncSession, actor_id: uuid.UUID, perms: frozenset[str], product_id: uuid.UUID,
                  data: bytes) -> ProductImageOut:
-    p = ProductRepository(db).get_for_update(product_id)
+    p = await ProductRepository(db).get_for_update(product_id)
     if p is None:
         raise NotFound("Product not found.")
     if p.status == ProductStatus.PUBLISHED and "products.publish" not in perms:
@@ -387,18 +388,18 @@ def upload_image(db: Session, actor_id: uuid.UUID, perms: frozenset[str], produc
         raise BadRequest("Only PNG, JPEG or WebP images are accepted.", code="UNSUPPORTED_FILE_TYPE")
     ctype, ext = sniffed
     key = f"images/products/{p.id}/{uuid.uuid4()}.{ext}"  # new key per upload: no stale caches, old one kept for audit
-    get_storage().put(key, data, ctype)
+    await get_storage().put(key, data, ctype)
     p.image_object_key, p.image_content_type, p.image_sha256 = key, ctype, sha256_hex(data)
     p.updated_by = actor_id
     audit.record(db, action="catalogue.product_image_uploaded", actor_id=actor_id, resource_type="product",
                  resource_id=p.id, details={"sha256": p.image_sha256, "size": len(data), "content_type": ctype})
-    db.commit()
+    await db.commit()
     return ProductImageOut(product_id=p.id, image_url=image_url(p), content_type=ctype, sha256=p.image_sha256,
                            size=len(data))
 
 
-def remove_image(db: Session, actor_id: uuid.UUID, perms: frozenset[str], product_id: uuid.UUID) -> Product:
-    p = ProductRepository(db).get_for_update(product_id)
+async def remove_image(db: AsyncSession, actor_id: uuid.UUID, perms: frozenset[str], product_id: uuid.UUID) -> Product:
+    p = await ProductRepository(db).get_for_update(product_id)
     if p is None:
         raise NotFound("Product not found.")
     if p.status == ProductStatus.PUBLISHED and "products.publish" not in perms:
@@ -407,12 +408,12 @@ def remove_image(db: Session, actor_id: uuid.UUID, perms: frozenset[str], produc
     p.updated_by = actor_id
     audit.record(db, action="catalogue.product_image_removed", actor_id=actor_id, resource_type="product",
                  resource_id=p.id)
-    db.commit()
+    await db.commit()
     return p
 
 
-def public_image(db: Session, slug: str) -> ImageContent:
-    p = ProductRepository(db).published_by_slug(slug)
+async def public_image(db: AsyncSession, slug: str) -> ImageContent:
+    p = await ProductRepository(db).published_by_slug(slug)
     if p is None or not p.image_object_key:
         raise NotFound("Image not found.")
     return ImageContent(p.image_object_key, p.image_content_type, p.image_sha256)
@@ -423,21 +424,21 @@ def _looks_like_pdf(data: bytes) -> bool:
     return data.startswith(PDF_MAGIC) and b"%%EOF" in data[-2048:]
 
 
-def list_files(db: Session, product_id: uuid.UUID) -> list[ProductFile]:
-    return ProductFileRepository(db).for_product(product_id)
+async def list_files(db: AsyncSession, product_id: uuid.UUID) -> list[ProductFile]:
+    return await ProductFileRepository(db).for_product(product_id)
 
 
-def get_file(db: Session, file_id: uuid.UUID) -> ProductFile:
-    f = ProductFileRepository(db).get(file_id)
+async def get_file(db: AsyncSession, file_id: uuid.UUID) -> ProductFile:
+    f = await ProductFileRepository(db).get(file_id)
     if f is None:
         raise NotFound("File not found.")
     return f
 
 
-def upload_file(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID, filename: str, content_type: str | None,
+async def upload_file(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID, filename: str, content_type: str | None,
                 data: bytes) -> ProductFile:
     """Upload pipeline steps 1–4 (size, type, signature, quarantine). Scanning etc. continue in workers."""
-    p = ProductRepository(db).get_for_update(product_id)
+    p = await ProductRepository(db).get_for_update(product_id)
     if p is None:
         raise NotFound("Product not found.")
     if not data:
@@ -450,25 +451,26 @@ def upload_file(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID, filenam
         raise BadRequest("Only PDF files are accepted.", code="UNSUPPORTED_FILE_TYPE")
     if not _looks_like_pdf(data):
         raise BadRequest("File content is not a valid PDF.", code="INVALID_PDF_SIGNATURE")
+    digest = await to_thread.run_sync(sha256_hex, data)  # hashing a large upload must not stall the event loop
     files = ProductFileRepository(db)
-    version = files.next_version(p.id)  # product row lock serialises concurrent uploads
+    version = await files.next_version(p.id)  # product row lock serialises concurrent uploads
     file_id = uuid.uuid4()
     key = f"quarantine/products/{p.id}/{file_id}.pdf"
-    get_storage().put(key, data, "application/pdf")
-    f = files.add_and_flush(ProductFile(
+    await get_storage().put(key, data, "application/pdf")
+    f = await files.add_and_flush(ProductFile(
         id=file_id, product_id=p.id, version=version, original_filename=safe_name, object_key=key,
-        sha256=sha256_hex(data), file_size=len(data), content_type="application/pdf",
+        sha256=digest, file_size=len(data), content_type="application/pdf",
         scan_status=ScanStatus.PENDING, status=FileStatus.QUARANTINED, uploaded_by=actor_id))
-    emit(db, "file.uploaded", {"file_id": f.id, "product_id": p.id}, dedupe_key=f"file.uploaded:{f.id}")
+    await emit(db, "file.uploaded", {"file_id": f.id, "product_id": p.id}, dedupe_key=f"file.uploaded:{f.id}")
     audit.record(db, action="catalogue.file_uploaded", actor_id=actor_id, resource_type="product_file", resource_id=f.id,
                  details={"sha256": f.sha256, "size": f.file_size, "version": version})
-    db.commit()
+    await db.commit()
     return f
 
 
-def publish_file(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID) -> ProductFile:
+async def publish_file(db: AsyncSession, actor_id: uuid.UUID, file_id: uuid.UUID) -> ProductFile:
     files = ProductFileRepository(db)
-    f = files.get_for_update(file_id)
+    f = await files.get_for_update(file_id)
     if f is None:
         raise NotFound("File not found.")
     if f.status == FileStatus.PUBLISHED:
@@ -476,11 +478,11 @@ def publish_file(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID) -> Produc
     if f.status != FileStatus.READY or f.scan_status != ScanStatus.CLEAN or not f.clean_object_key:
         raise Conflict("File has not passed security validation.", code="FILE_NOT_READY",
                        details={"status": f.status, "scan_status": f.scan_status})
-    if approved_rights(db, f.product_id) is None:
+    if await approved_rights(db, f.product_id) is None:
         raise Conflict("Distribution rights must be approved first.", code="RIGHTS_NOT_APPROVED")
-    p = ProductRepository(db).get_for_update(f.product_id)
+    p = await ProductRepository(db).get_for_update(f.product_id)
     if p.current_file_id and p.current_file_id != f.id:
-        prev = files.get(p.current_file_id)
+        prev = await files.get(p.current_file_id)
         if prev is not None:
             prev.status = FileStatus.SUPERSEDED
     f.status = FileStatus.PUBLISHED
@@ -489,14 +491,14 @@ def publish_file(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID) -> Produc
     p.current_file_id = f.id
     audit.record(db, action="catalogue.file_published", actor_id=actor_id, resource_type="product_file", resource_id=f.id,
                  details={"product_id": str(p.id), "version": f.version})
-    db.commit()
+    await db.commit()
     return f
 
 
-def reject_file(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID, reason: str) -> ProductFile:
+async def reject_file(db: AsyncSession, actor_id: uuid.UUID, file_id: uuid.UUID, reason: str) -> ProductFile:
     """Reviewer rejects a clean file that is not fit to sell (wrong paper, poor scan, …). Published versions are
     replaced by uploading a new version instead, so buyers' entitlements never point at a rejected file."""
-    f = ProductFileRepository(db).get_for_update(file_id)
+    f = await ProductFileRepository(db).get_for_update(file_id)
     if f is None:
         raise NotFound("File not found.")
     if f.status != FileStatus.READY:
@@ -506,24 +508,24 @@ def reject_file(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID, reason: st
     f.scan_detail = f"rejected by reviewer: {plain_text(reason)}"[:500]
     audit.record(db, action="catalogue.file_rejected_by_reviewer", actor_id=actor_id, resource_type="product_file",
                  resource_id=f.id, details={"reason": plain_text(reason)})
-    db.commit()
+    await db.commit()
     return f
 
 
-def rescan_file(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID) -> ProductFile:
+async def rescan_file(db: AsyncSession, actor_id: uuid.UUID, file_id: uuid.UUID) -> ProductFile:
     """Re-queue a file whose processing failed for an operational reason (scanner/sanitiser error).
     Files found INFECTED are never re-queued: upload a new, clean copy instead."""
-    f = ProductFileRepository(db).get_for_update(file_id)
+    f = await ProductFileRepository(db).get_for_update(file_id)
     if f is None:
         raise NotFound("File not found.")
     if f.status != FileStatus.REJECTED or f.scan_status != ScanStatus.ERROR:
         raise Conflict("Only files that failed processing with an error can be rescanned.", code="FILE_NOT_RESCANNABLE",
                        details={"status": f.status, "scan_status": f.scan_status})
     f.status, f.scan_status, f.scan_detail, f.processed_at = FileStatus.QUARANTINED, ScanStatus.PENDING, None, None
-    emit(db, "file.uploaded", {"file_id": f.id, "product_id": f.product_id}, dedupe_key=f"file.rescan:{uuid.uuid4()}")
+    await emit(db, "file.uploaded", {"file_id": f.id, "product_id": f.product_id}, dedupe_key=f"file.rescan:{uuid.uuid4()}")
     audit.record(db, action="catalogue.file_rescan_requested", actor_id=actor_id, resource_type="product_file",
                  resource_id=f.id)
-    db.commit()
+    await db.commit()
     return f
 
 
@@ -534,63 +536,63 @@ class FileContent:
     sha256: str | None
 
 
-def review_file_content(db: Session, actor_id: uuid.UUID, file_id: uuid.UUID) -> FileContent:
+async def review_file_content(db: AsyncSession, actor_id: uuid.UUID, file_id: uuid.UUID) -> FileContent:
     """Staff read access to the SANITISED copy, for content review. The quarantine original is never served,
     so an infected upload cannot reach a reviewer's machine. Every access is audited."""
-    f = get_file(db, file_id)
+    f = await get_file(db, file_id)
     if f.scan_status != ScanStatus.CLEAN or not f.clean_object_key:
         raise Conflict("Only files that passed scanning and sanitisation can be opened.", code="FILE_NOT_CLEAN",
                        details={"status": f.status, "scan_status": f.scan_status})
     audit.record(db, action="catalogue.file_reviewed", actor_id=actor_id, resource_type="product_file", resource_id=f.id)
-    db.commit()
+    await db.commit()
     return FileContent(object_key=f.clean_object_key, filename=f"review-v{f.version}-{f.id}.pdf", sha256=f.clean_sha256)
 
 
-def review_queue(db: Session) -> ReviewQueueOut:
+async def review_queue(db: AsyncSession) -> ReviewQueueOut:
     files = ProductFileRepository(db)
-    failed = [f for f in files.by_status(FileStatus.REJECTED) if f.scan_status == ScanStatus.ERROR]
+    failed = [f for f in await files.by_status(FileStatus.REJECTED) if f.scan_status == ScanStatus.ERROR]
     return ReviewQueueOut(
-        files_ready_to_publish=[FileOut.model_validate(f) for f in files.by_status(FileStatus.READY)],
+        files_ready_to_publish=[FileOut.model_validate(f) for f in await files.by_status(FileStatus.READY)],
         files_failed_processing=[FileOut.model_validate(f) for f in failed],
-        rights_pending_review=[RightsOut.model_validate(r) for r in RightsRepository(db).pending()],
-        previews_awaiting_approval=[preview_out(v) for v in PreviewRepository(db).drafts()])
+        rights_pending_review=[RightsOut.model_validate(r) for r in await RightsRepository(db).pending()],
+        previews_awaiting_approval=[preview_out(v) for v in await PreviewRepository(db).drafts()])
 
 
-def review_counts(db: Session) -> dict[str, int]:
+async def review_counts(db: AsyncSession) -> dict[str, int]:
     """Cheap counters for the admin dashboard."""
-    by_status = ProductFileRepository(db).count_by_status()
+    by_status = await ProductFileRepository(db).count_by_status()
     return {"files_ready_to_publish": int(by_status.get(FileStatus.READY, 0)),
             "files_quarantined": int(by_status.get(FileStatus.QUARANTINED, 0)),
-            "rights_pending_review": len(RightsRepository(db).pending(limit=1000)),
-            "previews_awaiting_approval": len(PreviewRepository(db).drafts(limit=1000))}
+            "rights_pending_review": len(await RightsRepository(db).pending(limit=1000)),
+            "previews_awaiting_approval": len(await PreviewRepository(db).drafts(limit=1000))}
 
 
-def lock_file(db: Session, file_id: uuid.UUID) -> ProductFile | None:
-    return ProductFileRepository(db).get_for_update(file_id)
+async def lock_file(db: AsyncSession, file_id: uuid.UUID) -> ProductFile | None:
+    return await ProductFileRepository(db).get_for_update(file_id)
 
 
-def get_files(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, ProductFile]:
-    return ProductFileRepository(db).get_many(ids)
+async def get_files(db: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, ProductFile]:
+    return await ProductFileRepository(db).get_many(ids)
 
 
 # ------------------------------------------------------------------------------------------- rights
-def list_rights(db: Session, product_id: uuid.UUID) -> list[RightsRecord]:
-    return RightsRepository(db).for_product(product_id)
+async def list_rights(db: AsyncSession, product_id: uuid.UUID) -> list[RightsRecord]:
+    return await RightsRepository(db).for_product(product_id)
 
 
-def submit_rights(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID, data: dict[str, Any]) -> RightsRecord:
-    get_product(db, product_id)
+async def submit_rights(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID, data: dict[str, Any]) -> RightsRecord:
+    await get_product(db, product_id)
     data = {**data, "evidence_notes": plain_text(data.get("evidence_notes")),
             "rights_holder": plain_text(data["rights_holder"]), "evidence_reference": plain_text(data["evidence_reference"])}
-    r = RightsRepository(db).add_and_flush(
+    r = await RightsRepository(db).add_and_flush(
         RightsRecord(product_id=product_id, submitted_by=actor_id, status=RightsStatus.PENDING, **data))
     audit.record(db, action="catalogue.rights_submitted", actor_id=actor_id, resource_type="rights_record", resource_id=r.id)
-    db.commit()
+    await db.commit()
     return r
 
 
-def review_rights(db: Session, actor_id: uuid.UUID, rights_id: uuid.UUID, decision: str, note: str | None) -> RightsRecord:
-    r = RightsRepository(db).get_for_update(rights_id)
+async def review_rights(db: AsyncSession, actor_id: uuid.UUID, rights_id: uuid.UUID, decision: str, note: str | None) -> RightsRecord:
+    r = await RightsRepository(db).get_for_update(rights_id)
     if r is None:
         raise NotFound("Rights record not found.")
     if r.submitted_by == actor_id and decision == RightsStatus.APPROVED:
@@ -602,13 +604,13 @@ def review_rights(db: Session, actor_id: uuid.UUID, rights_id: uuid.UUID, decisi
     r.reviewed_at = utcnow()
     r.review_note = plain_text(note)
     if decision == RightsStatus.REVOKED:
-        db.flush()
-        p = ProductRepository(db).get_for_update(r.product_id)
-        if p.status == ProductStatus.PUBLISHED and approved_rights(db, p.id) is None:
+        await db.flush()
+        p = await ProductRepository(db).get_for_update(r.product_id)
+        if p.status == ProductStatus.PUBLISHED and await approved_rights(db, p.id) is None:
             p.status = ProductStatus.ARCHIVED  # stop sales immediately when rights are withdrawn
     audit.record(db, action="catalogue.rights_reviewed", actor_id=actor_id, resource_type="rights_record", resource_id=r.id,
                  details={"decision": decision})
-    db.commit()
+    await db.commit()
     return r
 
 
@@ -618,67 +620,77 @@ def preview_out(v: Preview) -> PreviewOut:
                       has_file=v.object_key is not None, status=v.status)
 
 
-def create_preview(db: Session, actor_id: uuid.UUID, product_id: uuid.UUID, data: dict[str, Any]) -> Preview:
-    p = get_product(db, product_id)
+def _extract_pages(data: bytes, page_from: int, page_to: int) -> bytes | None:
+    """Copy pages [page_from, page_to] (1-based) of an already sanitised PDF; None if out of range. Synchronous:
+    runs in a worker thread."""
+    from pypdf import PdfReader, PdfWriter
+
+    reader = PdfReader(io.BytesIO(data))
+    if page_to > len(reader.pages):
+        return None
+    writer = PdfWriter()
+    for i in range(page_from - 1, page_to):
+        writer.add_page(reader.pages[i])
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+async def create_preview(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID, data: dict[str, Any]) -> Preview:
+    p = await get_product(db, product_id)
     pf, pt = data.get("page_from"), data.get("page_to")
     key = None
     if pf or pt:
         if not (pf and pt) or pt < pf or pt - pf + 1 > MAX_PREVIEW_PAGES:
             raise ValidationFailed(f"Preview page range must be 1–{MAX_PREVIEW_PAGES} pages.", code="INVALID_PAGE_RANGE")
-        f = ProductFileRepository(db).get(p.current_file_id) if p.current_file_id else None
+        f = await ProductFileRepository(db).get(p.current_file_id) if p.current_file_id else None
         if f is None or not f.clean_object_key or f.scan_status != ScanStatus.CLEAN:
             raise Conflict("A clean file version is required to build page previews.", code="FILE_NOT_READY")
-        from pypdf import PdfReader, PdfWriter
-
-        reader = PdfReader(io.BytesIO(get_storage().get(f.clean_object_key)))
-        if pt > len(reader.pages):
+        source = await get_storage().get(f.clean_object_key)
+        excerpt = await to_thread.run_sync(_extract_pages, source, pf, pt)  # PDF parsing is CPU-bound
+        if excerpt is None:
             raise ValidationFailed("Page range exceeds document length.", code="INVALID_PAGE_RANGE")
-        writer = PdfWriter()
-        for i in range(pf - 1, pt):
-            writer.add_page(reader.pages[i])
-        buf = io.BytesIO()
-        writer.write(buf)
         key = f"previews/{p.id}/{uuid.uuid4()}.pdf"
-        get_storage().put(key, buf.getvalue(), "application/pdf")
-    v = PreviewRepository(db).add_and_flush(
+        await get_storage().put(key, excerpt, "application/pdf")
+    v = await PreviewRepository(db).add_and_flush(
         Preview(product_id=p.id, title=plain_text(data["title"]), excerpt=plain_text(data.get("excerpt")),
                 page_from=pf, page_to=pt, object_key=key, created_by=actor_id, status="DRAFT"))
     audit.record(db, action="catalogue.preview_created", actor_id=actor_id, resource_type="preview", resource_id=v.id)
-    db.commit()
+    await db.commit()
     return v
 
 
-def approve_preview(db: Session, actor_id: uuid.UUID, preview_id: uuid.UUID) -> Preview:
-    v = PreviewRepository(db).get_for_update(preview_id)
+async def approve_preview(db: AsyncSession, actor_id: uuid.UUID, preview_id: uuid.UUID) -> Preview:
+    v = await PreviewRepository(db).get_for_update(preview_id)
     if v is None:
         raise NotFound("Preview not found.")
     v.status = "APPROVED"
     v.approved_by = actor_id
     audit.record(db, action="catalogue.preview_approved", actor_id=actor_id, resource_type="preview", resource_id=v.id)
-    db.commit()
+    await db.commit()
     return v
 
 
-def list_previews(db: Session, product_id: uuid.UUID) -> list[PreviewOut]:
-    get_product(db, product_id)
-    return [preview_out(v) for v in PreviewRepository(db).for_product(product_id)]
+async def list_previews(db: AsyncSession, product_id: uuid.UUID) -> list[PreviewOut]:
+    await get_product(db, product_id)
+    return [preview_out(v) for v in await PreviewRepository(db).for_product(product_id)]
 
 
-def withdraw_preview(db: Session, actor_id: uuid.UUID, preview_id: uuid.UUID) -> Preview:
+async def withdraw_preview(db: AsyncSession, actor_id: uuid.UUID, preview_id: uuid.UUID) -> Preview:
     """APPROVED → DRAFT: takes a preview off the public product page immediately."""
-    v = PreviewRepository(db).get_for_update(preview_id)
+    v = await PreviewRepository(db).get_for_update(preview_id)
     if v is None:
         raise NotFound("Preview not found.")
     v.status = "DRAFT"
     v.approved_by = None
     audit.record(db, action="catalogue.preview_withdrawn", actor_id=actor_id, resource_type="preview", resource_id=v.id)
-    db.commit()
+    await db.commit()
     return v
 
 
-def public_preview_key(db: Session, slug: str, preview_id: uuid.UUID) -> str:
-    p = ProductRepository(db).published_by_slug(slug)
-    v = PreviewRepository(db).get(preview_id)
+async def public_preview_key(db: AsyncSession, slug: str, preview_id: uuid.UUID) -> str:
+    p = await ProductRepository(db).published_by_slug(slug)
+    v = await PreviewRepository(db).get(preview_id)
     if p is None or v is None or v.product_id != p.id or v.status != "APPROVED" or not v.object_key:
         raise NotFound("Preview not found.")
     return v.object_key
@@ -686,14 +698,14 @@ def public_preview_key(db: Session, slug: str, preview_id: uuid.UUID) -> str:
 
 
 # ------------------------------------------------------------------------------------------- employers: public API
-def employer_refs(db: Session, ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, RefOut]:
-    return {k: _ref(v) for k, v in EmployerRepository(db).get_many(ids).items()}
+async def employer_refs(db: AsyncSession, ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, RefOut]:
+    return {k: _ref(v) for k, v in (await EmployerRepository(db).get_many(ids)).items()}
 
 
-def employer_exists(db: Session, employer_id: uuid.UUID) -> bool:
-    return EmployerRepository(db).get(employer_id) is not None
+async def employer_exists(db: AsyncSession, employer_id: uuid.UUID) -> bool:
+    return await EmployerRepository(db).get(employer_id) is not None
 
 
-def employer_id_by_slug(db: Session, slug: str) -> uuid.UUID | None:
-    e = EmployerRepository(db).by_slug(slug)
+async def employer_id_by_slug(db: AsyncSession, slug: str) -> uuid.UUID | None:
+    e = await EmployerRepository(db).by_slug(slug)
     return e.id if e else None

@@ -27,6 +27,7 @@ os.environ.update(
         "DB_POOL_SIZE": "20",
         "PDF_ISOLATION": "inline",
         "DB_MAX_OVERFLOW": "20",
+        "DB_NULL_POOL": "true",
     }
 )
 
@@ -38,16 +39,17 @@ from sqlalchemy import text  # noqa: E402
 
 from alembic import command  # noqa: E402
 from app.core.config import settings  # noqa: E402
-from app.core.database import SessionLocal, engine  # noqa: E402
+from app.core.database import engine as async_engine  # noqa: E402
 from app.core.redis import set_redis  # noqa: E402
 from app.integrations.email.provider import MemoryEmailProvider, set_email_provider  # noqa: E402
+from tests.db import SessionLocal, run, sync_engine  # noqa: E402
 
 KEEP_TABLES = {"roles", "permissions", "role_permissions", "alembic_version"}
 
 
 @pytest.fixture(scope="session", autouse=True)
 def _database():
-    with engine.begin() as conn:
+    with sync_engine.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
     cfg = Config(os.path.join(os.path.dirname(__file__), "..", "alembic.ini"))
     cfg.set_main_option("script_location", os.path.join(os.path.dirname(__file__), "..", "alembic"))
@@ -55,11 +57,12 @@ def _database():
     cfg.attributes["skip_logging"] = True
     command.upgrade(cfg, "head")
     yield
-    engine.dispose()
+    sync_engine.dispose()
+    run(async_engine.dispose())
 
 
 def _truncate() -> None:
-    with engine.begin() as conn:
+    with sync_engine.begin() as conn:
         tables = [r[0] for r in conn.execute(text("SELECT tablename FROM pg_tables WHERE schemaname='public'"))]
         victims = [t for t in tables if t not in KEEP_TABLES]
         if victims:
@@ -73,7 +76,7 @@ def _truncate() -> None:
 @pytest.fixture(autouse=True)
 def _clean_state():
     _truncate()
-    set_redis(fakeredis.FakeRedis())
+    set_redis(fakeredis.FakeAsyncRedis())
     mail = MemoryEmailProvider()
     set_email_provider(mail)
     from tests import helpers
@@ -98,10 +101,12 @@ def db():
 
 
 @pytest.fixture
-def client() -> TestClient:
+def client():
     from app.main import app
 
-    return TestClient(app, base_url="http://testserver")
+    # One event loop (the client's portal) for every request of the test.
+    with TestClient(app, base_url="http://testserver") as c:
+        yield c
 
 
 @pytest.fixture

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from app.core.database import SessionLocal
 from app.core.time import utcnow
 from app.modules.catalogue.models import ProductFile
 from app.modules.content import service as content_service
+from tests.db import SessionLocal, run_db
 from tests.factories import make_pdf, publish_product, upload
 from tests.helpers import API, make_customer, make_staff
 
@@ -178,11 +178,11 @@ def test_job_scheduling_and_expiry(client):
         j = db.get(Job, __import__("uuid").UUID(job["id"]))
         j.publish_at = utcnow() - timedelta(minutes=1)
         db.commit()
-        assert content_service.run_scheduled_publication(db) == 1
+        assert run_db(content_service.run_scheduled_publication) == 1
         j = db.get(Job, j.id)
         j.application_deadline = utcnow() - timedelta(minutes=1)
         db.commit()
-        assert content_service.expire_jobs(db) == 1
+        assert run_db(content_service.expire_jobs) == 1
     assert client.get(API + "/jobs").json()["total"] == 0
     assert client.get(API + "/jobs", params={"include_expired": True}).json()["items"][0]["is_expired"] is True
 

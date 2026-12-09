@@ -10,12 +10,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
-from app.core.database import SessionLocal
 from app.modules.commerce.models import Order
 from app.modules.fulfilment.models import Entitlement
 from app.modules.payments import service as payments
 from app.modules.payments.models import Payment, Refund
 from app.modules.receipts.models import Receipt
+from tests.db import SessionLocal, run_db
 from tests.finance import catalogue, checkout, fake, key, start_payment
 from tests.helpers import API, make_customer, make_staff
 
@@ -88,8 +88,7 @@ def test_concurrent_confirmation_no_duplicate_fulfilment(client):
     pid = uuid.UUID(payment["id"])
 
     def confirm(_):
-        with SessionLocal() as db:
-            return payments.reconcile_payment(db, pid)
+        return run_db(lambda db: payments.reconcile_payment(db, pid))
 
     outcomes = _parallel(N, confirm)
     assert set(outcomes) == {"succeeded"}
@@ -104,8 +103,7 @@ def test_concurrent_refunds_preserve_limit(client):
     order = checkout(c, [p])
     payment = start_payment(c, order["id"])
     fake().settle(payment["reference"])
-    with SessionLocal() as db:
-        payments.reconcile_payment(db, uuid.UUID(payment["id"]))
+    run_db(lambda db: payments.reconcile_payment(db, uuid.UUID(payment["id"])))
     officers = [make_staff(client, ["finance_officer"]) for _ in range(N)]
     results = _parallel(N, lambda i: _client(client.app).post(
         API + f"/payments/{payment['id']}/refunds", json={"amount_kobo": 100_000, "reason": "parallel refund"},
@@ -124,8 +122,7 @@ def test_concurrent_approvals_single_provider_refund(client):
     order = checkout(c, [p])
     payment = start_payment(c, order["id"])
     fake().settle(payment["reference"])
-    with SessionLocal() as db:
-        payments.reconcile_payment(db, uuid.UUID(payment["id"]))
+    run_db(lambda db: payments.reconcile_payment(db, uuid.UUID(payment["id"])))
     maker = make_staff(client, ["finance_officer"])
     refund = maker.post(f"/payments/{payment['id']}/refunds", {"reason": "parallel approvals"}, idem=key()).json()
     checkers = [make_staff(client, ["finance_officer"]) for _ in range(N)]

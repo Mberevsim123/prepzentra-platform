@@ -30,24 +30,24 @@ def _check_enabled() -> None:
         raise ServiceUnavailable("AI features are disabled.", code="AI_DISABLED")
 
 
-def _consume_quota() -> None:
+async def _consume_quota() -> None:
     key = f"ai:quota:{time.strftime('%Y%m%d')}"
     try:
         r = get_redis()
-        n = r.incr(key)
-        r.expire(key, 2 * 86400)
+        n = await r.incr(key)
+        await r.expire(key, 2 * 86400)
     except Exception as exc:  # quota store unavailable → fail closed for cost control
         raise ServiceUnavailable("AI quota store unavailable.", code="AI_UNAVAILABLE") from exc
     if int(n) > settings.AI_DAILY_REQUEST_QUOTA:
         raise RateLimited("Daily AI quota exhausted.", code="AI_QUOTA_EXCEEDED")
 
 
-def classify(title: str, description: str | None) -> dict:
+async def classify(title: str, description: str | None) -> dict:
     _check_enabled()
-    _consume_quota()
+    await _consume_quota()
     content = plain_text(f"{title}\n\n{description or ''}")[:6000]
     try:
-        raw = get_ai_provider().complete(system=SYSTEM_PROMPT, prompt=f"<content>{content}</content>", max_tokens=300)
+        raw = await get_ai_provider().complete(system=SYSTEM_PROMPT, prompt=f"<content>{content}</content>", max_tokens=300)
     except AIUnavailable as exc:
         log.warning("ai_unavailable", error=str(exc)[:200])
         return {"tags": [], "exam_type": None, "summary": None, "fallback": True}
@@ -70,14 +70,14 @@ def parse_output(raw: str) -> dict:
     return {"tags": tags, "exam_type": exam, "summary": summary, "fallback": False}
 
 
-def classify_product(db: Any, actor_id: Any, product_id: Any) -> dict[str, Any]:
+async def classify_product(db: Any, actor_id: Any, product_id: Any) -> dict[str, Any]:
     """Suggest tags/summary for staff review. Suggestions are never applied automatically."""
     from app.modules.audit import service as audit
     from app.modules.catalogue import service as catalogue
 
-    p = catalogue.get_product(db, product_id)
-    result = classify(p.title, p.description)
+    p = await catalogue.get_product(db, product_id)
+    result = await classify(p.title, p.description)
     audit.record(db, action="ai.classify", actor_id=actor_id, resource_type="product", resource_id=p.id,
                  details={"fallback": result["fallback"]})
-    db.commit()
+    await db.commit()
     return {"product_id": str(p.id), "suggestions": result, "applied": False}

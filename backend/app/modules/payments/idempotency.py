@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
@@ -60,66 +60,66 @@ def _replay(rec: FinancialIdempotency) -> JSONResponse:
     return JSONResponse(rec.response_body, status_code=rec.response_code or 200, headers={"Idempotent-Replayed": "true"})
 
 
-def _claim(actor_id: uuid.UUID, operation: str, key: str, request_hash: str) -> tuple[bool, FinancialIdempotency | None]:
+async def _claim(actor_id: uuid.UUID, operation: str, key: str, request_hash: str) -> tuple[bool, FinancialIdempotency | None]:
     now = utcnow()
-    with SessionLocal() as db:
-        inserted = db.execute(
+    async with SessionLocal() as db:
+        inserted = (await db.execute(
             insert(FinancialIdempotency)
             .values(id=uuid.uuid4(), actor_id=actor_id, operation=operation, key=key, request_hash=request_hash,
                     state=IN_PROGRESS, created_at=now, updated_at=now,
                     expires_at=now + timedelta(days=settings.IDEMPOTENCY_RETENTION_DAYS))
             .on_conflict_do_nothing(index_elements=["actor_id", "operation", "key"])
             .returning(FinancialIdempotency.id)
-        ).scalar_one_or_none()
-        db.commit()
+        )).scalar_one_or_none()
+        await db.commit()
         if inserted is not None:
             return True, None
-        rec = db.scalar(select(FinancialIdempotency).where(FinancialIdempotency.actor_id == actor_id,
+        rec = await db.scalar(select(FinancialIdempotency).where(FinancialIdempotency.actor_id == actor_id,
                                                            FinancialIdempotency.operation == operation,
                                                            FinancialIdempotency.key == key))
         stale = rec is not None and rec.state == IN_PROGRESS and rec.updated_at < now - STALE_CLAIM_AFTER
         if rec is not None and (rec.state == ERROR or stale) and rec.request_hash == request_hash:
             # A previous attempt failed or its worker died: atomically re-claim it (compare-and-set on state and
             # updated_at so only one concurrent retry wins).
-            reclaimed = db.execute(
+            reclaimed = (await db.execute(
                 update(FinancialIdempotency)
                 .where(FinancialIdempotency.id == rec.id, FinancialIdempotency.state == rec.state,
                        FinancialIdempotency.updated_at == rec.updated_at)
                 .values(state=IN_PROGRESS, updated_at=now)
                 .returning(FinancialIdempotency.id)
-            ).scalar_one_or_none()
-            db.commit()
+            )).scalar_one_or_none()
+            await db.commit()
             if reclaimed is not None:
                 if stale:
                     log.warning("idempotency_stale_claim_taken_over", operation=operation, record_id=str(rec.id))
                 return True, None
-            rec = db.get(FinancialIdempotency, rec.id)
+            rec = await db.get(FinancialIdempotency, rec.id)
         return False, rec
 
 
-def _finish(actor_id: uuid.UUID, operation: str, key: str, *, state: str, code: int | None = None,
+async def _finish(actor_id: uuid.UUID, operation: str, key: str, *, state: str, code: int | None = None,
             body: Any = None, resource_id: str | None = None) -> None:
-    with SessionLocal() as db:
-        db.execute(
+    async with SessionLocal() as db:
+        await db.execute(
             update(FinancialIdempotency)
             .where(FinancialIdempotency.actor_id == actor_id, FinancialIdempotency.operation == operation,
                    FinancialIdempotency.key == key)
             .values(state=state, response_code=code, response_body=body, resource_id=resource_id, updated_at=utcnow())
         )
-        db.commit()
+        await db.commit()
 
 
-def run_idempotent(
+async def run_idempotent(
     *,
     actor_id: uuid.UUID,
     operation: str,
     key: str,
     params: dict[str, Any],
     body: Any,
-    fn: Callable[[], tuple[int, dict[str, Any]]],
+    fn: Callable[[], Awaitable[tuple[int, dict[str, Any]]]],
 ) -> JSONResponse:
     request_hash = canonical_hash(operation, params, body)
-    owned, rec = _claim(actor_id, operation, key, request_hash)
+    owned, rec = await _claim(actor_id, operation, key, request_hash)
     if not owned:
         assert rec is not None
         if rec.request_hash != request_hash:
@@ -129,26 +129,26 @@ def run_idempotent(
         raise Conflict("An identical request is still being processed.", code="IDEMPOTENCY_IN_PROGRESS",
                        headers={"Retry-After": "2"})
     try:
-        status_code, payload = fn()
+        status_code, payload = await fn()
     except AppError as exc:
         if exc.code in _NON_FINAL_CODES or exc.status_code >= 500:
-            _finish(actor_id, operation, key, state=ERROR)
+            await _finish(actor_id, operation, key, state=ERROR)
             raise
         body_out = error_body(exc.code, exc.message, exc.details)
-        _finish(actor_id, operation, key, state=COMPLETED, code=exc.status_code, body=body_out)
+        await _finish(actor_id, operation, key, state=COMPLETED, code=exc.status_code, body=body_out)
         return JSONResponse(body_out, status_code=exc.status_code, headers=exc.headers)
     except Exception:
-        _finish(actor_id, operation, key, state=ERROR)
+        await _finish(actor_id, operation, key, state=ERROR)
         raise
     resource_id = str(payload.get("id")) if isinstance(payload, dict) and payload.get("id") else None
-    _finish(actor_id, operation, key, state=COMPLETED, code=status_code, body=payload, resource_id=resource_id)
+    await _finish(actor_id, operation, key, state=COMPLETED, code=status_code, body=payload, resource_id=resource_id)
     return JSONResponse(payload, status_code=status_code)
 
 
-def purge_expired() -> int:
+async def purge_expired() -> int:
     """Remove completed records past retention. Unresolved (IN_PROGRESS/ERROR) records never expire."""
-    with SessionLocal() as db:
-        res = db.execute(FinancialIdempotency.__table__.delete().where(
+    async with SessionLocal() as db:
+        res = await db.execute(FinancialIdempotency.__table__.delete().where(
             FinancialIdempotency.state == COMPLETED, FinancialIdempotency.expires_at < utcnow()))
-        db.commit()
+        await db.commit()
         return res.rowcount or 0

@@ -10,11 +10,11 @@ import pyotp
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.core.database import SessionLocal
 from app.core.security import decrypt_field
 from app.core.time import utcnow
 from app.modules.identity import service as identity
 from app.modules.identity.models import MfaFactor
+from tests.db import SessionLocal, run, run_db
 
 API = "/api/v1"
 PASSWORD = "Correct-Horse-42-Battery"  # gitleaks:allow  (fixed password for throwaway test users)
@@ -82,10 +82,9 @@ class ApiUser:
 def create_user(email: str | None = None, roles: list[str] | None = None, verified: bool = True,
                 password: str = PASSWORD, full_name: str = "Test User") -> uuid.UUID:
     email = email or f"user-{uuid.uuid4().hex[:8]}@example.com"
-    with SessionLocal() as db:
-        u = identity.create_user_with_roles(db, email=email, password=password, roles=roles or [], verified=verified,
-                                            full_name=full_name)
-        return u.id
+    u = run_db(lambda db: identity.create_user_with_roles(db, email=email, password=password, roles=roles or [],
+                                                          verified=verified, full_name=full_name))
+    return u.id
 
 
 def login(client: TestClient, email: str, password: str = PASSWORD) -> dict:
@@ -130,8 +129,8 @@ def token_from_mail(mail, template_hint: str) -> str:
 def drain() -> int:
     from app.events.outbox import drain as _drain
 
-    return _drain()
+    return run(_drain())
 
 
 __all__ = ["API", "PASSWORD", "ApiUser", "create_user", "login", "make_customer", "make_staff", "drain",
-           "token_from_mail", "decrypt_field"]
+           "token_from_mail", "decrypt_field", "run", "run_db"]

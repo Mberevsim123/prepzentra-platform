@@ -7,7 +7,7 @@ from datetime import timedelta
 from urllib.parse import urlsplit
 
 from fastapi import Depends, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -64,7 +64,13 @@ def check_origin(request: Request) -> None:
         if referer:
             parts = urlsplit(referer)
             origin = f"{parts.scheme}://{parts.netloc}"
-    if origin and origin.rstrip("/") not in allowed_origins():
+    if not origin:
+        return
+    origin = origin.rstrip("/")
+    # Same-origin requests (e.g. the API's own /docs page, whichever host name it was opened under) are not
+    # cross-site: a browser never lets another site send an Origin equal to this server's scheme + host.
+    own_origin = f"{request.url.scheme}://{request.url.netloc}"
+    if origin != own_origin and origin not in allowed_origins():
         raise Forbidden("Cross-origin request rejected.", code="ORIGIN_REJECTED")
 
 
@@ -81,11 +87,11 @@ def load_permissions(user: User) -> tuple[frozenset[str], frozenset[str]]:
     return roles, perms
 
 
-def get_optional_principal(request: Request, db: Session = Depends(get_db)) -> Principal | None:
+async def get_optional_principal(request: Request, db: AsyncSession = Depends(get_db)) -> Principal | None:
     token, via = _extract_token(request)
     if not token or via is None:
         return None
-    resolved = resolve_session(db, token)
+    resolved = await resolve_session(db, token)
     if resolved is None:
         return None
     s, user = resolved
@@ -97,19 +103,19 @@ def get_optional_principal(request: Request, db: Session = Depends(get_db)) -> P
     return principal
 
 
-def get_principal_allow_mfa_pending(principal: Principal | None = Depends(get_optional_principal)) -> Principal:
+async def get_principal_allow_mfa_pending(principal: Principal | None = Depends(get_optional_principal)) -> Principal:
     if principal is None:
         raise Unauthorized()
     return principal
 
 
-def require_principal(principal: Principal = Depends(get_principal_allow_mfa_pending)) -> Principal:
+async def require_principal(principal: Principal = Depends(get_principal_allow_mfa_pending)) -> Principal:
     if principal.mfa_pending:
         raise Unauthorized("Multifactor verification required.", code="MFA_REQUIRED")
     return principal
 
 
-def require_active_verified(principal: Principal = Depends(require_principal)) -> Principal:
+async def require_active_verified(principal: Principal = Depends(require_principal)) -> Principal:
     """Customer financial guard: verified + active account (plan §11.1)."""
     if principal.user.status != UserStatus.ACTIVE or principal.user.verified_at is None:
         raise Forbidden("A verified, active account is required.", code="ACCOUNT_NOT_VERIFIED")
@@ -117,7 +123,7 @@ def require_active_verified(principal: Principal = Depends(require_principal)) -
 
 
 def require_permission(*perms: str):
-    def dependency(principal: Principal = Depends(require_principal)) -> Principal:
+    async def dependency(principal: Principal = Depends(require_principal)) -> Principal:
         missing = [p for p in perms if not principal.has(p)]
         if missing:
             raise Forbidden()
@@ -131,7 +137,7 @@ def require_permission(*perms: str):
     return dependency
 
 
-def require_step_up(principal: Principal = Depends(require_principal)) -> Principal:
+async def require_step_up(principal: Principal = Depends(require_principal)) -> Principal:
     s = principal.session
     window = timedelta(minutes=settings.STEP_UP_WINDOW_MINUTES)
     if s.step_up_at is None or s.step_up_at + window < utcnow():

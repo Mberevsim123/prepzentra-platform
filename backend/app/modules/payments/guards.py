@@ -19,10 +19,10 @@ def customer_financial(permission: str, bucket: str = "financial", limit: int = 
     """Authenticated + verified + active + permission + rate limit. CSRF is enforced by the session dependency
     for cookie-authenticated requests; ownership is enforced in services; idempotency by the route."""
 
-    def dependency(principal: Principal = Depends(require_active_verified)) -> Principal:
+    async def dependency(principal: Principal = Depends(require_active_verified)) -> Principal:
         if not principal.has(permission):
             raise Forbidden()
-        hit(bucket, f"user:{principal.user.id}", limit, window)
+        await hit(bucket, f"user:{principal.user.id}", limit, window)
         return principal
 
     return dependency
@@ -31,10 +31,10 @@ def customer_financial(permission: str, bucket: str = "financial", limit: int = 
 def staff_financial(*permissions: str, step_up: bool = True):
     """Explicit financial permission + MFA-verified session + (optional) recent step-up authentication."""
 
-    def dependency(principal: Principal = Depends(require_permission(*permissions))) -> Principal:
+    async def dependency(principal: Principal = Depends(require_permission(*permissions))) -> Principal:
         if step_up:
-            require_step_up(principal)
-        hit("staff_financial", f"user:{principal.user.id}", 60, 60)
+            await require_step_up(principal)
+        await hit("staff_financial", f"user:{principal.user.id}", 60, 60)
         return principal
 
     return dependency

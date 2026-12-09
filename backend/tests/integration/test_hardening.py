@@ -12,13 +12,13 @@ import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 
-from app.core.database import SessionLocal
 from app.core.security import DecryptionError, decrypt_field, encrypt_field
 from app.core.time import utcnow
 from app.modules.identity.models import User
 from app.modules.notifications.models import Notification
 from app.modules.payments.models import FinancialIdempotency, WebhookEvent
 from app.modules.payments.service import minimise_webhook
+from tests.db import SessionLocal, run, run_db
 from tests.factories import publish_product
 from tests.finance import checkout, fake, key, send_webhook, start_payment
 from tests.helpers import API, PASSWORD, drain, make_customer, make_staff
@@ -159,15 +159,22 @@ def test_refund_maker_checker_enforced_by_database(client):
         db.flush()
 
 
+def _respond(status: int, body: dict):
+    async def fn():
+        return status, body
+
+    return fn
+
+
 def test_stale_idempotency_claim_is_taken_over(client):
     from app.modules.payments.idempotency import canonical_hash, run_idempotent
 
     actor, k = uuid.uuid4(), str(uuid.uuid4())
-    with SessionLocal() as db:  # actor must exist for the FK
-        from app.modules.identity import service as identity
+    from app.modules.identity import service as identity
 
-        actor = identity.create_user_with_roles(db, email=f"{k[:8]}@example.com", password=PASSWORD, roles=[],
-                                                verified=True).id
+    actor = run_db(lambda db: identity.create_user_with_roles(db, email=f"{k[:8]}@example.com", password=PASSWORD,
+                                                              roles=[], verified=True)).id  # actor FK must exist
+    with SessionLocal() as db:
         h = canonical_hash("op", {}, None)
         db.add(FinancialIdempotency(actor_id=actor, operation="op", key=k, request_hash=h, state="IN_PROGRESS",
                                     created_at=utcnow(), updated_at=utcnow(), expires_at=utcnow() + timedelta(days=1)))
@@ -175,11 +182,11 @@ def test_stale_idempotency_claim_is_taken_over(client):
     from app.core.exceptions import Conflict
 
     with pytest.raises(Conflict):  # a fresh in-progress claim still blocks duplicates
-        run_idempotent(actor_id=actor, operation="op", key=k, params={}, body=None, fn=lambda: (200, {}))
+        run(run_idempotent(actor_id=actor, operation="op", key=k, params={}, body=None, fn=_respond(200, {})))
     with SessionLocal() as db:
         db.execute(update(FinancialIdempotency).values(updated_at=utcnow() - timedelta(minutes=11)))
         db.commit()
-    r = run_idempotent(actor_id=actor, operation="op", key=k, params={}, body=None, fn=lambda: (201, {"id": "x"}))
+    r = run(run_idempotent(actor_id=actor, operation="op", key=k, params={}, body=None, fn=_respond(201, {"id": "x"})))
     assert r.status_code == 201
 
 

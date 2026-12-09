@@ -6,9 +6,9 @@ import logging
 from sqlalchemy import select, text
 
 from app.core.config import settings
-from app.core.database import SessionLocal
 from app.core.logging import JsonFormatter, get_logger, redact
 from app.modules.identity.models import Session as UserSession
+from tests.db import SessionLocal
 from tests.helpers import API, PASSWORD, create_user, make_customer
 
 
@@ -116,7 +116,7 @@ def test_audit_append_only(client):
 def test_internal_errors_hidden(client, monkeypatch):
     from app.modules.identity import service
 
-    def boom(*a, **k):
+    async def boom(*a, **k):
         raise RuntimeError("database password=hunter2 leaked")
 
     monkeypatch.setattr(service, "request_password_reset", boom)
@@ -130,3 +130,13 @@ def test_unverified_customer_can_login_but_not_privileged(client):
     c = make_customer(client, verified=False)
     assert c.get("/me").json()["status"] == "PENDING_VERIFICATION"
     assert c.get("/admin/users").status_code == 403
+
+
+def test_same_origin_docs_page_can_register_but_foreign_origin_cannot(client):
+    """Swagger UI opened at the API's own address (any host alias) is same-origin; other sites are rejected."""
+    body = {"email": "docs@example.com", "password": PASSWORD, "accept_terms": True}  # region/state optional
+    r = client.post(API + "/auth/register", json=body, headers={"Origin": "http://testserver"})
+    assert r.status_code == 201, r.text
+    r = client.post(API + "/auth/register", json={**body, "email": "x@example.com"},
+                    headers={"Origin": "http://testserver.evil.example"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "ORIGIN_REJECTED"

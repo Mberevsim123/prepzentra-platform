@@ -4,13 +4,13 @@ from datetime import timedelta
 
 from sqlalchemy import func, select, text
 
-from app.core.database import SessionLocal
 from app.core.time import utcnow
 from app.modules.commerce.models import Order
 from app.modules.fulfilment.models import Entitlement
 from app.modules.payments import service as payments
 from app.modules.payments.models import Payment, ReconciliationCase, WebhookEvent
 from app.modules.receipts.models import Receipt
+from tests.db import SessionLocal, run_db
 from tests.finance import catalogue, checkout, fake, key, pay, send_webhook, start_payment
 from tests.helpers import API, drain, make_customer, make_staff
 
@@ -202,8 +202,7 @@ def test_missed_webhook_recovered_by_reconciliation(client):
     order = checkout(c, [p])
     payment = start_payment(c, order["id"])
     fake().settle(payment["reference"])  # customer paid, webhook never arrives
-    with SessionLocal() as db:
-        stats = payments.run_reconciliation(db)
+    stats = run_db(payments.run_reconciliation)
     assert stats["succeeded"] == 1
     assert c.get(f"/orders/{order['id']}").json()["status"] == "PAID"
 

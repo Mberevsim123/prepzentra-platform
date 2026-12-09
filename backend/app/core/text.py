@@ -6,6 +6,7 @@ import html
 import re
 import secrets
 import unicodedata
+from collections.abc import Awaitable, Callable
 
 import bleach
 
@@ -61,11 +62,12 @@ def slugify(value: str, max_length: int = 120) -> str:
     return (value or "item")[:max_length].strip("-")
 
 
-def unique_slug(base: str, exists) -> str:  # type: ignore[no-untyped-def]
+async def unique_slug(base: str, exists: Callable[[str], Awaitable[bool]]) -> str:
+    """First free slug for `base`; `exists` is an async probe (a repository's `slug_taken`)."""
     slug = slugify(base)
     candidate = slug
     for _ in range(20):
-        if not exists(candidate):
+        if not await exists(candidate):
             return candidate
         candidate = f"{slug[:110]}-{secrets.token_hex(3)}"
     raise RuntimeError("could not allocate unique slug")

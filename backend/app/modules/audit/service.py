@@ -4,7 +4,7 @@ import hashlib
 import uuid
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import redact
 from app.core.request_context import get_correlation_id
@@ -13,7 +13,7 @@ from app.modules.audit.repository import AuditRepository
 
 
 def record(
-    db: Session,
+    db: AsyncSession,
     *,
     action: str,
     outcome: str = "SUCCESS",
@@ -43,8 +43,8 @@ def key_fingerprint(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()[:12]
 
 
-def list_events(db: Session, params: Any, *, action: str | None, actor_id: uuid.UUID | None,
+async def list_events(db: AsyncSession, params: Any, *, action: str | None, actor_id: uuid.UUID | None,
                 resource_type: str | None, resource_id: str | None) -> dict[str, Any]:
     repo = AuditRepository(db)
-    return repo.page(repo.stmt(action=action, actor_id=actor_id, resource_type=resource_type,
+    return await repo.page(repo.stmt(action=action, actor_id=actor_id, resource_type=resource_type,
                                resource_id=resource_id), params)

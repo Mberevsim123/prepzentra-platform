@@ -3,7 +3,7 @@ or tools — it only receives text and returns text, which callers treat as untr
 
 from __future__ import annotations
 
-import time
+import asyncio
 from typing import Protocol
 
 import httpx
@@ -18,13 +18,13 @@ class AIUnavailable(Exception):
 class AIProvider(Protocol):
     name: str
 
-    def complete(self, *, system: str, prompt: str, max_tokens: int = 400) -> str: ...
+    async def complete(self, *, system: str, prompt: str, max_tokens: int = 400) -> str: ...
 
 
 class NullAIProvider:
     name = "null"
 
-    def complete(self, *, system: str, prompt: str, max_tokens: int = 400) -> str:
+    async def complete(self, *, system: str, prompt: str, max_tokens: int = 400) -> str:
         raise AIUnavailable("no AI provider configured")
 
 
@@ -35,20 +35,21 @@ class HttpAIProvider:
 
     def __init__(self, url: str, api_key: str, timeout: float, retries: int = 1) -> None:
         self.url, self.api_key, self.timeout, self.retries = url, api_key, timeout, retries
+        self.client = httpx.AsyncClient(timeout=timeout)
 
-    def complete(self, *, system: str, prompt: str, max_tokens: int = 400) -> str:
+    async def complete(self, *, system: str, prompt: str, max_tokens: int = 400) -> str:
         last: Exception | None = None
         for attempt in range(self.retries + 1):
             try:
-                resp = httpx.post(self.url, json={"system": system, "prompt": prompt, "max_tokens": max_tokens},
-                                  headers={"Authorization": f"Bearer {self.api_key}"}, timeout=self.timeout)
+                resp = await self.client.post(self.url, json={"system": system, "prompt": prompt, "max_tokens": max_tokens},
+                                              headers={"Authorization": f"Bearer {self.api_key}"})
                 if resp.status_code >= 500 or resp.status_code == 429:
                     raise AIUnavailable(f"status {resp.status_code}")
                 resp.raise_for_status()
                 return str(resp.json().get("text", ""))[:8000]
             except (httpx.HTTPError, AIUnavailable) as exc:
                 last = exc
-                time.sleep(min(2 ** attempt, 4))
+                await asyncio.sleep(min(2 ** attempt, 4))
         raise AIUnavailable(str(last))
 
 

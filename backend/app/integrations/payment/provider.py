@@ -69,12 +69,13 @@ class RefundInfo:
 class PaymentProvider(Protocol):
     name: str
 
-    def initialize(self, *, reference: str, amount_kobo: int, currency: str, email: str, callback_url: str,
-                   metadata: dict[str, Any]) -> InitResult: ...
-    def verify(self, reference: str) -> TransactionInfo: ...
-    def refund(self, *, transaction_reference: str, amount_kobo: int, refund_reference: str) -> RefundInfo: ...
-    def fetch_refund(self, provider_refund_id: str) -> RefundInfo: ...
-    def list_transactions(self, since: datetime) -> list[TransactionInfo]: ...
+    async def initialize(self, *, reference: str, amount_kobo: int, currency: str, email: str, callback_url: str,
+                         metadata: dict[str, Any]) -> InitResult: ...
+    async def verify(self, reference: str) -> TransactionInfo: ...
+    async def refund(self, *, transaction_reference: str, amount_kobo: int, refund_reference: str) -> RefundInfo: ...
+    async def fetch_refund(self, provider_refund_id: str) -> RefundInfo: ...
+    async def list_transactions(self, since: datetime) -> list[TransactionInfo]: ...
+    # Pure CPU (HMAC over the raw body): synchronous on purpose.
     def verify_signature(self, raw_body: bytes, signature: str | None) -> bool: ...
 
 
@@ -96,12 +97,12 @@ class PaystackProvider:
 
     def __init__(self, secret_key: str, base_url: str, timeout: float) -> None:
         self.secret_key = secret_key
-        self.client = httpx.Client(base_url=base_url, timeout=timeout,
+        self.client = httpx.AsyncClient(base_url=base_url, timeout=timeout,
                                    headers={"Authorization": f"Bearer {secret_key}", "Content-Type": "application/json"})
 
-    def _request(self, method: str, path: str, **kw: Any) -> dict[str, Any]:
+    async def _request(self, method: str, path: str, **kw: Any) -> dict[str, Any]:
         try:
-            resp = self.client.request(method, path, **kw)
+            resp = await self.client.request(method, path, **kw)
         except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
             log.warning("paystack_unknown_outcome", path=path, error=type(exc).__name__)
             raise ProviderTimeout(type(exc).__name__) from exc
@@ -117,9 +118,9 @@ class PaystackProvider:
             raise ProviderError(str(body.get("message", f"status {resp.status_code}"))[:300])
         return body.get("data") or {}
 
-    def initialize(self, *, reference: str, amount_kobo: int, currency: str, email: str, callback_url: str,
-                   metadata: dict[str, Any]) -> InitResult:
-        data = self._request("POST", "/transaction/initialize", json={
+    async def initialize(self, *, reference: str, amount_kobo: int, currency: str, email: str, callback_url: str,
+                         metadata: dict[str, Any]) -> InitResult:
+        data = await self._request("POST", "/transaction/initialize", json={
             "reference": reference, "amount": amount_kobo, "currency": currency, "email": email,
             "callback_url": callback_url, "metadata": metadata, "channels": ["card", "bank", "ussd", "bank_transfer"],
         })
@@ -134,28 +135,28 @@ class PaystackProvider:
                                paid_at=_parse_dt(data.get("paid_at") or data.get("paidAt")),
                                channel=data.get("channel"), gateway_response=data.get("gateway_response"), raw={})
 
-    def verify(self, reference: str) -> TransactionInfo:
-        return self._tx(self._request("GET", f"/transaction/verify/{quote(reference, safe='')}"))
+    async def verify(self, reference: str) -> TransactionInfo:
+        return self._tx(await self._request("GET", f"/transaction/verify/{quote(reference, safe='')}"))
 
-    def refund(self, *, transaction_reference: str, amount_kobo: int, refund_reference: str) -> RefundInfo:
-        data = self._request("POST", "/refund", json={"transaction": transaction_reference, "amount": amount_kobo,
+    async def refund(self, *, transaction_reference: str, amount_kobo: int, refund_reference: str) -> RefundInfo:
+        data = await self._request("POST", "/refund", json={"transaction": transaction_reference, "amount": amount_kobo,
                                                       "merchant_note": refund_reference})
         return RefundInfo(provider_refund_id=str(data.get("id")), status=str(data.get("status", "pending")).lower(),
                           amount_kobo=int(data.get("amount", amount_kobo)), transaction_reference=transaction_reference)
 
-    def fetch_refund(self, provider_refund_id: str) -> RefundInfo:
-        data = self._request("GET", f"/refund/{provider_refund_id}")
+    async def fetch_refund(self, provider_refund_id: str) -> RefundInfo:
+        data = await self._request("GET", f"/refund/{provider_refund_id}")
         tx = data.get("transaction") or {}
         return RefundInfo(provider_refund_id=str(data.get("id")), status=str(data.get("status", "")).lower(),
                           amount_kobo=int(data.get("amount", 0)),
                           transaction_reference=tx.get("reference") if isinstance(tx, dict) else None)
 
-    def list_transactions(self, since: datetime) -> list[TransactionInfo]:
+    async def list_transactions(self, since: datetime) -> list[TransactionInfo]:
         out: list[TransactionInfo] = []
         for page in range(1, 21):
             # Routed through _request so network errors, 5xx/429 and malformed JSON surface as ProviderTimeout /
             # ProviderError instead of raw httpx exceptions escaping the reconciliation job.
-            items = self._request("GET", "/transaction", params={"from": since.isoformat(), "perPage": 100,
+            items = await self._request("GET", "/transaction", params={"from": since.isoformat(), "perPage": 100,
                                                                  "page": page, "status": "success"})
             if not isinstance(items, list):
                 raise ProviderError("unexpected transaction list shape")
@@ -187,8 +188,8 @@ class FakePaystack:
         self.fail_next_refund = 0
 
     # ----- provider protocol
-    def initialize(self, *, reference: str, amount_kobo: int, currency: str, email: str, callback_url: str,
-                   metadata: dict[str, Any]) -> InitResult:
+    async def initialize(self, *, reference: str, amount_kobo: int, currency: str, email: str, callback_url: str,
+                         metadata: dict[str, Any]) -> InitResult:
         self.initialize_calls += 1
         if self.fail_next_initialize:
             self.fail_next_initialize -= 1
@@ -204,7 +205,7 @@ class FakePaystack:
         return InitResult(reference=reference, authorization_url=f"https://checkout.paystack.test/{reference}",
                           access_code=f"ac_{reference[-8:]}")
 
-    def verify(self, reference: str) -> TransactionInfo:
+    async def verify(self, reference: str) -> TransactionInfo:
         if self.timeout_next_verify:
             self.timeout_next_verify -= 1
             raise ProviderTimeout("ReadTimeout")
@@ -214,7 +215,7 @@ class FakePaystack:
         return TransactionInfo(reference=reference, status=tx["status"], amount_kobo=tx["amount"],
                                currency=tx["currency"], provider_id=tx["id"], paid_at=tx["paid_at"], channel="card")
 
-    def refund(self, *, transaction_reference: str, amount_kobo: int, refund_reference: str) -> RefundInfo:
+    async def refund(self, *, transaction_reference: str, amount_kobo: int, refund_reference: str) -> RefundInfo:
         if self.fail_next_refund:
             self.fail_next_refund -= 1
             raise ProviderError("Transaction has been fully reversed")
@@ -227,15 +228,15 @@ class FakePaystack:
         return RefundInfo(provider_refund_id=rid, status="pending", amount_kobo=amount_kobo,
                           transaction_reference=transaction_reference)
 
-    def fetch_refund(self, provider_refund_id: str) -> RefundInfo:
+    async def fetch_refund(self, provider_refund_id: str) -> RefundInfo:
         r = self.refunds.get(provider_refund_id)
         if r is None:
             raise ProviderNotFound("Refund not found")
         return RefundInfo(provider_refund_id=r["id"], status=r["status"], amount_kobo=r["amount"],
                           transaction_reference=r["transaction"])
 
-    def list_transactions(self, since: datetime) -> list[TransactionInfo]:
-        return [self.verify(ref) for ref, tx in self.transactions.items() if tx["created_at"] >= since]
+    async def list_transactions(self, since: datetime) -> list[TransactionInfo]:
+        return [await self.verify(ref) for ref, tx in self.transactions.items() if tx["created_at"] >= since]
 
     def verify_signature(self, raw_body: bytes, signature: str | None) -> bool:
         return bool(signature) and hmac.compare_digest(_hmac512(self.secret_key, raw_body), (signature or "").lower())

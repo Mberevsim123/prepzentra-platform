@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -27,7 +27,7 @@ from app.events.models import OutboxEvent, OutboxStatus
 
 log = get_logger(__name__)
 
-Handler = Callable[[Session, dict[str, Any], OutboxEvent], None]
+Handler = Callable[[AsyncSession, dict[str, Any], OutboxEvent], Awaitable[None]]
 _registry: dict[str, list[Handler]] = defaultdict(list)
 
 LOCK_SECONDS = 300
@@ -47,8 +47,8 @@ def registered_handlers() -> dict[str, list[Handler]]:
     return _registry
 
 
-def emit(
-    db: Session,
+async def emit(
+    db: AsyncSession,
     event_type: str,
     payload: dict[str, Any],
     *,
@@ -71,7 +71,7 @@ def emit(
     )
     if dedupe_key:
         stmt = stmt.on_conflict_do_nothing(index_elements=["dedupe_key"])
-    db.execute(stmt)
+    await db.execute(stmt)
 
 
 def _jsonable(value: Any) -> Any:
@@ -86,10 +86,10 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
-def _claim(limit: int) -> list[uuid.UUID]:
+async def _claim(limit: int) -> list[uuid.UUID]:
     now = utcnow()
-    with SessionLocal() as db:
-        ids = db.scalars(
+    async with SessionLocal() as db:
+        ids = (await db.scalars(
             select(OutboxEvent.id)
             .where(
                 or_(
@@ -100,14 +100,14 @@ def _claim(limit: int) -> list[uuid.UUID]:
             .order_by(OutboxEvent.next_attempt_at)
             .limit(limit)
             .with_for_update(skip_locked=True)
-        ).all()
+        )).all()
         if ids:
-            db.execute(
+            await db.execute(
                 update(OutboxEvent)
                 .where(OutboxEvent.id.in_(ids))
                 .values(status=OutboxStatus.PROCESSING, locked_until=now + timedelta(seconds=LOCK_SECONDS))
             )
-        db.commit()
+        await db.commit()
         return list(ids)
 
 
@@ -115,30 +115,31 @@ def _backoff_seconds(attempts: int) -> int:
     return min(2 ** attempts * 5, 3600)
 
 
-def process_event(event_id: uuid.UUID) -> bool:
-    with SessionLocal() as db:
-        ev = db.get(OutboxEvent, event_id)
+async def process_event(event_id: uuid.UUID) -> bool:
+    async with SessionLocal() as db:
+        ev = await db.get(OutboxEvent, event_id)
         if ev is None or ev.status == OutboxStatus.DONE:
             return True
         token = set_correlation_id(ev.correlation_id)
+        event_type = ev.event_type  # read now: rollback() expires loaded objects
         handlers = _registry.get(ev.event_type, [])
         try:
             payload = dict(ev.payload)
             for handler in handlers:
-                handler(db, payload, ev)
-            ev = db.get(OutboxEvent, event_id)
+                await handler(db, payload, ev)
+            ev = await db.get(OutboxEvent, event_id)
             ev.status = OutboxStatus.DONE
             ev.processed_at = utcnow()
             ev.attempts += 1
             ev.locked_until = None
             ev.last_error = None
-            db.commit()
+            await db.commit()
             return True
         except Exception as exc:
-            db.rollback()
-            log.error("outbox_handler_failed", event_type=ev.event_type, event_id=str(event_id), exc_info=exc)
-            with SessionLocal() as db2:
-                ev2 = db2.get(OutboxEvent, event_id)
+            await db.rollback()
+            log.error("outbox_handler_failed", event_type=event_type, event_id=str(event_id), exc_info=exc)
+            async with SessionLocal() as db2:
+                ev2 = await db2.get(OutboxEvent, event_id)
                 ev2.attempts += 1
                 ev2.last_error = f"{type(exc).__name__}: {str(exc)[:500]}"
                 ev2.locked_until = None
@@ -148,32 +149,32 @@ def process_event(event_id: uuid.UUID) -> bool:
                 else:
                     ev2.status = OutboxStatus.PENDING
                     ev2.next_attempt_at = utcnow() + timedelta(seconds=_backoff_seconds(ev2.attempts))
-                db2.commit()
+                await db2.commit()
             return False
         finally:
             reset_correlation_id(token)
 
 
-def dispatch_batch(limit: int | None = None) -> int:
-    ids = _claim(limit or settings.OUTBOX_BATCH_SIZE)
+async def dispatch_batch(limit: int | None = None) -> int:
+    ids = await _claim(limit or settings.OUTBOX_BATCH_SIZE)
     for event_id in ids:
-        process_event(event_id)
+        await process_event(event_id)
     return len(ids)
 
 
-def drain(max_rounds: int = 25) -> int:
+async def drain(max_rounds: int = 25) -> int:
     """Process until no due events remain (used by tests and the CLI)."""
     total = 0
     for _ in range(max_rounds):
-        n = dispatch_batch()
+        n = await dispatch_batch()
         total += n
         if n == 0:
             break
     return total
 
 
-def retry_failed(db: Session, event_id: uuid.UUID) -> bool:
-    ev = db.get(OutboxEvent, event_id)
+async def retry_failed(db: AsyncSession, event_id: uuid.UUID) -> bool:
+    ev = await db.get(OutboxEvent, event_id)
     if ev is None or ev.status != OutboxStatus.FAILED:
         return False
     ev.status = OutboxStatus.PENDING
@@ -183,16 +184,16 @@ def retry_failed(db: Session, event_id: uuid.UUID) -> bool:
 
 
 # ------------------------------------------------------------------------------------------ operations console
-def list_events(db: Session, params: Any, status: str | None) -> dict[str, Any]:
+async def list_events(db: AsyncSession, params: Any, status: str | None) -> dict[str, Any]:
     from app.core.pagination import paginate
 
     stmt = select(OutboxEvent)
     if status:
         stmt = stmt.where(OutboxEvent.status == status)
-    return paginate(db, stmt.order_by(OutboxEvent.created_at.desc()), params)
+    return await paginate(db, stmt.order_by(OutboxEvent.created_at.desc()), params)
 
 
-def status_counts(db: Session) -> dict[str, int]:
-    counts = dict(db.execute(select(OutboxEvent.status, func.count()).group_by(OutboxEvent.status)).all())
+async def status_counts(db: AsyncSession) -> dict[str, int]:
+    counts = dict((await db.execute(select(OutboxEvent.status, func.count()).group_by(OutboxEvent.status))).all())
     return {s: int(counts.get(s, 0)) for s in (OutboxStatus.PENDING, OutboxStatus.PROCESSING, OutboxStatus.DONE,
                                                OutboxStatus.FAILED)}

@@ -31,7 +31,7 @@ class EmailMessage:
 
 
 class EmailProvider(Protocol):
-    def send(self, message: EmailMessage) -> str: ...
+    async def send(self, message: EmailMessage) -> str: ...
 
 
 class MemoryEmailProvider:
@@ -41,7 +41,7 @@ class MemoryEmailProvider:
         self.outbox: list[EmailMessage] = []
         self.fail_next: int = 0
 
-    def send(self, message: EmailMessage) -> str:
+    async def send(self, message: EmailMessage) -> str:
         if self.fail_next > 0:
             self.fail_next -= 1
             raise EmailError("simulated provider outage")
@@ -53,7 +53,7 @@ class MemoryEmailProvider:
 
 
 class ConsoleEmailProvider:
-    def send(self, message: EmailMessage) -> str:
+    async def send(self, message: EmailMessage) -> str:
         # Development only — the body may contain one-time links.
         print(f"\n=== EMAIL to {message.to} :: {message.subject} ===\n{message.text}\n=== END EMAIL ===\n")  # noqa: T201
         return f"console-{uuid.uuid4().hex[:12]}"
@@ -64,15 +64,15 @@ class HttpEmailProvider:
 
     def __init__(self, url: str, api_key: str, sender: str, timeout: float = 10.0) -> None:
         self.url, self.api_key, self.sender, self.timeout = url, api_key, sender, timeout
+        self.client = httpx.AsyncClient(timeout=timeout)
 
-    def send(self, message: EmailMessage) -> str:
+    async def send(self, message: EmailMessage) -> str:
         try:
-            resp = httpx.post(
+            resp = await self.client.post(
                 self.url,
                 json={"from": self.sender, "to": [message.to], "subject": message.subject,
                       "text": message.text, "html": message.html, "tags": message.tags},
                 headers={"Authorization": f"Bearer {self.api_key}", "Idempotency-Key": message.idempotency_key},
-                timeout=self.timeout,
             )
         except httpx.HTTPError as exc:
             raise EmailError(f"transport error: {type(exc).__name__}") from exc

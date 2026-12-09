@@ -27,35 +27,35 @@ from app.modules.catalogue.models import (
 
 
 class SluggedRepository(Repository[Any]):
-    def slug_taken(self, slug: str) -> bool:
-        return self.db.scalar(select(self.model.id).where(self.model.slug == slug).limit(1)) is not None
+    async def slug_taken(self, slug: str) -> bool:
+        return await self.db.scalar(select(self.model.id).where(self.model.slug == slug).limit(1)) is not None
 
-    def by_slug(self, slug: str) -> Any:
-        return self.db.scalar(select(self.model).where(self.model.slug == slug))
+    async def by_slug(self, slug: str) -> Any:
+        return await self.db.scalar(select(self.model).where(self.model.slug == slug))
 
-    def ordered(self, *order: Any, limit: int | None = None) -> list[Any]:
+    async def ordered(self, *order: Any, limit: int | None = None) -> list[Any]:
         stmt = select(self.model).order_by(*order)
-        return self.all(stmt.limit(limit) if limit else stmt)
+        return await self.all(stmt.limit(limit) if limit else stmt)
 
 
 class CategoryRepository(SluggedRepository):
     model = Category
 
-    def active(self) -> list[Category]:
-        return self.all(select(Category).where(Category.status == "ACTIVE").order_by(Category.sort_order, Category.name))
+    async def active(self) -> list[Category]:
+        return await self.all(select(Category).where(Category.status == "ACTIVE").order_by(Category.sort_order, Category.name))
 
-    def descendant_ids(self, root_id: uuid.UUID) -> list[uuid.UUID]:
+    async def descendant_ids(self, root_id: uuid.UUID) -> list[uuid.UUID]:
         """Whole subtree in one recursive CTE (cycle-safe: UNION discards revisited rows)."""
         tree = select(Category.id).where(Category.id == root_id).cte("tree", recursive=True)
         child = aliased(Category)
         tree = tree.union(select(child.id).join(tree, child.parent_id == tree.c.id))
-        return list(self.db.scalars(select(tree.c.id)))
+        return list(await self.db.scalars(select(tree.c.id)))
 
-    def ancestor_ids(self, start_id: uuid.UUID) -> list[uuid.UUID]:
+    async def ancestor_ids(self, start_id: uuid.UUID) -> list[uuid.UUID]:
         chain = select(Category.id, Category.parent_id).where(Category.id == start_id).cte("chain", recursive=True)
         parent = aliased(Category)
         chain = chain.union(select(parent.id, parent.parent_id).join(chain, parent.id == chain.c.parent_id))
-        return list(self.db.scalars(select(chain.c.id)))
+        return list(await self.db.scalars(select(chain.c.id)))
 
 
 class InstitutionRepository(SluggedRepository):
@@ -69,12 +69,12 @@ class EmployerRepository(SluggedRepository):
 class ProductRepository(SluggedRepository):
     model = Product
 
-    def published_by_slug(self, slug: str) -> Product | None:
-        return self.db.scalar(select(Product).where(Product.slug == slug, Product.status == ProductStatus.PUBLISHED))
+    async def published_by_slug(self, slug: str) -> Product | None:
+        return await self.db.scalar(select(Product).where(Product.slug == slug, Product.status == ProductStatus.PUBLISHED))
 
-    def lock_many(self, ids: Iterable[uuid.UUID]) -> list[Product]:
+    async def lock_many(self, ids: Iterable[uuid.UUID]) -> list[Product]:
         """Deterministic lock order (by id) prevents deadlocks between concurrent checkouts."""
-        return self.all(select(Product).where(Product.id.in_(set(ids))).order_by(Product.id).with_for_update())
+        return await self.all(select(Product).where(Product.id.in_(set(ids))).order_by(Product.id).with_for_update())
 
     def public_stmt(self, *, category_ids: list[uuid.UUID] | None, institution: str | None, employer: str | None,
                     exam_type: str | None, min_price: int | None, max_price: int | None) -> Select:
@@ -115,55 +115,55 @@ class ProductRepository(SluggedRepository):
 class ProductFileRepository(Repository[ProductFile]):
     model = ProductFile
 
-    def next_version(self, product_id: uuid.UUID) -> int:
-        return (self.db.scalar(select(func.max(ProductFile.version)).where(ProductFile.product_id == product_id)) or 0) + 1
+    async def next_version(self, product_id: uuid.UUID) -> int:
+        return (await self.db.scalar(select(func.max(ProductFile.version)).where(ProductFile.product_id == product_id)) or 0) + 1
 
-    def by_status(self, status: str, limit: int = 100) -> list[ProductFile]:
-        return self.all(select(ProductFile).where(ProductFile.status == status)
+    async def by_status(self, status: str, limit: int = 100) -> list[ProductFile]:
+        return await self.all(select(ProductFile).where(ProductFile.status == status)
                         .order_by(ProductFile.created_at).limit(limit))
 
-    def count_by_status(self) -> dict[str, int]:
-        return dict(self.db.execute(select(ProductFile.status, func.count()).group_by(ProductFile.status)).all())
+    async def count_by_status(self) -> dict[str, int]:
+        return dict((await self.db.execute(select(ProductFile.status, func.count()).group_by(ProductFile.status))).all())
 
-    def for_product(self, product_id: uuid.UUID) -> list[ProductFile]:
-        return self.all(select(ProductFile).where(ProductFile.product_id == product_id)
+    async def for_product(self, product_id: uuid.UUID) -> list[ProductFile]:
+        return await self.all(select(ProductFile).where(ProductFile.product_id == product_id)
                         .order_by(ProductFile.version.desc()))
 
 
 class RightsRepository(Repository[RightsRecord]):
     model = RightsRecord
 
-    def approved(self, product_id: uuid.UUID, now: datetime) -> RightsRecord | None:
-        return self.db.scalar(
+    async def approved(self, product_id: uuid.UUID, now: datetime) -> RightsRecord | None:
+        return await self.db.scalar(
             select(RightsRecord)
             .where(RightsRecord.product_id == product_id, RightsRecord.status == RightsStatus.APPROVED,
                    or_(RightsRecord.valid_until.is_(None), RightsRecord.valid_until > now))
             .order_by(RightsRecord.reviewed_at.desc()).limit(1))
 
-    def pending(self, limit: int = 100) -> list[RightsRecord]:
-        return self.all(select(RightsRecord).where(RightsRecord.status == "PENDING")
+    async def pending(self, limit: int = 100) -> list[RightsRecord]:
+        return await self.all(select(RightsRecord).where(RightsRecord.status == "PENDING")
                         .order_by(RightsRecord.created_at).limit(limit))
 
-    def for_product(self, product_id: uuid.UUID) -> list[RightsRecord]:
-        return self.all(select(RightsRecord).where(RightsRecord.product_id == product_id)
+    async def for_product(self, product_id: uuid.UUID) -> list[RightsRecord]:
+        return await self.all(select(RightsRecord).where(RightsRecord.product_id == product_id)
                         .order_by(RightsRecord.created_at.desc()))
 
-    def latest_status_by_product(self, product_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
+    async def latest_status_by_product(self, product_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
         ids = set(product_ids)
         if not ids:
             return {}
-        rows = self.db.execute(
+        rows = (await self.db.execute(
             select(RightsRecord.product_id, RightsRecord.status)
             .where(RightsRecord.product_id.in_(ids))
             .distinct(RightsRecord.product_id)
-            .order_by(RightsRecord.product_id, RightsRecord.created_at.desc())).all()
+            .order_by(RightsRecord.product_id, RightsRecord.created_at.desc()))).all()
         return {pid: status for pid, status in rows}
 
 
 class PreviewRepository(Repository[Preview]):
     model = Preview
 
-    def for_products(self, product_ids: Iterable[uuid.UUID], *, approved_only: bool) -> dict[uuid.UUID, list[Preview]]:
+    async def for_products(self, product_ids: Iterable[uuid.UUID], *, approved_only: bool) -> dict[uuid.UUID, list[Preview]]:
         ids = set(product_ids)
         out: dict[uuid.UUID, list[Preview]] = defaultdict(list)
         if not ids:
@@ -171,12 +171,12 @@ class PreviewRepository(Repository[Preview]):
         stmt = select(Preview).where(Preview.product_id.in_(ids))
         if approved_only:
             stmt = stmt.where(Preview.status == "APPROVED")
-        for v in self.db.scalars(stmt.order_by(Preview.created_at)):
+        for v in await self.db.scalars(stmt.order_by(Preview.created_at)):
             out[v.product_id].append(v)
         return out
 
-    def for_product(self, product_id: uuid.UUID) -> list[Preview]:
-        return self.all(select(Preview).where(Preview.product_id == product_id).order_by(Preview.created_at))
+    async def for_product(self, product_id: uuid.UUID) -> list[Preview]:
+        return await self.all(select(Preview).where(Preview.product_id == product_id).order_by(Preview.created_at))
 
-    def drafts(self, limit: int = 100) -> list[Preview]:
-        return self.all(select(Preview).where(Preview.status == "DRAFT").order_by(Preview.created_at).limit(limit))
+    async def drafts(self, limit: int = 100) -> list[Preview]:
+        return await self.all(select(Preview).where(Preview.status == "DRAFT").order_by(Preview.created_at).limit(limit))

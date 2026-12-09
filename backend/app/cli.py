@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import getpass
 import json
 import os
@@ -20,11 +21,14 @@ from app.core.database import SessionLocal, engine
 from app.core.security import password_problems
 
 
-def _seed() -> None:
+async def _seed() -> None:
     from app.modules.identity.seed import seed_rbac
 
-    with engine.begin() as conn:
-        seed_rbac(conn)
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(seed_rbac)  # seed_rbac is synchronous: it is shared with the Alembic migrations
+    finally:
+        await engine.dispose()
     print("roles and permissions seeded")
 
 
@@ -42,13 +46,19 @@ def _create_user(args: list[str]) -> None:
     problems = password_problems(password, email)
     if problems:
         sys.exit("; ".join(problems))
-    with SessionLocal() as db:
-        if get_user_by_email(db, email):
-            sys.exit("user already exists")
-        user = create_user_with_roles(db, email=email, password=password, roles=roles)
-        print(f"created {user.email} ({user.id}) roles={sorted(r.name for r in user.roles)}")
-        if any(r != "customer" for r in roles):
-            print("Privileged account: the user must enrol MFA (POST /api/v1/auth/mfa/enroll) before using admin APIs.")
+    async def _create() -> None:
+        try:
+            async with SessionLocal() as db:
+                if await get_user_by_email(db, email):
+                    sys.exit("user already exists")
+                user = await create_user_with_roles(db, email=email, password=password, roles=roles)
+                print(f"created {user.email} ({user.id}) roles={sorted(r.name for r in user.roles)}")
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_create())
+    if any(r != "customer" for r in roles):
+        print("Privileged account: the user must enrol MFA (POST /api/v1/auth/mfa/enroll) before using admin APIs.")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -58,23 +68,24 @@ def main(argv: list[str] | None = None) -> None:
         return
     cmd, rest = argv[0], argv[1:]
     if cmd == "seed":
-        _seed()
+        asyncio.run(_seed())
     elif cmd == "create-user":
         _create_user(rest)
     elif cmd == "drain-outbox":
         from app.events.outbox import drain
         from app.workers import handlers as _h  # noqa: F401
+        from app.workers.tasks import run_job
 
-        print(f"processed {drain()} events")
+        print(f"processed {run_job(drain)} events")
     elif cmd == "reconcile":
-        from app.workers.tasks import reconcile_payments
+        from app.workers.tasks import reconcile_payments, run_job
 
-        print(json.dumps(reconcile_payments()))
+        print(json.dumps(run_job(reconcile_payments)))
     elif cmd == "run-scheduled":
-        from app.workers.tasks import SCHEDULE
+        from app.workers.tasks import SCHEDULE, run_job
 
         for name, (_, fn) in SCHEDULE.items():
-            print(name, fn())
+            print(name, run_job(fn))
     elif cmd == "check-config":
         from app.core.config import Settings
 

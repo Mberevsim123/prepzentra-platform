@@ -1,13 +1,26 @@
-"""Database engine, session factory and declarative base."""
+"""Async database engine, session factory and declarative base.
+
+The application talks to PostgreSQL through SQLAlchemy's asyncio extension (psycopg 3 in async mode), so request
+handlers never block the event loop on database I/O. Only Alembic migrations use a synchronous engine (they run
+outside the event loop, see alembic/env.py).
+"""
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from datetime import datetime
 
-from sqlalchemy import DateTime, MetaData, create_engine, event
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy import DateTime, MetaData, event
+from sqlalchemy.ext.asyncio import (
+    AsyncAttrs,
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.time import utcnow
@@ -21,7 +34,7 @@ NAMING_CONVENTION = {
 }
 
 
-class Base(DeclarativeBase):
+class Base(AsyncAttrs, DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
     type_annotation_map = {datetime: DateTime(timezone=True)}
 
@@ -40,9 +53,11 @@ class Timestamps:
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow, nullable=False)
 
 
-def _make_engine(url: str):
+def _make_engine(url: str) -> AsyncEngine:
     connect_args = {"options": f"-c statement_timeout={settings.DB_STATEMENT_TIMEOUT_MS} -c timezone=UTC"}
-    eng = create_engine(
+    if settings.DB_NULL_POOL:
+        return create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+    return create_async_engine(
         url,
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
@@ -50,11 +65,12 @@ def _make_engine(url: str):
         pool_recycle=1800,
         connect_args=connect_args,
     )
-    return eng
 
 
 engine = _make_engine(settings.DATABASE_URL)
-SessionLocal = sessionmaker(bind=engine, autoflush=True, expire_on_commit=False)
+# expire_on_commit=False: objects stay readable after commit without an implicit (and, under asyncio, illegal)
+# lazy refresh. Relationships that are read after loading are declared lazy="selectin".
+SessionLocal = async_sessionmaker(bind=engine, autoflush=True, expire_on_commit=False)
 
 
 @event.listens_for(Session, "after_rollback")
@@ -62,11 +78,10 @@ def _noop_after_rollback(session: Session) -> None:  # pragma: no cover - hook p
     return None
 
 
-def get_db() -> Iterator[Session]:
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        if db.in_transaction():
-            db.rollback()
-        db.close()
+async def get_db() -> AsyncIterator[AsyncSession]:
+    async with SessionLocal() as db:
+        try:
+            yield db
+        finally:
+            if db.in_transaction():
+                await db.rollback()

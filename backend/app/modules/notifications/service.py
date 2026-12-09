@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.core.time import utcnow
@@ -23,8 +23,8 @@ _DONE = {NotificationStatus.SENT, NotificationStatus.DELIVERED, NotificationStat
          NotificationStatus.COMPLAINED, NotificationStatus.FAILED}
 
 
-def send_email(
-    db: Session,
+async def send_email(
+    db: AsyncSession,
     *,
     template: str,
     recipient: str,
@@ -35,16 +35,16 @@ def send_email(
 ) -> Notification:
     """Send once per `dedupe_key`. Temporary failures raise (outbox retries); permanent failures are recorded."""
     repo = NotificationRepository(db)
-    repo.ensure(dict(id=uuid.uuid4(), user_id=user_id, channel="email", template=template, category=category,
+    await repo.ensure(dict(id=uuid.uuid4(), user_id=user_id, channel="email", template=template, category=category,
                      recipient=recipient, dedupe_key=dedupe_key, status=NotificationStatus.PENDING, attempts=0,
                      created_at=utcnow()))
-    n = repo.by_dedupe_key_for_update(dedupe_key)
+    n = await repo.by_dedupe_key_for_update(dedupe_key)
     if n.status in _DONE:
         return n
     subject, text, html = render(template, context)
     n.attempts += 1
     try:
-        msg_id = get_email_provider().send(
+        msg_id = await get_email_provider().send(
             EmailMessage(to=recipient, subject=subject, text=text, html=html, idempotency_key=dedupe_key,
                          tags={"template": template})
         )
@@ -54,7 +54,7 @@ def send_email(
             n.status = NotificationStatus.FAILED
             log.error("email_permanent_failure", template=template, notification_id=str(n.id))
             return n
-        db.commit()  # persist attempt count before the outbox retries
+        await db.commit()  # persist attempt count before the outbox retries
         raise
     n.status = NotificationStatus.SENT
     n.provider_message_id = msg_id
@@ -63,8 +63,8 @@ def send_email(
     return n
 
 
-def apply_delivery_event(db: Session, *, provider_message_id: str, event: str) -> bool:
-    n = NotificationRepository(db).by_provider_message_for_update(provider_message_id)
+async def apply_delivery_event(db: AsyncSession, *, provider_message_id: str, event: str) -> bool:
+    n = await NotificationRepository(db).by_provider_message_for_update(provider_message_id)
     if n is None:
         return False
     mapping = {
@@ -86,25 +86,25 @@ def apply_delivery_event(db: Session, *, provider_message_id: str, event: str) -
     return True
 
 
-def handle_delivery_webhook(db: Session, *, provider_message_id: str, event: str) -> bool:
-    ok = apply_delivery_event(db, provider_message_id=provider_message_id, event=event)
+async def handle_delivery_webhook(db: AsyncSession, *, provider_message_id: str, event: str) -> bool:
+    ok = await apply_delivery_event(db, provider_message_id=provider_message_id, event=event)
     if ok and event != "delivered":
         audit.record(db, action="notifications.delivery_problem", outcome=event.upper(),
                      details={"provider_message_id": provider_message_id})
-    db.commit()
+    await db.commit()
     return ok
 
 
 # ------------------------------------------------------------------------------------------ administration
-def list_notifications(db: Session, params: Any, **filters: Any) -> dict[str, Any]:
+async def list_notifications(db: AsyncSession, params: Any, **filters: Any) -> dict[str, Any]:
     repo = NotificationRepository(db)
-    return repo.page(repo.stmt(**filters), params)
+    return await repo.page(repo.stmt(**filters), params)
 
 
-def failed_delivery_count(db: Session) -> int:
-    return NotificationRepository(db).failed_count()
+async def failed_delivery_count(db: AsyncSession) -> int:
+    return await NotificationRepository(db).failed_count()
 
 
-def erase_user(db: Session, user_id: uuid.UUID) -> int:
+async def erase_user(db: AsyncSession, user_id: uuid.UUID) -> int:
     """Data-subject erasure: drop the e-mail address from the delivery log (caller commits)."""
-    return NotificationRepository(db).erase_recipient(user_id, "erased")
+    return await NotificationRepository(db).erase_recipient(user_id, "erased")

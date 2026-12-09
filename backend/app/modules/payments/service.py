@@ -15,7 +15,7 @@ from datetime import timedelta
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import AppError, Conflict, Forbidden, NotFound, ValidationFailed
@@ -83,141 +83,141 @@ def payment_out(p: Payment) -> dict[str, Any]:
     }
 
 
-def has_active_payment(db: Session, order_id: uuid.UUID) -> bool:
+async def has_active_payment(db: AsyncSession, order_id: uuid.UUID) -> bool:
     """Used by commerce before cancelling/expiring an order (an in-flight charge may still settle)."""
-    return PaymentRepository(db).active_for_order(order_id) is not None
+    return await PaymentRepository(db).active_for_order(order_id) is not None
 
 
-def get_visible_payment(db: Session, principal: Any, payment_id: uuid.UUID, *, refresh: bool) -> dict[str, Any]:
-    p = PaymentRepository(db).get(payment_id)
+async def get_visible_payment(db: AsyncSession, principal: Any, payment_id: uuid.UUID, *, refresh: bool) -> dict[str, Any]:
+    p = await PaymentRepository(db).get(payment_id)
     if p is None or (p.user_id != principal.user.id and not principal.has("payments.read_all")):
         raise NotFound("Payment not found.")  # no existence leak across accounts
     if refresh and p.user_id == principal.user.id and p.status in (PaymentStatus.PENDING, PaymentStatus.UNKNOWN):
         # Server-to-server verification after the browser returns from checkout. The redirect itself proves nothing.
-        reconcile_payment(db, p.id)
-        db.refresh(p)
+        await reconcile_payment(db, p.id)
+        await db.refresh(p)
     return payment_out(p)
 
 
-def list_my_payments(db: Session, user_id: uuid.UUID, params: PageParams) -> dict[str, Any]:
+async def list_my_payments(db: AsyncSession, user_id: uuid.UUID, params: PageParams) -> dict[str, Any]:
     repo = PaymentRepository(db)
-    return repo.page(repo.user_stmt(user_id), params, lambda rows: [payment_out(p) for p in rows])
+    return await repo.page(repo.user_stmt(user_id), params, lambda rows: [payment_out(p) for p in rows])
 
 
-def list_payments(db: Session, params: PageParams, *, status: str | None, reference: str | None,
+async def list_payments(db: AsyncSession, params: PageParams, *, status: str | None, reference: str | None,
                   user_id: uuid.UUID | None = None) -> dict[str, Any]:
     repo = PaymentRepository(db)
-    return repo.page(repo.admin_stmt(status=status, reference=reference, user_id=user_id), params,
+    return await repo.page(repo.admin_stmt(status=status, reference=reference, user_id=user_id), params,
                      lambda rows: [payment_out(p) for p in rows])
 
 
-def payments_for_export(db: Session, user_id: uuid.UUID) -> list[Payment]:
-    return PaymentRepository(db).for_user(user_id)
+async def payments_for_export(db: AsyncSession, user_id: uuid.UUID) -> list[Payment]:
+    return await PaymentRepository(db).for_user(user_id)
 
 
-def list_refunds(db: Session, params: PageParams, status: str | None) -> dict[str, Any]:
+async def list_refunds(db: AsyncSession, params: PageParams, status: str | None) -> dict[str, Any]:
     repo = RefundRepository(db)
-    return repo.page(repo.stmt(status), params, lambda rows: [refund_out(r) for r in rows])
+    return await repo.page(repo.stmt(status), params, lambda rows: [refund_out(r) for r in rows])
 
 
-def list_cases(db: Session, params: PageParams, status: str | None) -> dict[str, Any]:
+async def list_cases(db: AsyncSession, params: PageParams, status: str | None) -> dict[str, Any]:
     repo = CaseRepository(db)
-    return repo.page(repo.stmt(status), params)
+    return await repo.page(repo.stmt(status), params)
 
 
-def order_financials(db: Session, order_id: uuid.UUID) -> dict[str, Any]:
-    order = commerce.get_order(db, order_id)
+async def order_financials(db: AsyncSession, order_id: uuid.UUID) -> dict[str, Any]:
+    order = await commerce.get_order(db, order_id)
     if order is None:
         raise NotFound("Order not found.")
-    return {"order": commerce.serialise(commerce.order_out(db, order)),
-            "payments": [payment_out(p) for p in PaymentRepository(db).for_order(order.id)],
-            "refunds": [refund_out(r) for r in RefundRepository(db).for_order(order.id)]}
+    return {"order": commerce.serialise(await commerce.order_out(db, order)),
+            "payments": [payment_out(p) for p in await PaymentRepository(db).for_order(order.id)],
+            "refunds": [refund_out(r) for r in await RefundRepository(db).for_order(order.id)]}
 
 
-def finance_report(db: Session, days: int) -> dict[str, Any]:
+async def finance_report(db: AsyncSession, days: int) -> dict[str, Any]:
     since = utcnow() - timedelta(days=days)
     payments = PaymentRepository(db)
-    count, gross, refunded = payments.totals_since(since)
+    count, gross, refunded = await payments.totals_since(since)
     return {
         "period_days": days, "currency": settings.CURRENCY,
         "paid_orders": count, "gross_kobo": gross, "refunded_kobo": refunded, "net_kobo": gross - refunded,
-        "orders_by_status": commerce.order_status_counts(db, since),
-        "open_reconciliation_cases": CaseRepository(db).open_count(),
-        "pending_refunds": RefundRepository(db).open_count(),
+        "orders_by_status": await commerce.order_status_counts(db, since),
+        "open_reconciliation_cases": await CaseRepository(db).open_count(),
+        "pending_refunds": await RefundRepository(db).open_count(),
         "daily": [{"day": d.isoformat(), "payments": c, "gross_kobo": int(s or 0)}
-                  for d, c, s in payments.daily_since(since)],
+                  for d, c, s in await payments.daily_since(since)],
     }
 
 
-def payment_detail(db: Session, payment_id: uuid.UUID) -> dict[str, Any]:
+async def payment_detail(db: AsyncSession, payment_id: uuid.UUID) -> dict[str, Any]:
     """Everything finance needs to resolve a payment query on one screen."""
-    p = PaymentRepository(db).get(payment_id)
+    p = await PaymentRepository(db).get(payment_id)
     if p is None:
         raise NotFound("Payment not found.")
     return {"payment": payment_out(p),
-            "refunds": [refund_out(r) for r in RefundRepository(db).for_order(p.order_id) if r.payment_id == p.id],
-            "reconciliation_cases": CaseRepository(db).for_payment(p.id),
-            "webhook_events": WebhookEventRepository(db).for_reference(p.reference)}
+            "refunds": [refund_out(r) for r in await RefundRepository(db).for_order(p.order_id) if r.payment_id == p.id],
+            "reconciliation_cases": await CaseRepository(db).for_payment(p.id),
+            "webhook_events": await WebhookEventRepository(db).for_reference(p.reference)}
 
 
-def admin_verify_payment(db: Session, actor_id: uuid.UUID, payment_id: uuid.UUID) -> dict[str, Any]:
+async def admin_verify_payment(db: AsyncSession, actor_id: uuid.UUID, payment_id: uuid.UUID) -> dict[str, Any]:
     """Ask Paystack for the authoritative status now and apply it (e.g. "I paid but got nothing").
     Uses the same server-to-server path as webhooks, so it can never mark an unpaid order as paid."""
-    if PaymentRepository(db).get(payment_id) is None:
+    if await PaymentRepository(db).get(payment_id) is None:
         raise NotFound("Payment not found.")
-    outcome = reconcile_payment(db, payment_id)
+    outcome = await reconcile_payment(db, payment_id)
     audit.record(db, action="payments.manual_verification", actor_id=actor_id, resource_type="payment",
                  resource_id=payment_id, details={"outcome": outcome})
-    db.commit()
-    return {"outcome": outcome, "payment": payment_out(PaymentRepository(db).get(payment_id))}
+    await db.commit()
+    return {"outcome": outcome, "payment": payment_out(await PaymentRepository(db).get(payment_id))}
 
 
-def get_refund(db: Session, refund_id: uuid.UUID) -> dict[str, Any]:
-    r = RefundRepository(db).get(refund_id)
+async def get_refund(db: AsyncSession, refund_id: uuid.UUID) -> dict[str, Any]:
+    r = await RefundRepository(db).get(refund_id)
     if r is None:
         raise NotFound("Refund not found.")
     return refund_out(r)
 
 
-def admin_sync_refund(db: Session, actor_id: uuid.UUID, refund_id: uuid.UUID) -> dict[str, Any]:
+async def admin_sync_refund(db: AsyncSession, actor_id: uuid.UUID, refund_id: uuid.UUID) -> dict[str, Any]:
     """Re-check a PROCESSING refund with the provider and apply the result."""
-    r = RefundRepository(db).get(refund_id)
+    r = await RefundRepository(db).get(refund_id)
     if r is None:
         raise NotFound("Refund not found.")
     if r.status != RefundStatus.PROCESSING:
         raise Conflict("Only refunds being processed can be re-checked.", code="REFUND_NOT_PROCESSING",
                        details={"status": r.status})
-    sync_refund(db, refund_id)
+    await sync_refund(db, refund_id)
     audit.record(db, action="refunds.manual_sync", actor_id=actor_id, resource_type="refund", resource_id=refund_id)
-    db.commit()
-    return {"refund": get_refund(db, refund_id)}
+    await db.commit()
+    return {"refund": await get_refund(db, refund_id)}
 
 
-def get_case(db: Session, case_id: uuid.UUID) -> ReconciliationCase:
-    case = CaseRepository(db).get(case_id)
+async def get_case(db: AsyncSession, case_id: uuid.UUID) -> ReconciliationCase:
+    case = await CaseRepository(db).get(case_id)
     if case is None:
         raise NotFound("Reconciliation case not found.")
     return case
 
 
-def list_webhook_events(db: Session, params: PageParams, *, status: str | None, reference: str | None,
+async def list_webhook_events(db: AsyncSession, params: PageParams, *, status: str | None, reference: str | None,
                         event_type: str | None) -> dict[str, Any]:
     repo = WebhookEventRepository(db)
-    return repo.page(repo.stmt(status=status, reference=reference, event_type=event_type), params)
+    return await repo.page(repo.stmt(status=status, reference=reference, event_type=event_type), params)
 
 
-def get_webhook_event(db: Session, event_id: uuid.UUID) -> Any:
-    ev = WebhookEventRepository(db).get(event_id)
+async def get_webhook_event(db: AsyncSession, event_id: uuid.UUID) -> Any:
+    ev = await WebhookEventRepository(db).get(event_id)
     if ev is None:
         raise NotFound("Webhook event not found.")
     return ev
 
 
-def reprocess_webhook_event(db: Session, actor_id: uuid.UUID, event_id: uuid.UUID) -> Any:
+async def reprocess_webhook_event(db: AsyncSession, actor_id: uuid.UUID, event_id: uuid.UUID) -> Any:
     """Re-run an IGNORED event (e.g. it arrived before the payment it refers to was recorded). Processing always
     re-verifies with the provider before changing state, so replaying an event is safe."""
     events = WebhookEventRepository(db)
-    ev = events.get_for_update(event_id)
+    ev = await events.get_for_update(event_id)
     if ev is None:
         raise NotFound("Webhook event not found.")
     if ev.status == "PROCESSED":
@@ -225,46 +225,46 @@ def reprocess_webhook_event(db: Session, actor_id: uuid.UUID, event_id: uuid.UUI
     ev.status, ev.note, ev.processed_at = "RECEIVED", None, None
     audit.record(db, action="payments.webhook_reprocessed", actor_id=actor_id, resource_type="webhook_event",
                  resource_id=ev.id)
-    db.commit()
-    process_webhook_event(db, event_id)
-    return events.get(event_id)
+    await db.commit()
+    await process_webhook_event(db, event_id)
+    return await events.get(event_id)
 
 
-def work_queue_counts(db: Session) -> dict[str, int]:
-    return {"open_reconciliation_cases": CaseRepository(db).open_count(),
-            "refunds_awaiting_action": RefundRepository(db).open_count(),
-            "webhooks_ignored": WebhookEventRepository(db).count_status("IGNORED")}
+async def work_queue_counts(db: AsyncSession) -> dict[str, int]:
+    return {"open_reconciliation_cases": await CaseRepository(db).open_count(),
+            "refunds_awaiting_action": await RefundRepository(db).open_count(),
+            "webhooks_ignored": await WebhookEventRepository(db).count_status("IGNORED")}
 
 
-def run_reconciliation_as(db: Session, actor_id: uuid.UUID) -> dict[str, int]:
-    stats = run_reconciliation(db)
+async def run_reconciliation_as(db: AsyncSession, actor_id: uuid.UUID) -> dict[str, int]:
+    stats = await run_reconciliation(db)
     audit.record(db, action="payments.reconciliation_run", actor_id=actor_id, details=stats)
-    db.commit()
+    await db.commit()
     return stats
 
 
 # ===================================================================================== initialisation
-def initialise_payment(db: Session, user_id: uuid.UUID, email: str, order_id: uuid.UUID) -> tuple[int, dict[str, Any]]:
-    order = commerce.lock_owned_order(db, order_id, user_id)
+async def initialise_payment(db: AsyncSession, user_id: uuid.UUID, email: str, order_id: uuid.UUID) -> tuple[int, dict[str, Any]]:
+    order = await commerce.lock_owned_order(db, order_id, user_id)
     if order is None:
         raise NotFound("Order not found.")
     if order.status != OrderStatus.PENDING_PAYMENT:
         raise Conflict("Order is not awaiting payment.", code="ORDER_NOT_PAYABLE", details={"status": order.status})
     if order.expires_at <= utcnow():
-        if not has_active_payment(db, order.id):
+        if not await has_active_payment(db, order.id):
             commerce.transition_order(order, OrderStatus.EXPIRED)
-            commerce.release_discount(db, order)
-            db.commit()
+            await commerce.release_discount(db, order)
+            await db.commit()
         raise Conflict("This order has expired. Please check out again.", code="ORDER_EXPIRED")
     payments = PaymentRepository(db)
-    existing = payments.active_for_order(order.id, lock=True)
+    existing = await payments.active_for_order(order.id, lock=True)
     if existing is not None:
         if existing.status == PaymentStatus.PENDING and existing.authorization_url:
-            db.commit()
+            await db.commit()
             return 200, payment_out(existing)  # one active payment intention per order
         raise Conflict("A payment attempt for this order is being confirmed.", code="PAYMENT_IN_PROGRESS",
                        details={"payment_id": str(existing.id), "status": existing.status})
-    attempts = payments.attempts(order.id)
+    attempts = await payments.attempts(order.id)
     if attempts >= 10:
         raise Conflict("Too many payment attempts for this order.", code="PAYMENT_ATTEMPTS_EXCEEDED")
     payment = Payment(order_id=order.id, user_id=user_id, provider=get_payment_provider().name,
@@ -274,63 +274,63 @@ def initialise_payment(db: Session, user_id: uuid.UUID, email: str, order_id: uu
     audit.record(db, action="payments.initialise", actor_id=user_id, resource_type="payment", resource_id=payment.id,
                  details={"order_id": str(order.id), "amount_kobo": order.total_kobo, "reference": payment.reference})
     try:
-        db.commit()  # stable reference persisted BEFORE contacting the provider; locks released
+        await db.commit()  # stable reference persisted BEFORE contacting the provider; locks released
     except IntegrityError:
-        db.rollback()  # a concurrent request created the active attempt first
+        await db.rollback()  # a concurrent request created the active attempt first
         raise Conflict("A payment attempt for this order already exists.", code="PAYMENT_IN_PROGRESS")
-    return _call_initialise(db, payment, email, order.order_reference)
+    return await _call_initialise(db, payment, email, order.order_reference)
 
 
-def _call_initialise(db: Session, payment: Payment, email: str, order_reference: str) -> tuple[int, dict[str, Any]]:
+async def _call_initialise(db: AsyncSession, payment: Payment, email: str, order_reference: str) -> tuple[int, dict[str, Any]]:
     provider = get_payment_provider()
     try:
-        result = provider.initialize(
+        result = await provider.initialize(
             reference=payment.reference, amount_kobo=payment.amount_kobo, currency=payment.currency, email=email,
             callback_url=f"{settings.PAYMENT_CALLBACK_URL}?reference={payment.reference}",
             metadata={"order_reference": order_reference, "payment_id": str(payment.id)},
         )
     except ProviderTimeout as exc:
-        p = PaymentRepository(db).get_for_update(payment.id)
+        p = await PaymentRepository(db).get_for_update(payment.id)
         if p.status == PaymentStatus.INITIALISING:
             transition_payment(p, PaymentStatus.UNKNOWN)
             p.failure_reason = f"initialise outcome unknown: {exc}"[:300]
             _open_case_flag(db, p, "UNKNOWN_OUTCOME")
-        db.commit()
+        await db.commit()
         return 202, {**payment_out(p), "message": "Payment status is being confirmed. Do not pay again."}
     except ProviderError as exc:
-        p = PaymentRepository(db).get_for_update(payment.id)
+        p = await PaymentRepository(db).get_for_update(payment.id)
         if p.status == PaymentStatus.INITIALISING:
             transition_payment(p, PaymentStatus.FAILED)
             p.failure_reason = str(exc)[:300]
-            emit(db, "payment.failed", {"payment_id": p.id, "order_id": p.order_id, "reason": p.failure_reason})
-        db.commit()
+            await emit(db, "payment.failed", {"payment_id": p.id, "order_id": p.order_id, "reason": p.failure_reason})
+        await db.commit()
         raise PaymentGatewayError(details={"payment_id": str(p.id)})
-    p = PaymentRepository(db).get_for_update(payment.id)
+    p = await PaymentRepository(db).get_for_update(payment.id)
     if p.status in (PaymentStatus.INITIALISING, PaymentStatus.UNKNOWN):
         transition_payment(p, PaymentStatus.PENDING)
         p.authorization_url = result.authorization_url
         p.access_code = result.access_code
         p.failure_reason = None
-    db.commit()
+    await db.commit()
     return 201, payment_out(p)
 
 
-def _open_case_flag(db: Session, p: Payment, kind: str) -> None:
+def _open_case_flag(db: AsyncSession, p: Payment, kind: str) -> None:
     """Lightweight marker; real discrepancy cases are opened by reconciliation."""
     log.warning("payment_requires_reconciliation", payment_id=str(p.id), kind=kind)
 
 
-def retry_payment(db: Session, user_id: uuid.UUID, email: str, payment_id: uuid.UUID) -> tuple[int, dict[str, Any]]:
-    p = PaymentRepository(db).get(payment_id)
+async def retry_payment(db: AsyncSession, user_id: uuid.UUID, email: str, payment_id: uuid.UUID) -> tuple[int, dict[str, Any]]:
+    p = await PaymentRepository(db).get(payment_id)
     if p is None or p.user_id != user_id:
         raise NotFound("Payment not found.")
     if p.status in SETTLED_PAYMENT_STATES:
         raise Conflict("This payment has already succeeded.", code="ALREADY_PAID")
     if p.status in (PaymentStatus.UNKNOWN, PaymentStatus.INITIALISING, PaymentStatus.PENDING):
         # Never charge blindly after a timeout: establish the authoritative status first.
-        outcome = reconcile_payment(db, p.id)
-        p = PaymentRepository(db).get(payment_id)
-        db.refresh(p)
+        outcome = await reconcile_payment(db, p.id)
+        p = await PaymentRepository(db).get(payment_id)
+        await db.refresh(p)
         if outcome == "succeeded":
             return 200, payment_out(p)
         if p.status == PaymentStatus.PENDING and p.authorization_url:
@@ -338,16 +338,16 @@ def retry_payment(db: Session, user_id: uuid.UUID, email: str, payment_id: uuid.
         if p.status == PaymentStatus.PENDING and not p.authorization_url:
             # The provider holds an unpaid transaction whose checkout link never reached the customer, so it
             # cannot be paid. Supersede it; any unexpected later settlement is caught as a duplicate.
-            locked = PaymentRepository(db).get_for_update(p.id)
+            locked = await PaymentRepository(db).get_for_update(p.id)
             transition_payment(locked, PaymentStatus.FAILED)
             locked.failure_reason = "superseded: checkout link was never delivered"
-            db.commit()
+            await db.commit()
             p = locked
         if p.status in (PaymentStatus.UNKNOWN, PaymentStatus.INITIALISING):
             raise Conflict("Payment status is still being confirmed with the provider.", code="PAYMENT_IN_PROGRESS",
                            headers={"Retry-After": "30"})
     if p.status in (PaymentStatus.FAILED, PaymentStatus.EXPIRED):
-        return initialise_payment(db, user_id, email, p.order_id)
+        return await initialise_payment(db, user_id, email, p.order_id)
     raise Conflict("Payment cannot be retried.", code="PAYMENT_NOT_RETRYABLE")
 
 
@@ -372,12 +372,12 @@ def minimise_webhook(payload: dict[str, Any]) -> dict[str, Any]:
     return {"event": str(payload.get("event"))[:64], "data": kept}
 
 
-def accept_webhook(db: Session, raw_body: bytes, signature: str | None) -> bool:
+async def accept_webhook(db: AsyncSession, raw_body: bytes, signature: str | None) -> bool:
     """Durably accept a signed provider event. Returns True if newly stored, False if duplicate."""
     provider = get_payment_provider()
     if not provider.verify_signature(raw_body, signature):
         audit.record(db, action="payments.webhook_rejected", outcome="FAILURE", details={"reason": "invalid_signature"})
-        db.commit()
+        await db.commit()
         raise Forbidden("Invalid webhook signature.", code="INVALID_SIGNATURE")
     try:
         payload = json.loads(raw_body)
@@ -387,146 +387,146 @@ def accept_webhook(db: Session, raw_body: bytes, signature: str | None) -> bool:
     if not isinstance(payload, dict) or "event" not in payload or not isinstance(payload.get("data") or {}, dict):
         raise ValidationFailed("Malformed webhook payload.", code="MALFORMED_WEBHOOK")
     data = payload.get("data") or {}
-    inserted = WebhookEventRepository(db).insert_if_new(dict(
+    inserted = await WebhookEventRepository(db).insert_if_new(dict(
         id=uuid.uuid4(), provider=provider.name, event_key=_event_key(payload), event_type=str(payload["event"])[:64],
         reference=str(data.get("reference") or data.get("transaction_reference") or "")[:64] or None,
         payload_hash=hashlib.sha256(raw_body).hexdigest(), payload=minimise_webhook(payload), status="RECEIVED",
         received_at=utcnow()))
     if inserted is not None:
-        emit(db, "webhook.paystack", {"webhook_event_id": inserted}, dedupe_key=f"webhook:{inserted}")
-    db.commit()
+        await emit(db, "webhook.paystack", {"webhook_event_id": inserted}, dedupe_key=f"webhook:{inserted}")
+    await db.commit()
     return inserted is not None
 
 
-def process_webhook_event(db: Session, webhook_event_id: uuid.UUID) -> None:
+async def process_webhook_event(db: AsyncSession, webhook_event_id: uuid.UUID) -> None:
     events = WebhookEventRepository(db)
-    ev = events.get(webhook_event_id)
+    ev = await events.get(webhook_event_id)
     if ev is None or ev.status != "RECEIVED":
         return
     data = ev.payload.get("data") or {}
     note = None
     if ev.event_type == "charge.success":
-        payment = PaymentRepository(db).by_reference(data.get("reference"))
+        payment = await PaymentRepository(db).by_reference(data.get("reference"))
         if payment is None:
             note = "unknown reference"
-            _open_case(db, kind="UNKNOWN_REFERENCE", payment=None, provider_reference=data.get("reference"),
+            await _open_case(db, kind="UNKNOWN_REFERENCE", payment=None, provider_reference=data.get("reference"),
                        details={"amount": data.get("amount"), "currency": data.get("currency")})
         else:
-            reconcile_payment(db, payment.id)  # re-verifies server-to-server before any state change
+            await reconcile_payment(db, payment.id)  # re-verifies server-to-server before any state change
     elif ev.event_type in ("refund.processed", "refund.failed", "refund.pending", "refund.processing"):
         refund = None
         if data.get("id") is not None:
-            refund = RefundRepository(db).by_provider_id(str(data["id"]))
+            refund = await RefundRepository(db).by_provider_id(str(data["id"]))
         if refund is None and data.get("refund_reference"):
-            refund = RefundRepository(db).by_reference(str(data["refund_reference"]))
+            refund = await RefundRepository(db).by_reference(str(data["refund_reference"]))
         if refund is None:
             note = "unknown refund"
         else:
-            sync_refund(db, refund.id)
+            await sync_refund(db, refund.id)
     else:
         note = "event type not handled"
-    ev = events.get(webhook_event_id)
+    ev = await events.get(webhook_event_id)
     ev.status = "PROCESSED" if note is None else "IGNORED"
     ev.note = note
     ev.processed_at = utcnow()
-    db.commit()
+    await db.commit()
 
 
 # ===================================================================================== verification
-def reconcile_payment(db: Session, payment_id: uuid.UUID) -> str:
+async def reconcile_payment(db: AsyncSession, payment_id: uuid.UUID) -> str:
     """Ask the provider for the authoritative status and apply it. Returns a short outcome label."""
-    p = PaymentRepository(db).get(payment_id)
+    p = await PaymentRepository(db).get(payment_id)
     if p is None:
         return "missing"
     provider = get_payment_provider()
     try:
-        info = provider.verify(p.reference)
+        info = await provider.verify(p.reference)
     except ProviderTimeout:
-        _touch(db, payment_id)
+        await _touch(db, payment_id)
         return "unreachable"
     except ProviderNotFound:
-        return _apply_not_found(db, payment_id)
+        return await _apply_not_found(db, payment_id)
     except ProviderError as exc:
         log.warning("verify_rejected", payment_id=str(payment_id), error=str(exc)[:200])
-        _touch(db, payment_id)
+        await _touch(db, payment_id)
         return "unreachable"
     if info.status == "success":
-        return confirm_payment(db, payment_id, info)
+        return await confirm_payment(db, payment_id, info)
     if info.status in ("failed", "reversed"):
-        return _apply_failed(db, payment_id, info)
+        return await _apply_failed(db, payment_id, info)
     if info.status == "abandoned":
-        return _apply_abandoned(db, payment_id, info)
+        return await _apply_abandoned(db, payment_id, info)
     # pending / ongoing / processing — make sure local state reflects an in-flight checkout
-    p = PaymentRepository(db).get_for_update(payment_id)
+    p = await PaymentRepository(db).get_for_update(payment_id)
     if p.status in (PaymentStatus.UNKNOWN, PaymentStatus.INITIALISING):
         transition_payment(p, PaymentStatus.PENDING)
     p.provider_status = info.status
     p.last_checked_at = utcnow()
-    db.commit()
+    await db.commit()
     return "pending"
 
 
-def _touch(db: Session, payment_id: uuid.UUID) -> None:
-    p = PaymentRepository(db).get_for_update(payment_id)
+async def _touch(db: AsyncSession, payment_id: uuid.UUID) -> None:
+    p = await PaymentRepository(db).get_for_update(payment_id)
     p.last_checked_at = utcnow()
-    db.commit()
+    await db.commit()
 
 
-def _apply_not_found(db: Session, payment_id: uuid.UUID) -> str:
-    p = PaymentRepository(db).get_for_update(payment_id)
+async def _apply_not_found(db: AsyncSession, payment_id: uuid.UUID) -> str:
+    p = await PaymentRepository(db).get_for_update(payment_id)
     # The provider never registered the reference: no charge can exist, so a new attempt is safe.
     if p.status in (PaymentStatus.INITIALISING, PaymentStatus.UNKNOWN, PaymentStatus.CREATED) and \
             p.created_at < utcnow() - timedelta(seconds=30):
         transition_payment(p, PaymentStatus.FAILED)
         p.failure_reason = "not registered with provider"
         p.last_checked_at = utcnow()
-        db.commit()
+        await db.commit()
         return "failed"
     p.last_checked_at = utcnow()
-    db.commit()
+    await db.commit()
     return "not_found"
 
 
-def _apply_failed(db: Session, payment_id: uuid.UUID, info: TransactionInfo) -> str:
-    p = PaymentRepository(db).get_for_update(payment_id)
+async def _apply_failed(db: AsyncSession, payment_id: uuid.UUID, info: TransactionInfo) -> str:
+    p = await PaymentRepository(db).get_for_update(payment_id)
     if p.status in ACTIVE_PAYMENT_STATES:
         transition_payment(p, PaymentStatus.FAILED)
         p.provider_status = info.status
         p.failure_reason = (info.gateway_response or info.status)[:300]
-        emit(db, "payment.failed", {"payment_id": p.id, "order_id": p.order_id, "reason": p.failure_reason},
+        await emit(db, "payment.failed", {"payment_id": p.id, "order_id": p.order_id, "reason": p.failure_reason},
              dedupe_key=f"payment.failed:{p.id}")
     p.last_checked_at = utcnow()
-    db.commit()
+    await db.commit()
     return "failed"
 
 
-def _apply_abandoned(db: Session, payment_id: uuid.UUID, info: TransactionInfo) -> str:
-    p = PaymentRepository(db).get_for_update(payment_id)
-    order = commerce.get_order(db, p.order_id)
+async def _apply_abandoned(db: AsyncSession, payment_id: uuid.UUID, info: TransactionInfo) -> str:
+    p = await PaymentRepository(db).get_for_update(payment_id)
+    order = await commerce.get_order(db, p.order_id)
     p.provider_status = info.status
     p.last_checked_at = utcnow()
     if p.status in ACTIVE_PAYMENT_STATES and order.expires_at <= utcnow():
         transition_payment(p, PaymentStatus.FAILED if p.status in (PaymentStatus.CREATED, PaymentStatus.INITIALISING)
                            else PaymentStatus.EXPIRED)
-        db.commit()
+        await db.commit()
         return "expired"
     if p.status in (PaymentStatus.UNKNOWN, PaymentStatus.INITIALISING):
         transition_payment(p, PaymentStatus.PENDING)
-    db.commit()
+    await db.commit()
     return "pending"
 
 
-def confirm_payment(db: Session, payment_id: uuid.UUID, info: TransactionInfo) -> str:
+async def confirm_payment(db: AsyncSession, payment_id: uuid.UUID, info: TransactionInfo) -> str:
     """Apply a provider-verified successful charge atomically (plan §12.2 steps 13–20)."""
     from app.modules.fulfilment.service import create_entitlements
     from app.modules.receipts.service import issue_receipt
 
-    p0 = PaymentRepository(db).get(payment_id)
-    order = commerce.get_order(db, p0.order_id, lock=True)
-    p = PaymentRepository(db).get_for_update(payment_id)
-    db.refresh(p)
+    p0 = await PaymentRepository(db).get(payment_id)
+    order = await commerce.get_order(db, p0.order_id, lock=True)
+    p = await PaymentRepository(db).get_for_update(payment_id)
+    await db.refresh(p)
     if p.status in SETTLED_PAYMENT_STATES:
-        db.commit()
+        await db.commit()
         return "succeeded"  # idempotent: duplicate webhook / repeated reconciliation
     problems = []
     if info.reference != p.reference:
@@ -541,12 +541,12 @@ def confirm_payment(db: Session, payment_id: uuid.UUID, info: TransactionInfo) -
         p.last_checked_at = utcnow()
         if p.status in (PaymentStatus.INITIALISING, PaymentStatus.PENDING):
             transition_payment(p, PaymentStatus.UNKNOWN)
-        _open_case(db, kind="AMOUNT_MISMATCH" if "amount_mismatch" in problems else "CURRENCY_MISMATCH", payment=p,
+        await _open_case(db, kind="AMOUNT_MISMATCH" if "amount_mismatch" in problems else "CURRENCY_MISMATCH", payment=p,
                    details={"problems": problems, "provider_amount": info.amount_kobo, "provider_currency": info.currency,
                             "expected_amount": p.amount_kobo})
         audit.record(db, action="payments.verification_rejected", outcome="FAILURE", resource_type="payment",
                      resource_id=p.id, details={"problems": problems})
-        db.commit()
+        await db.commit()
         return "rejected"
     now = utcnow()
     transition_payment(p, PaymentStatus.SUCCEEDED)
@@ -557,95 +557,95 @@ def confirm_payment(db: Session, payment_id: uuid.UUID, info: TransactionInfo) -
     p.verified_at = now
     p.last_checked_at = now
     p.failure_reason = None
-    db.flush()
-    already_allocated = PaymentRepository(db).other_allocation(order.id, p.id)
+    await db.flush()
+    already_allocated = await PaymentRepository(db).other_allocation(order.id, p.id)
     if already_allocated is not None or order.status not in (OrderStatus.PENDING_PAYMENT, OrderStatus.EXPIRED,
                                                              OrderStatus.CANCELLED):
         # Additional external settlement for an order that is already paid: record and escalate (plan §10.7).
-        _open_case(db, kind="DUPLICATE_SETTLEMENT", payment=p,
+        await _open_case(db, kind="DUPLICATE_SETTLEMENT", payment=p,
                    details={"order_status": order.status, "allocated_payment_id": str(already_allocated)})
         audit.record(db, action="payments.duplicate_settlement", outcome="ESCALATED", resource_type="payment",
                      resource_id=p.id, details={"order_id": str(order.id)})
-        db.commit()
+        await db.commit()
         return "duplicate"
     p.allocated = True
     late = order.status != OrderStatus.PENDING_PAYMENT
     commerce.transition_order(order, OrderStatus.PAID)
     order.paid_at = p.paid_at
-    commerce.consume_discount(db, order)
-    items = commerce.order_items(db, order.id)
-    entitlements = create_entitlements(db, order, items)
-    receipt = issue_receipt(db, order, p, items)
-    emit(db, "payment.succeeded", {"payment_id": p.id, "order_id": order.id, "user_id": order.user_id,
+    await commerce.consume_discount(db, order)
+    items = await commerce.order_items(db, order.id)
+    entitlements = await create_entitlements(db, order, items)
+    receipt = await issue_receipt(db, order, p, items)
+    await emit(db, "payment.succeeded", {"payment_id": p.id, "order_id": order.id, "user_id": order.user_id,
                                    "order_reference": order.order_reference, "amount_kobo": p.amount_kobo},
          dedupe_key=f"payment.succeeded:{p.id}")
-    emit(db, "receipt.issued", {"receipt_id": receipt.id, "user_id": order.user_id}, dedupe_key=f"receipt.issued:{receipt.id}")
+    await emit(db, "receipt.issued", {"receipt_id": receipt.id, "user_id": order.user_id}, dedupe_key=f"receipt.issued:{receipt.id}")
     for ent in entitlements:
-        emit(db, "entitlement.created", {"entitlement_id": ent.id, "order_id": order.id, "user_id": order.user_id},
+        await emit(db, "entitlement.created", {"entitlement_id": ent.id, "order_id": order.id, "user_id": order.user_id},
              dedupe_key=f"entitlement.created:{ent.id}")
     audit.record(db, action="payments.verified", resource_type="payment", resource_id=p.id,
                  details={"order_id": str(order.id), "amount_kobo": p.amount_kobo, "late_settlement": late})
     audit.record(db, action="receipts.issued", resource_type="receipt", resource_id=receipt.id,
                  details={"receipt_number": receipt.receipt_number})
-    db.commit()
+    await db.commit()
     return "succeeded"
 
 
-def _open_case(db: Session, *, kind: str, payment: Payment | None, details: dict[str, Any],
+async def _open_case(db: AsyncSession, *, kind: str, payment: Payment | None, details: dict[str, Any],
                provider_reference: str | None = None) -> ReconciliationCase | None:
     if payment is not None:
-        existing = CaseRepository(db).open_case(kind, payment.id)
+        existing = await CaseRepository(db).open_case(kind, payment.id)
         if existing:
             return existing
     case = ReconciliationCase(kind=kind, payment_id=payment.id if payment else None,
                               order_id=payment.order_id if payment else None,
                               provider_reference=provider_reference or (payment.reference if payment else None),
                               details=details)
-    CaseRepository(db).add_and_flush(case)
-    emit(db, "payment.reconciliation_required", {"case_id": case.id, "kind": kind,
+    await CaseRepository(db).add_and_flush(case)
+    await emit(db, "payment.reconciliation_required", {"case_id": case.id, "kind": kind,
                                                  "summary": f"payment={payment.reference if payment else provider_reference}"},
          dedupe_key=f"recon:{case.id}")
     return case
 
 
 # ===================================================================================== scheduled reconciliation
-def run_reconciliation(db: Session) -> dict[str, int]:
+async def run_reconciliation(db: AsyncSession) -> dict[str, int]:
     """Scheduled task (plan §12.4)."""
     stats = {"checked": 0, "succeeded": 0, "failed": 0, "expired": 0, "orders_expired": 0, "refunds_synced": 0,
              "mismatches": 0}
     now = utcnow()
     stale = now - timedelta(minutes=settings.PAYMENT_PENDING_RECONCILE_MINUTES)
-    ids = PaymentRepository(db).stale_in_flight_ids(stale)
-    db.commit()
+    ids = await PaymentRepository(db).stale_in_flight_ids(stale)
+    await db.commit()
     for pid in ids:
         stats["checked"] += 1
-        outcome = reconcile_payment(db, pid)
+        outcome = await reconcile_payment(db, pid)
         if outcome in ("succeeded", "failed", "expired"):
             stats[outcome] += 1
     # Provider-side view: settlements we have not recorded (missed webhooks, duplicates, unknown references).
     try:
-        txs = get_payment_provider().list_transactions(now - timedelta(days=2))
+        txs = await get_payment_provider().list_transactions(now - timedelta(days=2))
     except (ProviderTimeout, ProviderError):
         txs = []
     for tx in txs:
         if tx.status != "success":
             continue
-        p = PaymentRepository(db).by_reference(tx.reference)
+        p = await PaymentRepository(db).by_reference(tx.reference)
         if p is None:
-            if tx.reference.startswith("PZP-") and not CaseRepository(db).exists_for_reference(tx.reference):
-                _open_case(db, kind="UNKNOWN_REFERENCE", payment=None, provider_reference=tx.reference,
+            if tx.reference.startswith("PZP-") and not await CaseRepository(db).exists_for_reference(tx.reference):
+                await _open_case(db, kind="UNKNOWN_REFERENCE", payment=None, provider_reference=tx.reference,
                            details={"amount": tx.amount_kobo})
-                db.commit()
+                await db.commit()
                 stats["mismatches"] += 1
             continue
         if p.status not in SETTLED_PAYMENT_STATES:
-            if confirm_payment(db, p.id, tx) == "succeeded":
+            if await confirm_payment(db, p.id, tx) == "succeeded":
                 stats["succeeded"] += 1
-    stats["orders_expired"] = commerce.expire_orders(db)
-    for rid in RefundRepository(db).processing_ids():
-        sync_refund(db, rid)
+    stats["orders_expired"] = await commerce.expire_orders(db)
+    for rid in await RefundRepository(db).processing_ids():
+        await sync_refund(db, rid)
         stats["refunds_synced"] += 1
-    db.commit()
+    await db.commit()
     log.info("reconciliation_run", **stats)
     return stats
 
@@ -663,41 +663,41 @@ def refund_out(r: Refund) -> dict[str, Any]:
             "created_at": r.created_at.isoformat(), "completed_at": r.completed_at.isoformat() if r.completed_at else None}
 
 
-def request_refund(db: Session, actor_id: uuid.UUID, payment_id: uuid.UUID, amount_kobo: int | None, reason: str,
+async def request_refund(db: AsyncSession, actor_id: uuid.UUID, payment_id: uuid.UUID, amount_kobo: int | None, reason: str,
                    revoke_access: bool) -> tuple[int, dict[str, Any]]:
-    p0 = PaymentRepository(db).get(payment_id)
+    p0 = await PaymentRepository(db).get(payment_id)
     if p0 is None:
         raise NotFound("Payment not found.")
-    commerce.get_order(db, p0.order_id, lock=True)
-    p = PaymentRepository(db).get_for_update(payment_id)
+    await commerce.get_order(db, p0.order_id, lock=True)
+    p = await PaymentRepository(db).get_for_update(payment_id)
     if p.status not in (PaymentStatus.SUCCEEDED, PaymentStatus.PARTIALLY_REFUNDED) or p.verified_at is None:
         raise Conflict("Only verified, settled payments can be refunded.", code="PAYMENT_NOT_REFUNDABLE")
     amount = amount_kobo or (p.amount_kobo - p.refunded_kobo)
-    reserved = RefundRepository(db).reserved_amount(p.id)
+    reserved = await RefundRepository(db).reserved_amount(p.id)
     if amount <= 0 or reserved + amount > p.amount_kobo:
         raise Conflict("Refund exceeds the refundable balance.", code="REFUND_LIMIT_EXCEEDED",
                        details={"refundable_kobo": max(p.amount_kobo - reserved, 0)})
     r = Refund(payment_id=p.id, order_id=p.order_id, reference=_refund_reference(), amount_kobo=amount,
                reason=reason, revoke_access=revoke_access, requested_by=actor_id, status=RefundStatus.PENDING_APPROVAL)
-    RefundRepository(db).add_and_flush(r)
-    emit(db, "refund.requested", {"refund_id": r.id, "payment_id": p.id, "amount_kobo": amount})
+    await RefundRepository(db).add_and_flush(r)
+    await emit(db, "refund.requested", {"refund_id": r.id, "payment_id": p.id, "amount_kobo": amount})
     audit.record(db, action="refunds.requested", actor_id=actor_id, resource_type="refund", resource_id=r.id,
                  details={"payment_id": str(p.id), "amount_kobo": amount})
-    db.commit()
+    await db.commit()
     if amount <= settings.REFUND_AUTO_APPROVAL_LIMIT_KOBO:
-        return decide_refund(db, actor_id, r.id, "APPROVE", "auto-approved below threshold", auto=True)
+        return await decide_refund(db, actor_id, r.id, "APPROVE", "auto-approved below threshold", auto=True)
     return 201, refund_out(r)
 
 
-def decide_refund(db: Session, actor_id: uuid.UUID, refund_id: uuid.UUID, decision: str, note: str | None,
+async def decide_refund(db: AsyncSession, actor_id: uuid.UUID, refund_id: uuid.UUID, decision: str, note: str | None,
                   auto: bool = False) -> tuple[int, dict[str, Any]]:
-    r0 = RefundRepository(db).get(refund_id)
+    r0 = await RefundRepository(db).get(refund_id)
     if r0 is None:
         raise NotFound("Refund not found.")
-    commerce.get_order(db, r0.order_id, lock=True)
-    PaymentRepository(db).get_for_update(r0.payment_id)
-    r = RefundRepository(db).get_for_update(refund_id)
-    db.refresh(r)
+    await commerce.get_order(db, r0.order_id, lock=True)
+    await PaymentRepository(db).get_for_update(r0.payment_id)
+    r = await RefundRepository(db).get_for_update(refund_id)
+    await db.refresh(r)
     if r.status != RefundStatus.PENDING_APPROVAL:
         raise Conflict("Refund has already been decided.", code="REFUND_ALREADY_DECIDED", details={"status": r.status})
     if not auto and r.requested_by == actor_id:
@@ -708,80 +708,80 @@ def decide_refund(db: Session, actor_id: uuid.UUID, refund_id: uuid.UUID, decisi
     if decision == "REJECT":
         r.status = RefundStatus.REJECTED
         audit.record(db, action="refunds.rejected", actor_id=actor_id, resource_type="refund", resource_id=r.id)
-        db.commit()
+        await db.commit()
         return 200, refund_out(r)
     r.status = RefundStatus.PROCESSING
     audit.record(db, action="refunds.approved", actor_id=actor_id, resource_type="refund", resource_id=r.id,
                  details={"amount_kobo": r.amount_kobo, "auto": auto})
-    db.commit()  # release locks before contacting the provider
-    p = PaymentRepository(db).get(r.payment_id)
+    await db.commit()  # release locks before contacting the provider
+    p = await PaymentRepository(db).get(r.payment_id)
     try:
-        info = get_payment_provider().refund(transaction_reference=p.reference, amount_kobo=r.amount_kobo,
+        info = await get_payment_provider().refund(transaction_reference=p.reference, amount_kobo=r.amount_kobo,
                                              refund_reference=r.reference)
     except ProviderTimeout:
         log.warning("refund_outcome_unknown", refund_id=str(r.id))
-        _open_case(db, kind="REFUND_OUTCOME_UNKNOWN", payment=p, details={"refund_id": str(r.id)})
-        db.commit()
+        await _open_case(db, kind="REFUND_OUTCOME_UNKNOWN", payment=p, details={"refund_id": str(r.id)})
+        await db.commit()
         return 202, {**refund_out(r), "message": "Refund submitted; confirmation pending reconciliation."}
     except ProviderError as exc:
-        r = RefundRepository(db).get_for_update(refund_id)
+        r = await RefundRepository(db).get_for_update(refund_id)
         r.status = RefundStatus.FAILED
         r.failure_reason = str(exc)[:300]
-        order = commerce.get_order(db, r.order_id)
-        emit(db, "refund.failed", {"refund_id": r.id, "user_id": order.user_id, "order_reference": order.order_reference,
+        order = await commerce.get_order(db, r.order_id)
+        await emit(db, "refund.failed", {"refund_id": r.id, "user_id": order.user_id, "order_reference": order.order_reference,
                                    "amount_kobo": r.amount_kobo, "status": "FAILED"}, dedupe_key=f"refund.failed:{r.id}")
-        _open_case(db, kind="REFUND_FAILED", payment=p, details={"refund_id": str(r.id), "error": str(exc)[:200]})
+        await _open_case(db, kind="REFUND_FAILED", payment=p, details={"refund_id": str(r.id), "error": str(exc)[:200]})
         audit.record(db, action="refunds.provider_failed", outcome="FAILURE", resource_type="refund", resource_id=r.id)
-        db.commit()
+        await db.commit()
         return 200, refund_out(r)
-    r = RefundRepository(db).get_for_update(refund_id)
+    r = await RefundRepository(db).get_for_update(refund_id)
     r.provider_refund_id = info.provider_refund_id
     r.provider_status = info.status
-    db.commit()
+    await db.commit()
     if info.status == "processed":
-        _complete_refund(db, refund_id)
-    return 200, refund_out(RefundRepository(db).get(refund_id))
+        await _complete_refund(db, refund_id)
+    return 200, refund_out(await RefundRepository(db).get(refund_id))
 
 
-def sync_refund(db: Session, refund_id: uuid.UUID) -> None:
+async def sync_refund(db: AsyncSession, refund_id: uuid.UUID) -> None:
     """Verify a refund's status with the provider before changing local state."""
-    r = RefundRepository(db).get(refund_id)
+    r = await RefundRepository(db).get(refund_id)
     if r is None or r.status != RefundStatus.PROCESSING:
         return
     provider = get_payment_provider()
     try:
         if r.provider_refund_id:
-            info = provider.fetch_refund(r.provider_refund_id)
+            info = await provider.fetch_refund(r.provider_refund_id)
         else:
             return  # submission outcome unknown; finance resolves via reconciliation case after review
     except (ProviderTimeout, ProviderError):
         return
-    r = RefundRepository(db).get_for_update(refund_id)
+    r = await RefundRepository(db).get_for_update(refund_id)
     r.provider_status = info.status
-    db.commit()
+    await db.commit()
     if info.status == "processed":
-        _complete_refund(db, refund_id)
+        await _complete_refund(db, refund_id)
     elif info.status == "failed":
-        r = RefundRepository(db).get_for_update(refund_id)
+        r = await RefundRepository(db).get_for_update(refund_id)
         r.status = RefundStatus.FAILED
         r.failure_reason = "provider reported failure"
-        order = commerce.get_order(db, r.order_id)
-        emit(db, "refund.failed", {"refund_id": r.id, "user_id": order.user_id, "order_reference": order.order_reference,
+        order = await commerce.get_order(db, r.order_id)
+        await emit(db, "refund.failed", {"refund_id": r.id, "user_id": order.user_id, "order_reference": order.order_reference,
                                    "amount_kobo": r.amount_kobo, "status": "FAILED"}, dedupe_key=f"refund.failed:{r.id}")
-        db.commit()
+        await db.commit()
 
 
-def _complete_refund(db: Session, refund_id: uuid.UUID) -> None:
+async def _complete_refund(db: AsyncSession, refund_id: uuid.UUID) -> None:
     from app.modules.fulfilment.service import revoke_order_entitlements
 
-    r0 = RefundRepository(db).get(refund_id)
-    order = commerce.get_order(db, r0.order_id, lock=True)
-    p = PaymentRepository(db).get_for_update(r0.payment_id)
-    r = RefundRepository(db).get_for_update(refund_id)
-    db.refresh(r)
-    db.refresh(p)
+    r0 = await RefundRepository(db).get(refund_id)
+    order = await commerce.get_order(db, r0.order_id, lock=True)
+    p = await PaymentRepository(db).get_for_update(r0.payment_id)
+    r = await RefundRepository(db).get_for_update(refund_id)
+    await db.refresh(r)
+    await db.refresh(p)
     if r.status != RefundStatus.PROCESSING:
-        db.commit()
+        await db.commit()
         return
     r.status = RefundStatus.COMPLETED
     r.completed_at = utcnow()
@@ -791,17 +791,17 @@ def _complete_refund(db: Session, refund_id: uuid.UUID) -> None:
     if p.allocated and order.status in (OrderStatus.PAID, OrderStatus.PARTIALLY_REFUNDED):
         commerce.transition_order(order, OrderStatus.REFUNDED if full else OrderStatus.PARTIALLY_REFUNDED)
         if full and r.revoke_access:
-            revoke_order_entitlements(db, order.id, reason=f"refund {r.reference}")
-    emit(db, "refund.completed", {"refund_id": r.id, "user_id": order.user_id, "order_reference": order.order_reference,
+            await revoke_order_entitlements(db, order.id, reason=f"refund {r.reference}")
+    await emit(db, "refund.completed", {"refund_id": r.id, "user_id": order.user_id, "order_reference": order.order_reference,
                                   "amount_kobo": r.amount_kobo, "status": "COMPLETED"}, dedupe_key=f"refund.completed:{r.id}")
     audit.record(db, action="refunds.completed", resource_type="refund", resource_id=r.id,
                  details={"payment_id": str(p.id), "amount_kobo": r.amount_kobo, "payment_status": p.status})
-    db.commit()
+    await db.commit()
 
 
 # ===================================================================================== case resolution
-def resolve_case(db: Session, actor_id: uuid.UUID, case_id: uuid.UUID, action: str, note: str) -> tuple[int, dict[str, Any]]:
-    case = CaseRepository(db).get_for_update(case_id)
+async def resolve_case(db: AsyncSession, actor_id: uuid.UUID, case_id: uuid.UUID, action: str, note: str) -> tuple[int, dict[str, Any]]:
+    case = await CaseRepository(db).get_for_update(case_id)
     if case is None:
         raise NotFound("Reconciliation case not found.")
     if case.status != "OPEN":
@@ -810,15 +810,15 @@ def resolve_case(db: Session, actor_id: uuid.UUID, case_id: uuid.UUID, action: s
     if action == "REFUND_PAYMENT":
         if case.payment_id is None:
             raise Conflict("Case has no local payment to refund.", code="NO_PAYMENT")
-        db.commit()
-        _, refund_payload = request_refund(db, actor_id, case.payment_id, None, f"Reconciliation case {case.id}: {note}",
+        await db.commit()
+        _, refund_payload = await request_refund(db, actor_id, case.payment_id, None, f"Reconciliation case {case.id}: {note}",
                                            revoke_access=False)
-        case = CaseRepository(db).get_for_update(case_id)
+        case = await CaseRepository(db).get_for_update(case_id)
     elif action == "RECHECK":
         if case.payment_id:
-            db.commit()
-            reconcile_payment(db, case.payment_id)
-            case = CaseRepository(db).get_for_update(case_id)
+            await db.commit()
+            await reconcile_payment(db, case.payment_id)
+            case = await CaseRepository(db).get_for_update(case_id)
     case.status = "RESOLVED"
     case.resolution = note
     case.resolution_action = action
@@ -826,6 +826,6 @@ def resolve_case(db: Session, actor_id: uuid.UUID, case_id: uuid.UUID, action: s
     case.resolved_at = utcnow()
     audit.record(db, action="payments.reconciliation_resolved", actor_id=actor_id, resource_type="reconciliation_case",
                  resource_id=case.id, details={"action": action})
-    db.commit()
+    await db.commit()
     return 200, {"id": str(case.id), "kind": case.kind, "status": case.status, "resolution_action": action,
                  "refund": refund_payload}

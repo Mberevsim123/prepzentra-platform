@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 10
     DB_STATEMENT_TIMEOUT_MS: int = 15000
+    # NullPool: open a fresh connection per session. Used where each job runs in its own event loop
+    # (Celery tasks, the test client), because pooled asyncio connections must not cross event loops.
+    DB_NULL_POOL: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # Sessions

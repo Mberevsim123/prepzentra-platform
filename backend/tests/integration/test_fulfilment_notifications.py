@@ -10,10 +10,8 @@ from pypdf import PdfReader
 from sqlalchemy import func, select, text
 
 from app.core.config import settings
-from app.core.database import SessionLocal
 from app.core.time import utcnow
 from app.events.models import OutboxEvent
-from app.events.outbox import emit
 from app.integrations.pdf.tools import render_receipt, sanitise
 from app.integrations.scanning.scanner import EICAR
 from app.modules.catalogue.models import ProductFile
@@ -21,6 +19,7 @@ from app.modules.fulfilment import service as fulfilment
 from app.modules.fulfilment.models import DownloadEvent, Entitlement
 from app.modules.notifications.models import Notification
 from app.modules.notifications.router import sign_email_webhook
+from tests.db import SessionLocal, emit_event, run, run_db
 from tests.factories import make_pdf, upload
 from tests.finance import catalogue, pay
 from tests.helpers import API, drain, make_customer, make_staff
@@ -71,7 +70,7 @@ def test_file_pipeline_sanitises_active_content(client):
 
     with SessionLocal() as db:
         key = db.get(ProductFile, uuid.UUID(r.json()["id"])).clean_object_key
-    clean = get_storage().get(key)
+    clean = run(get_storage().get(key))
     assert b"/JavaScript" not in clean and b"/OpenAction" not in clean
 
 
@@ -134,8 +133,7 @@ def test_grant_expiry_and_quota_release(client):
         db.execute(text("UPDATE download_grants SET expires_at = now() - interval '1 second'"))
         db.commit()
     assert c.post("/downloads/redeem", {"token": token}).json()["error"]["code"] == "GRANT_EXPIRED"
-    with SessionLocal() as db:
-        assert fulfilment.release_expired_grants(db) == 1
+    assert run_db(fulfilment.release_expired_grants) == 1
     assert _entitlement(c)["downloads_used"] == 0
 
 
@@ -270,8 +268,7 @@ def test_no_duplicate_logical_notifications(client, mail):
     pay(client, c, [p])
     with SessionLocal() as db:
         ev = db.scalar(select(OutboxEvent).where(OutboxEvent.event_type == "payment.succeeded"))
-        emit(db, "payment.succeeded", dict(ev.payload))  # duplicate delivery of the same logical event
-        db.commit()
+    emit_event("payment.succeeded", dict(ev.payload))  # duplicate delivery of the same logical event
     before = sum("Payment confirmed" in m.subject for m in mail.outbox)
     drain()
     assert sum("Payment confirmed" in m.subject for m in mail.outbox) == before == 1
@@ -279,14 +276,10 @@ def test_no_duplicate_logical_notifications(client, mail):
 
 def test_outbox_failed_event_management(client):
     admin = make_staff(client, ["administrator"])
-    with SessionLocal() as db:
-        emit(db, "receipt.issued", {"receipt_id": str(uuid.uuid4()), "user_id": str(uuid.uuid4())})
-        emit(db, "user.registered", {"user_id": str(uuid.uuid4()), "token_enc": "corrupt"})
-        db.commit()
+    emit_event("receipt.issued", {"receipt_id": str(uuid.uuid4()), "user_id": str(uuid.uuid4())})
+    emit_event("user.registered", {"user_id": str(uuid.uuid4()), "token_enc": "corrupt"})
     # user.registered for unknown user returns early; force a failure on a malformed payload
-    with SessionLocal() as db:
-        emit(db, "entitlement.created", {"entitlement_id": "not-a-uuid"})
-        db.commit()
+    emit_event("entitlement.created", {"entitlement_id": "not-a-uuid"})
     for _ in range(settings.OUTBOX_MAX_ATTEMPTS):
         with SessionLocal() as db:
             db.execute(text("UPDATE outbox_events SET next_attempt_at = now() WHERE status = 'PENDING'"))
@@ -314,9 +307,7 @@ def test_email_delivery_webhook(client, mail):
 
 def test_outbox_transactional_atomicity(client):
     """An event emitted in a rolled-back transaction must never be delivered."""
-    with SessionLocal() as db:
-        emit(db, "user.security_alert", {"user_id": str(uuid.uuid4()), "reason": "x"})
-        db.rollback()
+    emit_event("user.security_alert", {"user_id": str(uuid.uuid4()), "reason": "x"}, commit=False)
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(OutboxEvent)) == 0
 
@@ -328,10 +319,10 @@ def test_isolated_process_execution():
     old = settings.PDF_ISOLATION
     settings.PDF_ISOLATION = "process"
     try:
-        clean, pages, _ = run_isolated(sanitise, make_pdf(2), timeout=60)
+        clean, pages, _ = run(run_isolated(sanitise, make_pdf(2), timeout=60))
         assert pages == 2
         with pytest.raises(IsolationError):
-            run_isolated(sanitise, b"%PDF-1.4 junk %%EOF", timeout=60)
+            run(run_isolated(sanitise, b"%PDF-1.4 junk %%EOF", timeout=60))
     finally:
         settings.PDF_ISOLATION = old
 
@@ -339,12 +330,13 @@ def test_isolated_process_execution():
 def test_scheduled_jobs_entrypoints(client):
     from app.workers import tasks
 
-    assert tasks.dispatch_outbox() == 0
-    assert isinstance(tasks.reconcile_payments(), dict)
-    assert tasks.publish_scheduled_content() == 0
-    assert tasks.expire_jobs() == 0
-    assert tasks.expire_orders() == 0
-    assert tasks.release_expired_grants() == 0
-    assert tasks.purge_idempotency() == 0
-    assert tasks.purge_expired_tokens() >= 0
+    # run_job is the synchronous bridge Celery and the CLI use: each job runs on its own event loop.
+    assert tasks.run_job(tasks.dispatch_outbox) == 0
+    assert isinstance(tasks.run_job(tasks.reconcile_payments), dict)
+    assert tasks.run_job(tasks.publish_scheduled_content) == 0
+    assert tasks.run_job(tasks.expire_jobs) == 0
+    assert tasks.run_job(tasks.expire_orders) == 0
+    assert tasks.run_job(tasks.release_expired_grants) == 0
+    assert tasks.run_job(tasks.purge_idempotency) == 0
+    assert tasks.run_job(tasks.purge_expired_tokens) >= 0
     _ = timedelta(seconds=1)

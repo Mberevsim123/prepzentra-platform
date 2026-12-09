@@ -7,9 +7,9 @@ from datetime import timedelta
 
 from sqlalchemy import select, text, update
 
-from app.core.database import SessionLocal
 from app.core.time import utcnow
 from app.modules.identity.models import User
+from tests.db import SessionLocal
 from tests.factories import make_pdf, publish_product, upload
 from tests.finance import checkout, fake, key, pay, start_payment
 from tests.helpers import API, PASSWORD, drain, make_customer, make_staff

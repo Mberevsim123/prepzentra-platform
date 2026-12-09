@@ -1,12 +1,20 @@
-"""Private object storage adapters (plan §14, §15.7). No public URLs are ever produced."""
+"""Private object storage adapters (plan §14, §15.7). No public URLs are ever produced.
+
+The public interface is async. Neither backend has a native asyncio driver (local files; boto3 for S3), so each
+adapter keeps a synchronous implementation (`_BlockingStore`) and `AsyncStorage` runs every call in a worker
+thread. Streams are pulled chunk by chunk in the thread pool, so a large download never blocks the event loop.
+"""
 
 from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Protocol
+
+from anyio import to_thread
+from starlette.concurrency import iterate_in_threadpool
 
 from app.core.config import settings
 
@@ -24,12 +32,60 @@ def _check_key(key: str) -> str:
 
 
 class ObjectStorage(Protocol):
+    async def put(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None: ...
+    async def get(self, key: str) -> bytes: ...
+    async def stream(self, key: str, chunk_size: int = 65536) -> AsyncIterator[bytes]: ...
+    async def exists(self, key: str) -> bool: ...
+    async def delete(self, key: str) -> None: ...
+    async def ping(self) -> bool: ...
+
+
+class _BlockingStore(Protocol):
+    """Synchronous backend contract (blocking I/O; only ever called from a worker thread)."""
+
     def put(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None: ...
     def get(self, key: str) -> bytes: ...
     def stream(self, key: str, chunk_size: int = 65536) -> Iterator[bytes]: ...
     def exists(self, key: str) -> bool: ...
     def delete(self, key: str) -> None: ...
     def ping(self) -> bool: ...
+
+
+class AsyncStorage:
+    """Async facade over a blocking backend: every call runs in the thread pool."""
+
+    def __init__(self, backend: _BlockingStore) -> None:
+        self.backend = backend
+
+    async def put(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+        await to_thread.run_sync(self.backend.put, key, data, content_type)
+
+    async def get(self, key: str) -> bytes:
+        return await to_thread.run_sync(self.backend.get, key)
+
+    async def stream(self, key: str, chunk_size: int = 65536) -> AsyncIterator[bytes]:
+        # Opening the object (existence check / S3 GET) happens now, so "not found" surfaces before the response
+        # starts; the chunks are then read lazily in the thread pool.
+        chunks = await to_thread.run_sync(self.backend.stream, key, chunk_size)
+        return iterate_in_threadpool(chunks)
+
+    async def exists(self, key: str) -> bool:
+        return await to_thread.run_sync(self.backend.exists, key)
+
+    async def delete(self, key: str) -> None:
+        await to_thread.run_sync(self.backend.delete, key)
+
+    async def ping(self) -> bool:
+        return await to_thread.run_sync(self.backend.ping)
+
+    def __getattr__(self, name: str):  # backend test switches such as LocalStorage.fail_writes
+        return getattr(self.backend, name)
+
+    def __setattr__(self, name: str, value) -> None:  # type: ignore[no-untyped-def]
+        if name == "backend":
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self.backend, name, value)
 
 
 class LocalStorage:
@@ -147,7 +203,9 @@ _storage: ObjectStorage | None = None
 def get_storage() -> ObjectStorage:
     global _storage
     if _storage is None:
-        _storage = S3Storage() if settings.STORAGE_BACKEND == "s3" else LocalStorage(settings.STORAGE_LOCAL_PATH)
+        backend: _BlockingStore = (S3Storage() if settings.STORAGE_BACKEND == "s3"
+                                   else LocalStorage(settings.STORAGE_LOCAL_PATH))
+        _storage = AsyncStorage(backend)
     return _storage
 
 

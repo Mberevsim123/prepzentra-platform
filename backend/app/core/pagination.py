@@ -3,15 +3,15 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import Select, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BadRequest
 from app.core.schemas import PageParams
 
 
-def paginate(db: Session, stmt: Select, params: PageParams, mapper: Any = None) -> dict[str, Any]:
-    total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
-    rows = db.scalars(stmt.limit(params.page_size).offset(params.offset)).all()
+async def paginate(db: AsyncSession, stmt: Select, params: PageParams, mapper: Any = None) -> dict[str, Any]:
+    total = await db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+    rows = (await db.scalars(stmt.limit(params.page_size).offset(params.offset))).all()
     items = [mapper(r) for r in rows] if mapper else list(rows)
     return {"items": items, "page": params.page, "page_size": params.page_size, "total": total}
 

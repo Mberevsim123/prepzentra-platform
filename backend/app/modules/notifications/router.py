@@ -9,7 +9,7 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -32,7 +32,7 @@ def sign_email_webhook(body: bytes) -> str:
 
 
 @router.post("/webhooks/email")
-async def email_webhook(request: Request, db: Session = Depends(get_db)) -> dict[str, str]:
+async def email_webhook(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str, str]:
     raw = await request.body()
     supplied = request.headers.get("x-email-signature", "")
     if not supplied or not hmac.compare_digest(sign_email_webhook(raw), supplied.lower()):
@@ -48,20 +48,15 @@ async def email_webhook(request: Request, db: Session = Depends(get_db)) -> dict
         raise ValidationFailed("Malformed webhook payload.", code="MALFORMED_WEBHOOK")
     if not event or not message_id:
         return {"status": "ignored"}
-    from starlette.concurrency import run_in_threadpool
-
-    def apply() -> bool:
-        return handle_delivery_webhook(db, provider_message_id=message_id[:128], event=event)
-
-    found = await run_in_threadpool(apply)
+    found = await handle_delivery_webhook(db, provider_message_id=message_id[:128], event=event)
     return {"status": "applied" if found else "unknown_message"}
 
 
 @admin_router.get("/notifications", response_model=Page[NotificationOut])
-def admin_notifications(params: PageParams = Depends(), user_id: uuid.UUID | None = None,
+async def admin_notifications(params: PageParams = Depends(), user_id: uuid.UUID | None = None,
                         status: Literal["PENDING", "SENT", "DELIVERED", "FAILED", "BOUNCED", "COMPLAINED"] | None = None,
                         template: str | None = Query(None, max_length=64, pattern="^[a-z_]+$"),
                         principal: Principal = Depends(require_permission("notifications.read")),
-                        db: Session = Depends(get_db)):
+                        db: AsyncSession = Depends(get_db)):
     """E-mail delivery log ("I never got my verification/receipt e-mail")."""
-    return list_notifications(db, params, user_id=user_id, status=status, template=template)
+    return await list_notifications(db, params, user_id=user_id, status=status, template=template)

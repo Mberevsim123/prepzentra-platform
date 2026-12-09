@@ -1,5 +1,7 @@
 """Celery worker + beat configuration. Celery only transports *triggers*; durable state lives in PostgreSQL
-(outbox, payments, receipts), so a lost broker message is harmless — the next tick picks the work up."""
+(outbox, payments, receipts), so a lost broker message is harmless — the next tick picks the work up.
+
+Celery's prefork workers are synchronous, so each task runs its async job on a fresh event loop via `run_job`."""
 
 from __future__ import annotations
 
@@ -29,7 +31,7 @@ celery.conf.update(
 def _register(name: str, fn):  # type: ignore[no-untyped-def]
     @celery.task(name=f"prepzendra.{name}")
     def _task():  # type: ignore[no-untyped-def]
-        return fn()
+        return tasks.run_job(fn)
 
     return _task
 

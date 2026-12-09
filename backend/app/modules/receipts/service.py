@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import Conflict, NotFound
@@ -20,14 +20,14 @@ from app.modules.receipts.repository import ReceiptRepository
 from app.modules.receipts.schemas import ReceiptOut
 
 
-def issue_receipt(db: Session, order: Any, payment: Any, items: Sequence[Any]) -> Receipt:
+async def issue_receipt(db: AsyncSession, order: Any, payment: Any, items: Sequence[Any]) -> Receipt:
     """`order`, `payment` and `items` are the caller's rows; only their attributes are read (no model coupling)."""
     repo = ReceiptRepository(db)
-    existing = repo.for_payment(payment.id)
+    existing = await repo.for_payment(payment.id)
     if existing is not None:
         return existing  # UNIQUE(payment_id) — one receipt per verified payment
     issued_at = utcnow()
-    number = f"{settings.RECEIPT_PREFIX}-{issued_at:%Y}-{repo.next_number():06d}"
+    number = f"{settings.RECEIPT_PREFIX}-{issued_at:%Y}-{await repo.next_number():06d}"
     snapshot: dict[str, Any] = {
         "receipt_number": number,
         "issued_at": issued_at.isoformat(),
@@ -48,7 +48,7 @@ def issue_receipt(db: Session, order: Any, payment: Any, items: Sequence[Any]) -
         "currency": payment.currency,
         "tax": {"note": settings.TAX_NOTE, "vat_kobo": 0},
     }
-    return repo.add_and_flush(Receipt(
+    return await repo.add_and_flush(Receipt(
         id=uuid.uuid4(), payment_id=payment.id, order_id=order.id, user_id=order.user_id, receipt_number=number,
         amount_kobo=payment.amount_kobo, currency=payment.currency, receipt_snapshot=snapshot,
         generation_status="PENDING", issued_at=issued_at))
@@ -61,27 +61,27 @@ def receipt_out(r: Receipt) -> ReceiptOut:
                       download_available=r.generation_status == "GENERATED", snapshot=r.receipt_snapshot)
 
 
-def list_my_receipts(db: Session, user_id: uuid.UUID, params: PageParams) -> dict[str, Any]:
+async def list_my_receipts(db: AsyncSession, user_id: uuid.UUID, params: PageParams) -> dict[str, Any]:
     repo = ReceiptRepository(db)
-    return repo.page(repo.user_stmt(user_id), params, lambda rows: [receipt_out(r) for r in rows])
+    return await repo.page(repo.user_stmt(user_id), params, lambda rows: [receipt_out(r) for r in rows])
 
 
-def receipts_for_export(db: Session, user_id: uuid.UUID) -> list[Receipt]:
-    return ReceiptRepository(db).for_user(user_id)
+async def receipts_for_export(db: AsyncSession, user_id: uuid.UUID) -> list[Receipt]:
+    return await ReceiptRepository(db).for_user(user_id)
 
 
-def get_receipt(db: Session, receipt_id: uuid.UUID, user_id: uuid.UUID, read_all: bool) -> Receipt:
-    r = ReceiptRepository(db).get(receipt_id)
+async def get_receipt(db: AsyncSession, receipt_id: uuid.UUID, user_id: uuid.UUID, read_all: bool) -> Receipt:
+    r = await ReceiptRepository(db).get(receipt_id)
     if r is None or (r.user_id != user_id and not read_all):
         raise NotFound("Receipt not found.")  # no existence leak across accounts
     return r
 
 
-def view_receipt(db: Session, receipt_id: uuid.UUID, actor_id: uuid.UUID, read_all: bool) -> ReceiptOut:
-    r = get_receipt(db, receipt_id, actor_id, read_all)
+async def view_receipt(db: AsyncSession, receipt_id: uuid.UUID, actor_id: uuid.UUID, read_all: bool) -> ReceiptOut:
+    r = await get_receipt(db, receipt_id, actor_id, read_all)
     if r.user_id != actor_id:  # staff access to a customer's financial record is always audited
         audit.record(db, action="receipts.staff_viewed", actor_id=actor_id, resource_type="receipt", resource_id=r.id)
-        db.commit()
+        await db.commit()
     return receipt_out(r)
 
 
@@ -92,34 +92,34 @@ class ReceiptFile:
     checksum: str | None
 
 
-def download_receipt(db: Session, receipt_id: uuid.UUID, actor_id: uuid.UUID, read_all: bool) -> ReceiptFile:
-    r = get_receipt(db, receipt_id, actor_id, read_all)
+async def download_receipt(db: AsyncSession, receipt_id: uuid.UUID, actor_id: uuid.UUID, read_all: bool) -> ReceiptFile:
+    r = await get_receipt(db, receipt_id, actor_id, read_all)
     if r.generation_status != "GENERATED" or not r.object_key:
         raise Conflict("The receipt PDF is still being generated.", code="RECEIPT_NOT_READY", headers={"Retry-After": "10"})
     audit.record(db, action="receipts.downloaded", actor_id=actor_id, resource_type="receipt", resource_id=r.id)
-    db.commit()
+    await db.commit()
     return ReceiptFile(object_key=r.object_key, filename=f"{r.receipt_number}.pdf", checksum=r.checksum)
 
 
 # ------------------------------------------------------------------------------------------ administration
-def list_receipts(db: Session, params: PageParams, **filters: Any) -> dict[str, Any]:
+async def list_receipts(db: AsyncSession, params: PageParams, **filters: Any) -> dict[str, Any]:
     repo = ReceiptRepository(db)
-    return repo.page(repo.admin_stmt(**filters), params, lambda rows: [receipt_out(r) for r in rows])
+    return await repo.page(repo.admin_stmt(**filters), params, lambda rows: [receipt_out(r) for r in rows])
 
 
-def regenerate_receipt(db: Session, actor_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptOut:
+async def regenerate_receipt(db: AsyncSession, actor_id: uuid.UUID, receipt_id: uuid.UUID) -> ReceiptOut:
     """Re-render the PDF from the immutable snapshot (failed generation, lost object). The receipt number, amounts
     and snapshot never change — the database trigger forbids it."""
-    r = ReceiptRepository(db).get_for_update(receipt_id)
+    r = await ReceiptRepository(db).get_for_update(receipt_id)
     if r is None:
         raise NotFound("Receipt not found.")
     r.generation_status = "PENDING"
-    emit(db, "receipt.issued", {"receipt_id": r.id, "user_id": r.user_id}, dedupe_key=f"receipt.regenerate:{uuid.uuid4()}")
+    await emit(db, "receipt.issued", {"receipt_id": r.id, "user_id": r.user_id}, dedupe_key=f"receipt.regenerate:{uuid.uuid4()}")
     audit.record(db, action="receipts.regeneration_requested", actor_id=actor_id, resource_type="receipt",
                  resource_id=r.id)
-    db.commit()
+    await db.commit()
     return receipt_out(r)
 
 
-def pending_receipt_count(db: Session) -> int:
-    return ReceiptRepository(db).count_not_generated()
+async def pending_receipt_count(db: AsyncSession) -> int:
+    return await ReceiptRepository(db).count_not_generated()

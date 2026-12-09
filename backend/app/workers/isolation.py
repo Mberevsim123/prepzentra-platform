@@ -2,6 +2,9 @@
 
 The child process gets CPU-time and address-space limits and a wall-clock timeout, so a malicious or
 malformed PDF cannot exhaust the worker. `PDF_ISOLATION=inline` (tests) runs in-process.
+
+`run_isolated` is a coroutine: the CPU-bound work (inline mode) and the blocking wait on the child process both
+run in a worker thread, so the event loop stays free while a PDF is processed.
 """
 
 from __future__ import annotations
@@ -10,6 +13,8 @@ import multiprocessing as mp
 import os
 from collections.abc import Callable
 from typing import Any
+
+from anyio import to_thread
 
 from app.core.config import settings
 
@@ -40,9 +45,15 @@ def _child(conn: Any, fn: Callable[..., Any], args: tuple, mem_mb: int, cpu_seco
         conn.close()
 
 
-def run_isolated(fn: Callable[..., Any], *args: Any, timeout: int = 120, mem_mb: int = 768, cpu_seconds: int = 90) -> Any:
+async def run_isolated(fn: Callable[..., Any], *args: Any, timeout: int = 120, mem_mb: int = 768,
+                       cpu_seconds: int = 90) -> Any:
     if getattr(settings, "PDF_ISOLATION", "process") == "inline":
-        return fn(*args)
+        return await to_thread.run_sync(fn, *args)
+    return await to_thread.run_sync(_run_in_child, fn, args, timeout, mem_mb, cpu_seconds)
+
+
+def _run_in_child(fn: Callable[..., Any], args: tuple, timeout: int, mem_mb: int, cpu_seconds: int) -> Any:
+    """Blocking: spawn the limited child and wait for its answer (called from a worker thread)."""
     ctx = mp.get_context("spawn")
     parent, child = ctx.Pipe(duplex=False)
     proc = ctx.Process(target=_child, args=(child, fn, args, mem_mb, cpu_seconds), daemon=True)

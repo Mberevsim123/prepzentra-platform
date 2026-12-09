@@ -6,20 +6,20 @@ import json
 import uuid
 from datetime import timedelta
 
-import redis
+import redis.asyncio
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import OperationalError
 
-from app.core.database import SessionLocal
 from app.core.redis import set_redis
 from app.core.time import utcnow
 from app.events.models import OutboxEvent
-from app.events.outbox import dispatch_batch, emit
+from app.events.outbox import dispatch_batch
 from app.modules.commerce.models import Order
 from app.modules.fulfilment.models import Entitlement
 from app.modules.payments import service as payments
 from app.modules.payments.models import Payment
 from app.modules.receipts.models import Receipt
+from tests.db import SessionLocal, emit_event, run, run_db
 from tests.finance import catalogue, checkout, fake, key, send_webhook, start_payment
 from tests.helpers import API, PASSWORD, create_user, drain, make_customer
 
@@ -43,7 +43,7 @@ def test_external_success_then_timeout_is_reconciled(client):
     with SessionLocal() as db:
         db.execute(text("UPDATE payments SET updated_at = now() - interval '1 hour'"))
         db.commit()
-        payments.run_reconciliation(db)
+    run_db(payments.run_reconciliation)
     assert c.get(f"/orders/{order['id']}").json()["status"] == "PAID"
 
 
@@ -58,7 +58,7 @@ def test_crash_before_commit_leaves_no_partial_state(client, monkeypatch):
     original = receipts.issue_receipt
     calls = {"n": 0}
 
-    def crash(*a, **k):
+    async def crash(*a, **k):
         calls["n"] += 1
         raise RuntimeError("simulated process crash")
 
@@ -96,17 +96,16 @@ def test_out_of_order_refund_event_before_local_refund(client):
 
 def test_worker_restart_during_processing(client):
     c = make_customer(client)
+    emit_event("user.security_alert", {"user_id": str(c.user_id), "reason": "account_locked"})
     with SessionLocal() as db:
-        emit(db, "user.security_alert", {"user_id": str(c.user_id), "reason": "account_locked"})
-        db.commit()
         # a worker claimed the event and died
         db.execute(text("UPDATE outbox_events SET status='PROCESSING', locked_until = now() + interval '5 minutes'"))
         db.commit()
-    assert dispatch_batch() == 0  # still locked by the dead worker
+    assert run(dispatch_batch()) == 0  # still locked by the dead worker
     with SessionLocal() as db:
         db.execute(text("UPDATE outbox_events SET locked_until = now() - interval '1 second'"))
         db.commit()
-    assert dispatch_batch() == 1
+    assert run(dispatch_batch()) == 1
     with SessionLocal() as db:
         assert db.scalar(select(OutboxEvent.status)) == "DONE"
 
@@ -114,11 +113,13 @@ def test_worker_restart_during_processing(client):
 def test_database_interruption_returns_503(client, monkeypatch):
     from app.modules.operations import service as ops
 
-    def broken(*a, **k):
+    async def broken(*a, **k):
         raise OperationalError("SELECT 1", {}, Exception("connection refused"))
 
-    monkeypatch.setattr(ops, "readiness", lambda db: {"status": "not_ready", "checks": {"database": "unavailable",
-                                                                                        "redis": "ok"}})
+    async def not_ready(db):
+        return {"status": "not_ready", "checks": {"database": "unavailable", "redis": "ok"}}
+
+    monkeypatch.setattr(ops, "readiness", not_ready)
     assert client.get("/health/ready").status_code == 503
     from app.modules.catalogue import service as catalogue_service
 
@@ -136,7 +137,7 @@ def test_database_interruption_returns_503(client, monkeypatch):
 
 def test_redis_outage_fails_open_for_rate_limits_and_reports_not_ready(client):
     create_user("redis@example.com")
-    set_redis(redis.Redis(host="127.0.0.1", port=1, socket_timeout=0.2, socket_connect_timeout=0.2))
+    set_redis(redis.asyncio.Redis(host="127.0.0.1", port=1, socket_timeout=0.2, socket_connect_timeout=0.2))
     r = client.post(API + "/auth/login", json={"email": "redis@example.com", "password": PASSWORD, "client": "api"})
     assert r.status_code == 200
     ready = client.get("/health/ready")
@@ -175,7 +176,7 @@ def test_stale_initialising_payment_recovered(client):
         db.commit()
     r = c.post(f"/orders/{order['id']}/payments", idem=key())
     assert r.status_code == 409 and r.json()["error"]["code"] == "PAYMENT_IN_PROGRESS"
+    run_db(payments.run_reconciliation)
     with SessionLocal() as db:
-        payments.run_reconciliation(db)
         assert db.scalar(select(Payment.status).where(Payment.reference == "PZP-CRASHED-0001")) == "FAILED"
     assert c.post(f"/orders/{order['id']}/payments", idem=key()).status_code == 201

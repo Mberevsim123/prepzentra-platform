@@ -7,7 +7,8 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi==0.165.2",
     "uvicorn[standard]==0.54.0",
-    "SQLAlchemy==2.1.10",
+    "SQLAlchemy[asyncio]==2.1.10",
+    "greenlet==3.5.6",
     "alembic==1.20.1",
     "psycopg[binary]==3.3.10",
     "pydantic==2.13.5",
@@ -53,7 +54,12 @@ markers = [
     "concurrency: tests that require real PostgreSQL concurrency",
     "performance: lightweight performance smoke tests",
 ]
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    # A coroutine that is created but never awaited is a silent bug in async code: fail the test instead.
+    "error:coroutine .* was never awaited:RuntimeWarning",
+    "error::pytest.PytestUnraisableExceptionWarning",
+]
 
 [tool.ruff]
 line-length = 110
@@ -72,3 +78,8 @@ python_version = "3.12"
 ignore_missing_imports = true
 check_untyped_defs = false
 warn_unused_ignores = false
+
+[tool.coverage.run]
+# SQLAlchemy's asyncio layer runs ORM code (type decorators, events) inside greenlets, and the test client runs
+# the app on its own thread: trace both.
+concurrency = ["thread", "greenlet"]
