@@ -98,7 +98,7 @@ as usual, and the API sees each visitor's real IP address, which the website pas
    | `COOKIE_SECURE`, `RATE_LIMIT_ENABLED` | `true`, `true` |
    | `CLIENT_IP_HEADER` | `X-Real-IP` |
    | `PAYMENT_PROVIDER`, `PAYSTACK_SECRET_KEY` | `paystack`, your `sk_test_…` key |
-   | `STORAGE_BACKEND`, `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_REGION` | `s3` and the Bucket's credentials (Bucket → Credentials tab) |
+   | `STORAGE_BACKEND`, `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_REGION`, `STORAGE_ADDRESSING_STYLE` | `s3`, the Bucket's credentials (Bucket → Credentials tab, or `railway bucket credentials`) and `virtual`. **Set them on `api` and `worker` alike**: without them the API stores files on its own disk, which the worker cannot read and which is wiped on redeploy |
    | `EMAIL_PROVIDER`, `EMAIL_API_FORMAT`, `EMAIL_API_URL`, `EMAIL_API_KEY`, `EMAIL_FROM` | `http`, `brevo`, `https://api.brevo.com/v3/smtp/email`, your Brevo API key, `PrepZentra <the address you verified in Brevo>`. **Railway blocks SMTP (Gmail) below the Pro plan**, so use an email API; on Pro, Gmail `SMTP_*` settings also work |
    | `AI_*`, provider keys, `AGENTS_ENABLED` | As in your local `.env` |
 

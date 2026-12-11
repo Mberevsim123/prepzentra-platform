@@ -156,7 +156,8 @@ class S3Storage:
             aws_secret_access_key=settings.STORAGE_SECRET_KEY,
             region_name=settings.STORAGE_REGION,
             config=Config(signature_version="s3v4", retries={"max_attempts": 3, "mode": "standard"},
-                          connect_timeout=5, read_timeout=30),
+                          connect_timeout=5, read_timeout=30,
+                          s3={"addressing_style": settings.STORAGE_ADDRESSING_STYLE}),
         )
 
     def put(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:

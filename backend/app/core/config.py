@@ -116,6 +116,8 @@ class Settings(BaseSettings):
     STORAGE_ACCESS_KEY: str | None = None
     STORAGE_SECRET_KEY: str | None = None
     STORAGE_REGION: str = "us-east-1"
+    # "virtual" (bucket in the host name: Railway Buckets, Cloudflare R2, AWS), "path" (MinIO) or "auto".
+    STORAGE_ADDRESSING_STYLE: Literal["auto", "virtual", "path"] = "auto"
 
     # Scanning
     CLAMAV_HOST: str | None = None
