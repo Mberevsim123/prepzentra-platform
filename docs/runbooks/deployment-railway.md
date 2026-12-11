@@ -99,7 +99,7 @@ as usual, and the API sees each visitor's real IP address, which the website pas
    | `CLIENT_IP_HEADER` | `X-Real-IP` |
    | `PAYMENT_PROVIDER`, `PAYSTACK_SECRET_KEY` | `paystack`, your `sk_test_…` key |
    | `STORAGE_BACKEND`, `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_REGION`, `STORAGE_ADDRESSING_STYLE` | `s3`, the Bucket's credentials (Bucket → Credentials tab, or `railway bucket credentials`) and `virtual`. **Set them on `api` and `worker` alike**: without them the API stores files on its own disk, which the worker cannot read and which is wiped on redeploy |
-   | `EMAIL_PROVIDER`, `EMAIL_API_FORMAT`, `EMAIL_API_URL`, `EMAIL_API_KEY`, `EMAIL_FROM` | `http`, `brevo`, `https://api.brevo.com/v3/smtp/email`, your Brevo API key, `PrepZentra <the address you verified in Brevo>`. **Railway blocks SMTP (Gmail) below the Pro plan**, so use an email API; on Pro, Gmail `SMTP_*` settings also work |
+   | `EMAIL_PROVIDER`, `EMAIL_API_FORMAT`, `EMAIL_API_URL`, `EMAIL_API_KEY`, `EMAIL_FROM` | `http`, `brevo`, `https://api.brevo.com/v3/smtp/email`, your Brevo API key, `PrepZentra <the address you verified in Brevo>`. **Railway blocks SMTP (Gmail) below the Pro plan**, so use an email API; on Pro, Gmail `SMTP_*` settings also work. **Google account:** `EMAIL_PROVIDER=gmail` sends through the Gmail API instead; see "Sending email from a Google account" below |
    | `AI_*`, provider keys, `AGENTS_ENABLED` | As in your local `.env` |
 
    **`web`:**
@@ -230,3 +230,28 @@ environment has its own.
 * One-off commands: `python -m app.cli reconcile`, `python -m app.cli drain-outbox`, `python -m app.cli check-config`.
 * Scaling: raise `api` replicas freely. Keep `worker` at one replica; for more throughput switch to Celery
   (`SERVICE_ROLE=celery-worker` with any number of replicas, plus exactly one `celery-beat`, and set `CELERY_BROKER_URL`).
+
+## Sending email from a Google account (Gmail API)
+
+Railway blocks SMTP below the Pro plan, but the Gmail API works over HTTPS. One-time setup (about 10 minutes):
+
+1. Google Cloud Console (console.cloud.google.com) → create a project, e.g. "PrepZentra email".
+2. **APIs & Services → Library → Gmail API → Enable.**
+3. **OAuth consent screen:** User type **External**; app name PrepZentra; your email as support and developer
+   contact. Add the scope `https://www.googleapis.com/auth/gmail.send`. Add your Gmail address as a test user, then
+   click **Publish app** (status "In production"). In "Testing" status Google expires the token after 7 days.
+   Google will show "Google hasn't verified this app" when you sign in: it is your own app, so choose
+   **Advanced → Go to PrepZentra**.
+4. **Credentials → Create credentials → OAuth client ID → Desktop app.** Download the JSON file.
+5. On your computer, from `backend/` (after `railway link`):
+   ```bash
+   python scripts/gmail_authorize.py ~/Downloads/client_secret_XXXX.json \
+     --railway api,worker --sender "PrepZentra <you@gmail.com>" --test-to you@gmail.com
+   ```
+   Sign in with the same Google account and allow "Send email on your behalf". The script sends a test email,
+   stores `EMAIL_PROVIDER=gmail`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` and `EMAIL_FROM`
+   on both services without printing them, and redeploys.
+6. Delete the downloaded JSON file. Gmail sends up to about 500 emails a day from a personal account.
+
+To revoke access later: https://myaccount.google.com/permissions → PrepZentra → Remove access.
+

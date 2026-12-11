@@ -124,7 +124,7 @@ class Settings(BaseSettings):
     CLAMAV_PORT: int = 3310
 
     # Email
-    EMAIL_PROVIDER: Literal["smtp", "http", "console", "memory"] = "console"
+    EMAIL_PROVIDER: Literal["smtp", "http", "gmail", "console", "memory"] = "console"
     # SMTP (Gmail: smtp.gmail.com, 587, STARTTLS; the password is a Google App Password, not the account password)
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
@@ -137,6 +137,12 @@ class Settings(BaseSettings):
     # (Brevo transactional email, api-key header; a single verified sender address is enough, no domain needed).
     # Use an HTTP API where the host blocks outbound SMTP (e.g. Railway below the Pro plan).
     EMAIL_API_FORMAT: Literal["resend", "brevo"] = "resend"
+    # Gmail API (EMAIL_PROVIDER=gmail): sends as your Google account over HTTPS, for hosts that block SMTP.
+    # An OAuth client (Google Cloud, "Desktop app") plus a refresh token for the gmail.send scope; get the token with
+    # scripts/gmail_authorize.py. EMAIL_FROM must use that Google account's address.
+    GMAIL_CLIENT_ID: str | None = None
+    GMAIL_CLIENT_SECRET: str | None = None
+    GMAIL_REFRESH_TOKEN: str | None = None
     EMAIL_FROM: str = "PrepZendra <no-reply@prepzendra.ng>"
     EMAIL_WEBHOOK_SECRET: str = _INSECURE_DEFAULT
     FINANCE_ALERT_EMAIL: str = "finance@prepzendra.ng"
@@ -269,7 +275,7 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires private S3-compatible storage")
             if not self.CLAMAV_HOST:
                 raise ValueError("Production requires CLAMAV_HOST for malware scanning")
-            if self.EMAIL_PROVIDER not in ("http", "smtp"):
+            if self.EMAIL_PROVIDER not in ("http", "smtp", "gmail"):
                 raise ValueError("Production requires a transactional email provider")
             if self.SMS_PROVIDER == "console":
                 raise ValueError("Production requires SMS_PROVIDER=termii (or none)")

@@ -43,3 +43,42 @@ def test_brevo_message_id_and_permanent_rejection():
     with pytest.raises(EmailError) as err:
         asyncio.run(provider.send(_message()))
     assert err.value.permanent
+
+
+def test_gmail_api_refreshes_token_once_and_sends_raw_mime():
+    import base64 as b64
+    import json as _json
+
+    from app.integrations.email.provider import GmailApiProvider
+
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if "oauth2" in str(request.url):
+            assert b"grant_type=refresh_token" in request.content
+            return httpx.Response(200, json={"access_token": "at-1", "expires_in": 3600})
+        assert request.headers["Authorization"] == "Bearer at-1"
+        raw = b64.urlsafe_b64decode(_json.loads(request.content)["raw"])
+        assert b"To: reader@example.com" in raw and b"Subject: Verify your email" in raw
+        return httpx.Response(200, json={"id": "gmail-123"})
+
+    provider = GmailApiProvider("cid", "secret", "rt", "PrepZentra <owner@gmail.com>")
+    provider.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    async def twice():
+        return await provider.send(_message()), await provider.send(_message())
+
+    assert asyncio.run(twice()) == ("gmail-123", "gmail-123")
+    assert sum("oauth2" in u for u in seen) == 1  # the access token is reused, not refreshed per email
+
+
+def test_gmail_api_bad_refresh_token_is_retryable():
+    from app.integrations.email.provider import GmailApiProvider
+
+    provider = GmailApiProvider("cid", "secret", "revoked", "a@gmail.com")
+    provider.client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: httpx.Response(400, json={"error": "invalid_grant"})))
+    with pytest.raises(EmailError) as err:
+        asyncio.run(provider.send(_message()))
+    assert not err.value.permanent
