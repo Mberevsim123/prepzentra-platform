@@ -25,7 +25,7 @@ const LICENCES = [
   { value: "AUTHOR_CONSENT", label: "Author's written consent" }, { value: "PUBLIC_DOMAIN", label: "Public domain" },
 ];
 
-function useTaxonomy() {
+export function useTaxonomy() {
   return useLoad(async () => {
     const [categories, institutions, employers] = await Promise.all([
       api.adminCategories().catch(() => [] as Category[]), api.adminInstitutions().catch(() => [] as Institution[]), api.adminEmployers().catch(() => [] as Employer[]),
@@ -62,7 +62,7 @@ function htmlToText(html: string | null | undefined): string | undefined {
   return text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-function productInput(v: FormValues) {
+export function productInput(v: FormValues) {
   const n = (x: unknown) => (x === "" || x == null ? null : Number(x));
   return {
     title: String(v.title), summary: String(v.summary) || null, description: String(v.description ?? "") || null,
@@ -77,15 +77,12 @@ export function ProductsSection() {
   const { can, user } = useSession();
   const owner = isSuperAdmin(user);
   const list = useList((q) => api.listAdminProducts(q), { status: "", q: "" });
-  const taxonomy = useTaxonomy();
-  const { exec } = useAction();
-  const create = useDialog();
   return (
     <>
       <AdminHeader
         title="Materials"
         description={owner ? "Create a material, attach its PDF and publish — all in one step." : "Draft → upload & scan file → approve rights → approve previews → publish."}
-        actions={can("products.create") ? <Button onClick={() => create.open(true)}><Plus /> New material</Button> : null}
+        actions={can("products.create") ? <Button asChild><Link href="/admin/products/new"><Plus /> New material</Link></Button> : null}
       />
       <Toolbar>
         <SearchBox label="Search materials" placeholder="Title, slug or exam" value={list.filters.q} onChange={(v) => list.setFilter("q", v)} />
@@ -108,45 +105,6 @@ export function ProductsSection() {
         ]}
       />
       {list.data ? <Pager page={list.page} pageSize={list.pageSize} total={list.data.total} onPage={list.setPage} /> : null}
-      <FormDialog
-        {...create.props}
-        title={owner ? "New material" : "New material (draft)"}
-        warning={can("products.create") ? <AiFillBar /> : undefined}
-        fields={[
-          ...productFields(taxonomy.data),
-          { name: "cover", label: "Cover image", type: "image", hint: "Shown on the product card and page. You can change it later." },
-          ...(owner
-            ? ([
-                { name: "pdf", label: "PDF file", type: "pdf", hint: "The document buyers download. It is virus-scanned in a few seconds." },
-                { name: "publish_now", label: "Publish as soon as the PDF passes the security scan", type: "checkbox", defaultValue: true },
-              ] as FieldSpec[])
-            : []),
-        ]}
-        submitLabel={owner ? "Create material" : "Create draft"}
-        onSubmit={async (v) => {
-          const r = await exec("create", () => api.createProduct(productInput(v)), "Draft created.");
-          if (!r) return false;
-          if (v.cover instanceof File) {
-            try {
-              await api.uploadProductImage(r.id, v.cover);
-            } catch (e) {
-              // The draft exists; only the image failed. Say so, and let them retry from the product page.
-              toast.error(e instanceof ApiError ? `Draft saved, but the cover image failed: ${e.message}` : "Draft saved, but the cover image failed to upload. Try again from the product page.");
-            }
-          }
-          let pdfUploaded = false;
-          if (v.pdf instanceof File) {
-            try {
-              await api.uploadProductFile(r.id, v.pdf);
-              pdfUploaded = true;
-            } catch (e) {
-              toast.error(e instanceof ApiError ? `Material saved, but the PDF failed: ${e.message}` : "Material saved, but the PDF failed to upload. Try again from the material page.");
-            }
-          }
-          window.location.assign(`/admin/products/${r.id}${pdfUploaded && v.publish_now ? "?autopublish=1" : ""}`);
-          return true;
-        }}
-      />
     </>
   );
 }
@@ -249,7 +207,7 @@ export function ProductDetailSection({ id }: { id: string }) {
   );
 }
 
-const isSuperAdmin = (user: { roles: string[] } | null | undefined) => !!user?.roles.includes("super_admin");
+export const isSuperAdmin = (user: { roles: string[] } | null | undefined) => !!user?.roles.includes("super_admin");
 
 type Phase = "none" | "uploading" | "scanning" | "stalled" | "clean" | "failed" | "publishing";
 
