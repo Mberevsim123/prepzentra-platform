@@ -20,6 +20,7 @@ dependencies = [
     "redis==8.2.0",
     "celery==5.7.0",
     "httpx==0.29.0",
+    "anthropic==2.19.0",  # Claude provider for the AI gateway (official SDK)
     "boto3==1.44.20",
     "reportlab==5.0.1",
     "pypdf==7.3.1",

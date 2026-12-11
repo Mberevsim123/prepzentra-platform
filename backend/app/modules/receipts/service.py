@@ -27,7 +27,10 @@ async def issue_receipt(db: AsyncSession, order: Any, payment: Any, items: Seque
     if existing is not None:
         return existing  # UNIQUE(payment_id) — one receipt per verified payment
     issued_at = utcnow()
-    number = f"{settings.RECEIPT_PREFIX}-{issued_at:%Y}-{await repo.next_number():06d}"
+    seq = await repo.next_number()
+    if seq > 99_999_999:
+        raise RuntimeError("Receipt numbers are exhausted (8 digits).")
+    number = f"{seq:08d}"  # exactly 8 digits, e.g. 00000042 (older receipts kept their PZ-RCT-… numbers)
     snapshot: dict[str, Any] = {
         "receipt_number": number,
         "issued_at": issued_at.isoformat(),
@@ -35,7 +38,7 @@ async def issue_receipt(db: AsyncSession, order: Any, payment: Any, items: Seque
                    "tax_id": settings.SELLER_TAX_ID},
         "buyer": {"name": order.buyer_name_snapshot, "email": order.buyer_email_snapshot, "user_id": str(order.user_id)},
         "order_reference": order.order_reference,
-        "payment_reference": payment.reference,
+        "payment_reference": getattr(payment, "short_ref", None) or payment.reference,
         "payment_channel": payment.channel,
         "payment_date": (payment.paid_at or issued_at).isoformat(),
         "items": [{"title": i.product_title_snapshot, "unit_price_kobo": i.unit_price_kobo,
@@ -49,13 +52,14 @@ async def issue_receipt(db: AsyncSession, order: Any, payment: Any, items: Seque
         "tax": {"note": settings.TAX_NOTE, "vat_kobo": 0},
     }
     return await repo.add_and_flush(Receipt(
-        id=uuid.uuid4(), payment_id=payment.id, order_id=order.id, user_id=order.user_id, receipt_number=number,
+        id=uuid.uuid4(), payment_id=payment.id, order_id=order.id, user_id=order.user_id, receipt_number=number, short_number=number,
         amount_kobo=payment.amount_kobo, currency=payment.currency, receipt_snapshot=snapshot,
         generation_status="PENDING", issued_at=issued_at))
 
 
 def receipt_out(r: Receipt) -> ReceiptOut:
-    return ReceiptOut(id=str(r.id), receipt_number=r.receipt_number, order_id=str(r.order_id),
+    return ReceiptOut(id=str(r.id), receipt_number=r.receipt_number, short_number=r.short_number,
+                      payment_short_ref=r.payment_short_ref, order_ref=r.order_ref, order_id=str(r.order_id),
                       payment_id=str(r.payment_id), amount_kobo=r.amount_kobo, currency=r.currency,
                       issued_at=r.issued_at.isoformat(), generation_status=r.generation_status,
                       download_available=r.generation_status == "GENERATED", snapshot=r.receipt_snapshot)

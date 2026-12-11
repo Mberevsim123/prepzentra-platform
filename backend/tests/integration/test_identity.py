@@ -173,6 +173,27 @@ def test_admin_cannot_change_own_roles(client):
     assert r.status_code == 403
 
 
+def test_only_super_admin_can_grant_or_touch_super_admin(client):
+    admin = make_staff(client, ["administrator"])
+    owner = make_staff(client, ["super_admin"])
+    target = make_customer(client)
+    r = admin.post(f"/admin/users/{target.user_id}/roles", {"role": "super_admin"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "SUPER_ADMIN_REQUIRED"
+    for path, body in ((f"/admin/users/{owner.user_id}/roles", {"role": "editor"}),
+                       (f"/admin/users/{owner.user_id}/status", {"status": "SUSPENDED", "reason": "takeover"}),
+                       (f"/admin/users/{owner.user_id}/unlock", None)):
+        r = admin.post(path, body)
+        assert r.status_code == 403 and r.json()["error"]["code"] == "SUPER_ADMIN_REQUIRED", path
+    assert owner.get("/me").status_code == 200  # untouched
+    r = owner.post(f"/admin/users/{target.user_id}/roles", {"role": "super_admin"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "SUPER_ADMIN_FIXED"  # exactly one, created once
+
+
+def test_super_admin_holds_every_permission():
+    from app.modules.identity.permissions import PERMISSIONS, ROLES
+    assert set(ROLES["super_admin"]["permissions"]) == set(PERMISSIONS)
+
+
 def test_suspension_revokes_access(client):
     admin = make_staff(client, ["administrator"])
     c = make_customer(client)

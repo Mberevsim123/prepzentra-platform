@@ -121,9 +121,13 @@ class Order(UUIDPk, Timestamps, Base):
         Index("ix_orders_pending_expiry", "expires_at", postgresql_where="status = 'PENDING_PAYMENT'"),
         Index("ix_orders_user_created", "user_id", "created_at"),
         Index("ix_orders_created_at", "created_at"),
+        CheckConstraint("order_reference ~ '^PZ[A-Z0-9]{6}$'", name="reference_format"),
+        Index("ix_orders_legacy_reference", "legacy_reference", postgresql_where="legacy_reference IS NOT NULL"),
     )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
-    order_reference: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
+    order_reference: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)  # PZ + 6, e.g. PZ7K3M9Q
+    # The long reference an order had before short references (0010); still searchable, never shown by default.
+    legacy_reference: Mapped[str | None] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(24), default=OrderStatus.PENDING_PAYMENT, nullable=False, index=True)
     subtotal_kobo: Mapped[int] = mapped_column(BigInteger, nullable=False)
     discount_kobo: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import io
+from pathlib import Path
 from typing import Any
 
 from pypdf import PdfReader, PdfWriter
@@ -128,22 +129,43 @@ def watermark(data: bytes, lines: list[str], metadata: dict[str, str] | None = N
     return out.getvalue()
 
 
+FONT_DIR = Path(__file__).with_name("fonts")
+BODY_FONT, BOLD_FONT = "DejaVuSans", "DejaVuSans-Bold"  # bundled: the built-in PDF fonts have no ₦ sign
+
+
+def document_styles() -> Any:
+    """reportlab's sample styles, switched to the bundled DejaVu Sans so ₦ (and other non-Latin-1 text) renders."""
+    from reportlab.lib.fonts import addMapping
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    if BODY_FONT not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(BODY_FONT, str(FONT_DIR / "DejaVuSans.ttf")))
+        pdfmetrics.registerFont(TTFont(BOLD_FONT, str(FONT_DIR / "DejaVuSans-Bold.ttf")))
+        for bold, italic, face in ((0, 0, BODY_FONT), (1, 0, BOLD_FONT), (0, 1, BODY_FONT), (1, 1, BOLD_FONT)):
+            addMapping(BODY_FONT, bold, italic, face)
+    styles = getSampleStyleSheet()
+    for style in styles.byName.values():
+        if hasattr(style, "fontName"):
+            style.fontName = BOLD_FONT if "Bold" in style.fontName or style.name.startswith(("Title", "Heading")) else BODY_FONT
+    return styles
+
+
 def render_receipt(snapshot: dict[str, Any]) -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.lib.units import mm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    def naira(kobo: int) -> str:
-        return f"NGN {kobo / 100:,.2f}"
+    from app.core.formatting import naira, wat_datetime
 
     def markup(value: Any) -> str:
         # Paragraph parses XML-like markup: every interpolated value is escaped. unescape() first keeps receipts
         # whose immutable snapshots were stored HTML-escaped by earlier releases rendering correctly.
         return html.escape(html.unescape(str(value or "")), quote=False)
 
-    styles = getSampleStyleSheet()
+    styles = document_styles()
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm,
                             bottomMargin=18 * mm, title=f"Receipt {snapshot['receipt_number']}",
@@ -152,7 +174,7 @@ def render_receipt(snapshot: dict[str, Any]) -> bytes:
     story: list[Any] = [
         Paragraph(f"<b>{markup(seller['name'])}</b> — Payment Receipt", styles["Title"]),
         Paragraph(f"Receipt No: <b>{markup(snapshot['receipt_number'])}</b>", styles["Normal"]),
-        Paragraph(f"Issued: {snapshot['issued_at'][:19].replace('T', ' ')} UTC", styles["Normal"]),
+        Paragraph(f"Issued: {wat_datetime(snapshot['issued_at'])}", styles["Normal"]),
         Spacer(1, 6 * mm),
     ]
     meta = [["Seller", f"{seller['name']}, {seller['address']} ({seller['email']})"
@@ -160,12 +182,12 @@ def render_receipt(snapshot: dict[str, Any]) -> bytes:
             ["Buyer", f"{buyer.get('name') or ''} <{buyer['email']}>"],
             ["Order reference", snapshot["order_reference"]],
             ["Payment reference", snapshot["payment_reference"]],
-            ["Payment date", snapshot["payment_date"][:19].replace("T", " ") + " UTC"]]
+            ["Payment date", wat_datetime(snapshot["payment_date"])]]
     t = Table(meta, colWidths=[40 * mm, 130 * mm])
-    t.setStyle(TableStyle([("FONT", (0, 0), (0, -1), "Helvetica-Bold"), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    t.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), BODY_FONT), ("FONT", (0, 0), (0, -1), BOLD_FONT), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                            ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
     story += [t, Spacer(1, 6 * mm)]
-    rows = [["Item", "Price", "Discount", "Amount"]]
+    rows = [["Item", "Price (₦)", "Discount (₦)", "Amount (₦)"]]
     for item in snapshot["items"]:
         rows.append([Paragraph(markup(item["title"]), styles["Normal"]), naira(item["unit_price_kobo"]),
                      naira(item["discount_kobo"]), naira(item["line_total_kobo"])])
@@ -175,11 +197,12 @@ def render_receipt(snapshot: dict[str, Any]) -> bytes:
     items = Table(rows, colWidths=[85 * mm, 28 * mm, 28 * mm, 30 * mm])
     items.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1d4ed8")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONT", (0, 0), (-1, 0), "Helvetica-Bold"), ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
-        ("LINEBELOW", (0, 0), (-1, -4), 0.25, colors.grey), ("FONT", (2, -1), (-1, -1), "Helvetica-Bold"),
+        ("FONT", (0, 0), (-1, -1), BODY_FONT), ("FONT", (0, 0), (-1, 0), BOLD_FONT), ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
+        ("LINEBELOW", (0, 0), (-1, -4), 0.25, colors.grey), ("FONT", (2, -1), (-1, -1), BOLD_FONT),
     ]))
     story += [items, Spacer(1, 8 * mm),
-              Paragraph(f"Currency: {markup(snapshot['currency'])}. {markup(snapshot['tax']['note'])}", styles["Italic"]),
+              Paragraph(f"All amounts in Nigerian naira (₦, {markup(snapshot['currency'])}). Times are Nigeria time (WAT). "
+                        f"{markup(snapshot['tax']['note'])}", styles["Italic"]),
               Paragraph("Card details are never stored or shown on this receipt.", styles["Italic"])]
     doc.build(story)
     return buf.getvalue()

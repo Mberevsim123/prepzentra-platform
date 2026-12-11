@@ -72,6 +72,7 @@ class Payment(UUIDPk, Timestamps, Base):
         CheckConstraint("status NOT IN ('SUCCEEDED','PARTIALLY_REFUNDED','REFUNDED') OR verified_at IS NOT NULL",
                         name="settled_is_verified"),
         CheckConstraint("attempt_number >= 1", name="attempt_positive"),
+        CheckConstraint("short_ref ~ '^[0-9]{8}$'", name="short_ref_digits"),
         Index("ix_payments_user_created", "user_id", "created_at"),
         Index("ix_payments_created_at", "created_at"),
         Index("ix_payments_allocated_verified", "verified_at", postgresql_where="allocated"),
@@ -79,7 +80,9 @@ class Payment(UUIDPk, Timestamps, Base):
     order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False, index=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     provider: Mapped[str] = mapped_column(String(32), nullable=False)
-    reference: Mapped[str] = mapped_column(String(64), nullable=False)
+    reference: Mapped[str] = mapped_column(String(64), nullable=False)  # sent to Paystack (8 digits for new payments)
+    # The ID people see: exactly 8 digits, unique. Equal to `reference` for payments created since 0009.
+    short_ref: Mapped[str] = mapped_column(String(8), unique=True, nullable=False)
     provider_transaction_id: Mapped[str | None] = mapped_column(String(64))
     amount_kobo: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)

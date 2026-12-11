@@ -5,6 +5,8 @@
   drain-outbox                 Process all due outbox events once
   reconcile                    Run payment reconciliation once
   run-scheduled                Run every scheduled job once (cron-friendly)
+  worker [--reload]            Run all scheduled jobs continuously in one process (--reload: restart on code changes) (outbox every 5 s, reconciliation…)
+  agent-eval [--live]          Run the agent evaluation suite (security gate; --live adds provider tool selection)
   check-config                 Validate configuration for the current APP_ENV and exit non-zero on error
 """
 
@@ -22,19 +24,21 @@ from app.core.security import password_problems
 
 
 async def _seed() -> None:
+    from app.modules.agents.service import seed_agents
     from app.modules.identity.seed import seed_rbac
 
     try:
         async with engine.begin() as conn:
             await conn.run_sync(seed_rbac)  # seed_rbac is synchronous: it is shared with the Alembic migrations
+            await conn.run_sync(seed_agents)
     finally:
         await engine.dispose()
-    print("roles and permissions seeded")
+    print("roles, permissions and agents seeded")
 
 
 def _create_user(args: list[str]) -> None:
     from app.modules.identity.permissions import ROLES
-    from app.modules.identity.service import create_user_with_roles, get_user_by_email
+    from app.modules.identity.service import create_user_with_roles, get_user_by_email, super_admin_exists
 
     if len(args) < 1:
         sys.exit("usage: create-user EMAIL [ROLE ...]")
@@ -51,6 +55,8 @@ def _create_user(args: list[str]) -> None:
             async with SessionLocal() as db:
                 if await get_user_by_email(db, email):
                     sys.exit("user already exists")
+                if "super_admin" in roles and await super_admin_exists(db):
+                    sys.exit("a super administrator already exists (there is exactly one, created once)")
                 user = await create_user_with_roles(db, email=email, password=password, roles=roles)
                 print(f"created {user.email} ({user.id}) roles={sorted(r.name for r in user.roles)}")
         finally:
@@ -59,6 +65,12 @@ def _create_user(args: list[str]) -> None:
     asyncio.run(_create())
     if any(r != "customer" for r in roles):
         print("Privileged account: the user must enrol MFA (POST /api/v1/auth/mfa/enroll) before using admin APIs.")
+
+
+def _run_worker() -> None:
+    from app.workers.runner import run
+
+    asyncio.run(run())
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -86,6 +98,34 @@ def main(argv: list[str] | None = None) -> None:
 
         for name, (_, fn) in SCHEDULE.items():
             print(name, run_job(fn))
+    elif cmd == "worker":
+        if "--reload" in rest:
+            # Development: restart the worker whenever backend code or .env changes (like `uvicorn --reload`), so
+            # agent tasks never keep running stale code after a patch.
+            from pathlib import Path
+
+            from watchfiles import run_process
+
+            root = Path(__file__).resolve().parent.parent
+            print("worker: watching app/ and .env for changes")
+            run_process(root / "app", root / ".env", target=_run_worker,
+                        callback=lambda changes: print(f"worker: {len(changes)} change(s) detected, restarting"))
+        else:
+            _run_worker()
+    elif cmd == "agent-eval":
+        # Deterministic security evaluation (CI gate); add --live for the provider tool-selection evaluation.
+        import app.models  # noqa: F401
+        from app.modules.agents.evals import run_security_eval, run_tool_selection_eval
+
+        results = [run_security_eval()]
+        if "--live" in rest:
+            from app.workers.tasks import run_job
+
+            results.append(run_job(run_tool_selection_eval))
+        for r in results:
+            print(json.dumps({"eval": r.name, "passed": r.passed, "metrics": r.metrics, "failures": r.failures}, indent=2))
+        if not all(r.passed for r in results):
+            sys.exit(1)
     elif cmd == "check-config":
         from app.core.config import Settings
 

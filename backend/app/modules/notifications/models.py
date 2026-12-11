@@ -22,7 +22,7 @@ class NotificationStatus:
 
 NOTIFICATION_STATUSES = ("PENDING", "SENT", "DELIVERED", "FAILED", "BOUNCED", "COMPLAINED")
 CATEGORIES = ("transactional", "security", "marketing", "operational")
-CHANNELS = ("email",)
+CHANNELS = ("email", "sms")
 
 
 class Notification(UUIDPk, Base):
@@ -39,7 +39,7 @@ class Notification(UUIDPk, Base):
     channel: Mapped[str] = mapped_column(String(16), default="email", nullable=False)
     template: Mapped[str] = mapped_column(String(64), nullable=False)
     category: Mapped[str] = mapped_column(String(16), default="transactional", nullable=False)
-    # The e-mail address is a copy of PII held outside the users table: encrypted at rest (AAD-bound to this column).
+    # The e-mail address / phone number is a copy of PII held outside the users table: encrypted at rest (AAD-bound to this column).
     recipient: Mapped[str] = mapped_column(EncryptedString("notifications.recipient"), nullable=False)
     dedupe_key: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
     status: Mapped[str] = mapped_column(String(16), default=NotificationStatus.PENDING, nullable=False)

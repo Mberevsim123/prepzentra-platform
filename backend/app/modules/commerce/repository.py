@@ -98,7 +98,8 @@ class OrderRepository(Repository[Order]):
         if status:
             stmt = stmt.where(Order.status == status)
         if reference:
-            stmt = stmt.where(Order.order_reference == reference)
+            ref = reference.strip().upper()
+            stmt = stmt.where((Order.order_reference == ref) | (Order.legacy_reference == ref))
         if user_id:
             stmt = stmt.where(Order.user_id == user_id)
         return stmt.order_by(Order.created_at.desc())
@@ -110,6 +111,32 @@ class OrderRepository(Repository[Order]):
     async def status_counts_since(self, since: datetime) -> dict[str, int]:
         return dict((await self.db.execute(select(Order.status, func.count()).where(Order.created_at >= since)
                                     .group_by(Order.status))).all())
+
+    async def sales_by_product_since(self, since: datetime, limit: int = 8) -> list[dict[str, object]]:
+        """Paid line revenue per product (price less line discount), largest first."""
+        revenue = func.sum(OrderItem.unit_price_kobo - OrderItem.discount_kobo)
+        rows = (await self.db.execute(
+            select(OrderItem.product_id, func.max(OrderItem.product_title_snapshot), func.count(OrderItem.id), revenue)
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.paid_at.is_not(None), Order.paid_at >= since)
+            .group_by(OrderItem.product_id).order_by(revenue.desc()).limit(limit))).all()
+        return [{"product_id": str(pid), "title": title, "units": int(units), "revenue_kobo": int(rev or 0)}
+                for pid, title, units, rev in rows]
+
+    async def sales_by_category_since(self, since: datetime) -> list[dict[str, object]]:
+        """Paid line revenue per catalogue category; products without one are grouped as Uncategorised."""
+        from app.modules.catalogue.models import Category, Product
+
+        revenue = func.sum(OrderItem.unit_price_kobo - OrderItem.discount_kobo)
+        name = func.coalesce(Category.name, "Uncategorised")
+        rows = (await self.db.execute(
+            select(name, func.count(OrderItem.id), revenue)
+            .join(Order, Order.id == OrderItem.order_id)
+            .join(Product, Product.id == OrderItem.product_id)
+            .outerjoin(Category, Category.id == Product.category_id)
+            .where(Order.paid_at.is_not(None), Order.paid_at >= since)
+            .group_by(name).order_by(revenue.desc()))).all()
+        return [{"category": c, "units": int(u), "revenue_kobo": int(r or 0)} for c, u, r in rows]
 
     async def for_user(self, user_id: uuid.UUID) -> list[Order]:
         return await self.all(select(Order).where(Order.user_id == user_id))

@@ -9,15 +9,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from anyio import to_thread
-from sqlalchemy import func
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.deletion import refuse_if_used, usage
 from app.core.exceptions import BadRequest, Conflict, Forbidden, NotFound, ValidationFailed
+from app.core.logging import get_logger
 from app.core.pagination import apply_sort
 from app.core.schemas import PageParams
 from app.core.security import sha256_hex
-from app.core.text import plain_text, sanitize_html, unique_slug
+from app.core.text import plain_text, sanitize_html, text_to_html, unique_slug
 from app.core.time import utcnow
 from app.events.outbox import emit
 from app.integrations.storage.provider import get_storage
@@ -59,6 +61,7 @@ PDF_MAGIC = b"%PDF-"
 MAX_PREVIEW_PAGES = 5
 PRODUCT_SORTS = {"price_kobo": Product.price_kobo, "published_at": Product.published_at, "title": Product.title}
 
+_log = get_logger(__name__)
 _SIMPLE_REPOS: dict[str, type[SluggedRepository]] = {"institution": InstitutionRepository, "employer": EmployerRepository}
 
 
@@ -133,6 +136,42 @@ async def update_simple(db: AsyncSession, actor_id: uuid.UUID, kind: str, obj_id
     audit.record(db, action=f"catalogue.{kind}_updated", actor_id=actor_id, resource_type=kind, resource_id=obj.id)
     await db.commit()
     return obj
+
+
+async def delete_category(db: AsyncSession, actor_id: uuid.UUID, cat_id: uuid.UUID) -> None:
+    cat = await CategoryRepository(db).get(cat_id)
+    if cat is None:
+        raise NotFound("Category not found.")
+    refuse_if_used("category", await usage(db, {
+        "materials": ("SELECT count(*) FROM products WHERE category_id = :id", {"id": cat.id}),
+        "subcategories": ("SELECT count(*) FROM categories WHERE parent_id = :id", {"id": cat.id}),
+        # a category-scoped discount code would silently become site-wide if its category vanished
+        "discount codes": ("SELECT count(*) FROM discounts WHERE category_id = :id", {"id": cat.id}),
+    }), "Move those to another category first, or hide this one by setting it to inactive.")
+    audit.record(db, action="catalogue.category_deleted", actor_id=actor_id, resource_type="category", resource_id=cat.id,
+                 details={"name": cat.name, "slug": cat.slug})
+    await db.delete(cat)
+    await db.commit()
+
+
+_SIMPLE_USES: dict[str, dict[str, str]] = {
+    "institution": {"materials": "SELECT count(*) FROM products WHERE institution_id = :id"},
+    "employer": {"materials": "SELECT count(*) FROM products WHERE employer_id = :id",
+                 "job posts": "SELECT count(*) FROM jobs WHERE employer_id = :id"},
+}
+
+
+async def delete_simple(db: AsyncSession, actor_id: uuid.UUID, kind: str, obj_id: uuid.UUID) -> None:
+    obj = await _SIMPLE_REPOS[kind](db).get(obj_id)
+    label = "school" if kind == "institution" else kind
+    if obj is None:
+        raise NotFound(f"{label.title()} not found.")
+    refuse_if_used(label, await usage(db, {k: (q, {"id": obj.id}) for k, q in _SIMPLE_USES[kind].items()}),
+                   f"Link those to another {label} first.")
+    audit.record(db, action=f"catalogue.{kind}_deleted", actor_id=actor_id, resource_type=kind, resource_id=obj.id,
+                 details={"name": obj.name, "slug": obj.slug})
+    await db.delete(obj)
+    await db.commit()
 
 
 async def category_descendants(db: AsyncSession, root_id: uuid.UUID) -> list[uuid.UUID]:
@@ -253,7 +292,7 @@ async def _validate_refs(db: AsyncSession, data: dict[str, Any]) -> None:
 def _clean_product(data: dict[str, Any]) -> dict[str, Any]:
     out = dict(data)
     if "description" in out:
-        out["description"] = sanitize_html(out["description"])
+        out["description"] = sanitize_html(text_to_html(out["description"]))  # plain text or HTML
     for k in ("title", "summary", "exam_type"):
         if k in out:
             out[k] = plain_text(out[k])
@@ -300,12 +339,66 @@ async def approved_rights(db: AsyncSession, product_id: uuid.UUID) -> RightsReco
     return await RightsRepository(db).approved(product_id, utcnow())
 
 
-async def publish_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID) -> Product:
+SELF_CERTIFIED_REFERENCE = "Published directly by the super administrator"
+
+
+async def _self_certify_rights(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID) -> None:
+    """Super-admin direct publish: record the owner's own sign-off as approved rights, so the audit trail and the
+    "approved rights" invariant (downloads, revocation) stay exactly as they are for the reviewed path."""
+    if await approved_rights(db, product_id) is not None:
+        return
+    now = utcnow()
+    r = await RightsRepository(db).add_and_flush(RightsRecord(
+        product_id=product_id, rights_holder="PrepZentra", licence_type="OWNED",
+        evidence_reference=SELF_CERTIFIED_REFERENCE, status=RightsStatus.APPROVED,
+        submitted_by=actor_id, reviewed_by=actor_id, reviewed_at=now,
+        review_note="Self-certified by the super administrator at publication."))
+    audit.record(db, action="catalogue.rights_self_certified", actor_id=actor_id, resource_type="rights_record",
+                 resource_id=r.id, details={"product_id": str(product_id)})
+
+
+async def _activate_file(db: AsyncSession, actor_id: uuid.UUID, p: Product, f: ProductFile) -> None:
+    """Make a clean file the version buyers download (superseding the previous one)."""
+    files = ProductFileRepository(db)
+    if p.current_file_id and p.current_file_id != f.id:
+        prev = await files.get(p.current_file_id)
+        if prev is not None:
+            prev.status = FileStatus.SUPERSEDED
+    f.status = FileStatus.PUBLISHED
+    f.approved_by = actor_id
+    f.published_at = utcnow()
+    p.current_file_id = f.id
+    audit.record(db, action="catalogue.file_published", actor_id=actor_id, resource_type="product_file", resource_id=f.id,
+                 details={"product_id": str(p.id), "version": f.version})
+
+
+async def _direct_publish_prepare(db: AsyncSession, actor_id: uuid.UUID, p: Product) -> None:
+    """One-step publish for the super admin: take the newest clean upload live and self-certify rights.
+    The malware scan and sanitiser are never skipped; if the upload is still being scanned, say so plainly."""
+    newest = next(iter(await ProductFileRepository(db).for_product(p.id)), None)
+    if newest is None:
+        raise Conflict("Upload the PDF first, then publish.", code="FILE_REQUIRED",
+                       details=["Upload the PDF buyers will download."])
+    if newest.status == FileStatus.QUARANTINED and newest.scan_status in (ScanStatus.PENDING, ScanStatus.CLEAN):
+        raise Conflict("Your PDF is still being security-scanned. This takes a few seconds; try again shortly.",
+                       code="FILE_SCANNING", details=["The file is still being scanned."])
+    if newest.scan_status != ScanStatus.CLEAN or newest.status == FileStatus.REJECTED:
+        raise Conflict("The latest PDF did not pass the security scan. Upload a different copy.", code="FILE_NOT_CLEAN",
+                       details=[f"Scan result: {newest.scan_status.lower()}."])
+    await _self_certify_rights(db, actor_id, p.id)
+    if newest.status == FileStatus.READY:
+        await _activate_file(db, actor_id, p, newest)
+    await db.flush()
+
+
+async def publish_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID, *, direct: bool = False) -> Product:
     p = await ProductRepository(db).get_for_update(product_id)
     if p is None:
         raise NotFound("Product not found.")
     if p.status == ProductStatus.PUBLISHED:
         return p
+    if direct:
+        await _direct_publish_prepare(db, actor_id, p)
     problems = []
     f = await ProductFileRepository(db).get(p.current_file_id) if p.current_file_id else None
     if f is None or f.status != FileStatus.PUBLISHED or f.scan_status != ScanStatus.CLEAN:
@@ -332,6 +425,43 @@ async def archive_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uui
     audit.record(db, action="catalogue.product_archived", actor_id=actor_id, resource_type="product", resource_id=p.id)
     await db.commit()
     return p
+
+
+async def delete_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID) -> None:
+    """Delete a material that was never sold, with its files, previews and rights records.
+
+    Anything ever ordered stays forever (order lines, receipts and customers' downloads point at it): archive it instead.
+    """
+    p = await ProductRepository(db).get_for_update(product_id)
+    if p is None:
+        raise NotFound("Product not found.")
+    refuse_if_used("material", await usage(db, {
+        "orders": ("SELECT count(DISTINCT order_id) FROM order_items WHERE product_id = :id", {"id": p.id}),
+        "customer downloads": ("SELECT count(*) FROM entitlements WHERE product_id = :id", {"id": p.id}),
+    }), "Materials that have been ordered are kept for customers' receipts and downloads. Archive it instead to take it off the site.")
+    files = list(await db.scalars(select(ProductFile).where(ProductFile.product_id == p.id)))
+    previews = list(await db.scalars(select(Preview).where(Preview.product_id == p.id)))
+    keys = [k for f in files for k in (f.object_key, f.clean_object_key) if k]
+    keys += [pv.object_key for pv in previews if pv.object_key]
+    if p.image_object_key:
+        keys.append(p.image_object_key)
+    # files and product point at each other; unlink first (a published row must have a file, so step it out of PUBLISHED)
+    status = p.status
+    p.status, p.current_file_id = ProductStatus.ARCHIVED, None
+    await db.flush()
+    await db.execute(delete(RightsRecord).where(RightsRecord.product_id == p.id))
+    await db.execute(delete(Preview).where(Preview.product_id == p.id))
+    await db.execute(delete(ProductFile).where(ProductFile.product_id == p.id))
+    audit.record(db, action="catalogue.product_deleted", actor_id=actor_id, resource_type="product", resource_id=p.id,
+                 details={"title": p.title, "slug": p.slug, "status": status, "files": len(files)})
+    await db.delete(p)  # cart lines go with it (ON DELETE CASCADE)
+    await db.commit()
+    storage = get_storage()
+    for key in keys:  # after commit: a leftover object is harmless, a missing one for a live row is not
+        try:
+            await storage.delete(key)
+        except Exception:  # noqa: BLE001
+            _log.warning("product_object_delete_failed", product_id=str(product_id))
 
 
 async def restore_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID) -> Product:
@@ -468,7 +598,7 @@ async def upload_file(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UU
     return f
 
 
-async def publish_file(db: AsyncSession, actor_id: uuid.UUID, file_id: uuid.UUID) -> ProductFile:
+async def publish_file(db: AsyncSession, actor_id: uuid.UUID, file_id: uuid.UUID, *, direct: bool = False) -> ProductFile:
     files = ProductFileRepository(db)
     f = await files.get_for_update(file_id)
     if f is None:
@@ -478,19 +608,13 @@ async def publish_file(db: AsyncSession, actor_id: uuid.UUID, file_id: uuid.UUID
     if f.status != FileStatus.READY or f.scan_status != ScanStatus.CLEAN or not f.clean_object_key:
         raise Conflict("File has not passed security validation.", code="FILE_NOT_READY",
                        details={"status": f.status, "scan_status": f.scan_status})
+    if direct:
+        await _self_certify_rights(db, actor_id, f.product_id)
+        await db.flush()
     if await approved_rights(db, f.product_id) is None:
         raise Conflict("Distribution rights must be approved first.", code="RIGHTS_NOT_APPROVED")
     p = await ProductRepository(db).get_for_update(f.product_id)
-    if p.current_file_id and p.current_file_id != f.id:
-        prev = await files.get(p.current_file_id)
-        if prev is not None:
-            prev.status = FileStatus.SUPERSEDED
-    f.status = FileStatus.PUBLISHED
-    f.approved_by = actor_id
-    f.published_at = utcnow()
-    p.current_file_id = f.id
-    audit.record(db, action="catalogue.file_published", actor_id=actor_id, resource_type="product_file", resource_id=f.id,
-                 details={"product_id": str(p.id), "version": f.version})
+    await _activate_file(db, actor_id, p, f)
     await db.commit()
     return f
 
@@ -591,11 +715,12 @@ async def submit_rights(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.
     return r
 
 
-async def review_rights(db: AsyncSession, actor_id: uuid.UUID, rights_id: uuid.UUID, decision: str, note: str | None) -> RightsRecord:
+async def review_rights(db: AsyncSession, actor_id: uuid.UUID, rights_id: uuid.UUID, decision: str, note: str | None,
+                        *, direct: bool = False) -> RightsRecord:
     r = await RightsRepository(db).get_for_update(rights_id)
     if r is None:
         raise NotFound("Rights record not found.")
-    if r.submitted_by == actor_id and decision == RightsStatus.APPROVED:
+    if r.submitted_by == actor_id and decision == RightsStatus.APPROVED and not direct:
         raise Forbidden("Rights evidence must be approved by a different person.", code="MAKER_CHECKER")
     if decision in (RightsStatus.APPROVED, RightsStatus.REJECTED) and r.status != RightsStatus.PENDING:
         raise Conflict("Rights record already reviewed.", code="ALREADY_REVIEWED")

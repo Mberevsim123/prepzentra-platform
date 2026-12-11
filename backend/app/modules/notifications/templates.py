@@ -26,7 +26,35 @@ def _wrap(title: str, paragraphs: list[str], action: tuple[str, str] | None = No
 
 
 def _naira(kobo: int) -> str:
-    return f"₦{kobo / 100:,.2f}"
+    from app.core.formatting import naira
+
+    return naira(kobo)
+
+
+_SMS_SECURITY = {
+    "account_locked": "your account was locked after repeated failed sign-ins",
+    "mfa_enabled": "two-factor authentication was turned on",
+    "mfa_reset_by_staff": "your two-factor authentication was reset by support",
+    "roles_changed": "your account permissions were changed",
+    "super_admin_signin": "the super admin account was just signed in to",
+}
+
+
+def render_sms(template: str, ctx: dict[str, Any]) -> str:
+    """Short plain-text SMS (one 160-character segment where possible). Never includes tokens or one-time links."""
+    brand = settings.SELLER_NAME
+    if template == "payment_confirmation":
+        return (f"{brand}: payment of {_naira(ctx['amount_kobo'])} for order {ctx['order_reference']} confirmed. "
+                "Your materials are in My Library.")
+    if template == "refund_status":
+        return (f"{brand}: your refund of {_naira(ctx['amount_kobo'])} for order {ctx['order_reference']} is "
+                f"{ctx['status'].lower()}.")
+    if template == "password_changed":
+        return f"{brand}: your password was just changed. Not you? Reset it now and contact support."
+    if template == "security_alert":
+        what = _SMS_SECURITY.get(ctx.get("reason") or "", "a security change was made to your account")
+        return f"{brand} security notice: {what}. Not you? Reset your password and contact support."
+    raise ValueError(f"unknown SMS template {template}")
 
 
 def render(template: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
@@ -53,6 +81,9 @@ def render(template: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
             "account_locked": "Your account was temporarily locked after repeated failed sign-in attempts.",
             "mfa_enabled": "Two-factor authentication was enabled on your account.",
             "roles_changed": "Your account permissions were changed by an administrator.",
+            "mfa_reset_by_staff": "Two-factor authentication on your account was reset by our support team.",
+            "super_admin_signin": "Someone signed in to the super administrator account"
+                                  + (f" from IP address {ctx['ip']}." if ctx.get("ip") else "."),
         }
         subject = "Security notice for your PrepZendra account"
         text, html = _wrap("Security notice", [reasons.get(ctx.get("reason", ""), "A security-relevant change occurred."),
@@ -80,6 +111,15 @@ def render(template: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
     elif template == "finance_alert":
         subject = f"[Finance alert] {ctx['kind']}"
         text, html = _wrap("Reconciliation required", [f"Case {ctx['case_id']}: {ctx['kind']}.", ctx.get("summary", "")])
+    elif template == "agent_report":
+        subject = f"PrepZentra agent: {str(ctx.get('subject') or 'report')[:120]}"
+        body = [p for p in str(ctx.get("body") or "").split("\n") if p.strip()][:60]
+        text, html = _wrap(str(ctx.get("subject") or "Agent report")[:120], body or ["(no content)"],
+                           ("Open the task", f"{fe}/admin/agents/tasks/{ctx['task_id']}"))
+    elif template == "agent_alert":
+        subject = f"PrepZentra agents alert: {str(ctx.get('type') or 'alert')}"
+        text, html = _wrap("Agent alert", [str(ctx.get("message") or ""), "Review it in the admin console."],
+                           ("Open AI agents", f"{fe}/admin/agents"))
     else:
         raise ValueError(f"unknown template {template}")
     return subject, text, html

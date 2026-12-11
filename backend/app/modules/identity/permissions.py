@@ -46,6 +46,12 @@ PERMISSIONS: dict[str, str] = {
     "support.manage": "Handle support requests",
     "operations.manage": "Manage outbox, failed events and operations",
     "ai.use": "Use internal AI tooling",
+    # agents (docs/agents.md)
+    "agents.read": "View agents, all agent tasks, usage and provider status",
+    "agents.run": "Start agent tasks and view own tasks",
+    "agents.approve": "Approve or reject agent actions awaiting human approval",
+    "agents.manage": "Activate agents and operate the agent kill switch",
+    "assistant.use": "Ask the PrepZentra assistant about own orders and the catalogue",
 }
 
 CUSTOMER_PERMISSIONS = {
@@ -55,7 +61,10 @@ CUSTOMER_PERMISSIONS = {
     "payments.read_own",
     "receipts.read_own",
     "downloads.redeem",
+    "assistant.use",
 }
+
+SUPER_ADMIN = "super_admin"
 
 ROLES: dict[str, dict] = {
     "customer": {
@@ -67,14 +76,14 @@ ROLES: dict[str, dict] = {
         "description": "Create and edit draft content",
         "privileged": True,
         "permissions": ["admin.access", "products.read", "products.create", "products.update", "jobs.create",
-                        "pages.manage"],
+                        "pages.manage", "agents.run"],
     },
     "publisher": {
         "description": "Approve and publish content",
         "privileged": True,
         "permissions": [
             "admin.access", "products.read", "products.update", "products.publish", "jobs.create", "jobs.publish",
-            "pages.manage", "pages.publish", "catalogue.manage",
+            "pages.manage", "pages.publish", "catalogue.manage", "agents.run", "agents.approve",
         ],
     },
     "finance_officer": {
@@ -100,11 +109,19 @@ ROLES: dict[str, dict] = {
             "admin.access", "products.read", "catalogue.manage", "users.read", "users.manage", "users.security",
             "roles.assign", "privacy.manage", "operations.manage", "support.manage", "entitlements.read",
             "entitlements.manage", "notifications.read", "receipts.manage", "reports.read", "ai.use",
+            "agents.read", "agents.run", "agents.approve", "agents.manage",
         ],
     },
     "audit_reader": {
         "description": "Access authorised audit records",
         "privileged": True,
         "permissions": ["admin.access", "audit.read"],
+    },
+    # Owner account: every permission. Only a super administrator can grant, remove or act on this role
+    # (identity.service._guard_super_admin), so administrators cannot escalate themselves through roles.assign.
+    SUPER_ADMIN: {
+        "description": "Full platform access (owner account)",
+        "privileged": True,
+        "permissions": sorted(PERMISSIONS),
     },
 }

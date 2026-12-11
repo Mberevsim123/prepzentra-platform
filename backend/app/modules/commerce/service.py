@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import secrets
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.deletion import refuse_if_used, usage
 from app.core.exceptions import BadRequest, Conflict, NotFound
 from app.core.schemas import PageParams
 from app.core.text import plain_text
@@ -223,9 +224,19 @@ async def cart_out(db: AsyncSession, cart: Cart, user_id: uuid.UUID) -> CartOut:
 
 
 # ------------------------------------------------------------------------------------------- checkout
-def _order_reference() -> str:
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    return f"PZ-{utcnow():%y%m%d}-{''.join(secrets.choice(alphabet) for _ in range(8))}"
+ORDER_REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I: easy to read out and type
+
+
+async def _order_reference(db: AsyncSession) -> str:
+    """PZ and 6 random letters/digits, 8 characters in all (e.g. PZ7K3M9Q): ~1 billion combinations, checked for
+    uniqueness here and enforced by the unique index."""
+    import secrets
+
+    for _ in range(12):
+        ref = "PZ" + "".join(secrets.choice(ORDER_REF_ALPHABET) for _ in range(6))
+        if not await db.scalar(select(Order.id).where(Order.order_reference == ref)):
+            return ref
+    raise Conflict("Please try again.", code="REFERENCE_UNAVAILABLE")
 
 
 async def checkout(db: AsyncSession, user: Any, expected_total_kobo: int | None) -> Order:
@@ -258,7 +269,7 @@ async def checkout(db: AsyncSession, user: Any, expected_total_kobo: int | None)
     applied = discount if discount and pricing.discount_kobo else None
     orders = OrderRepository(db)
     order = await orders.add_and_flush(Order(
-        user_id=user.id, order_reference=_order_reference(), status=OrderStatus.PENDING_PAYMENT,
+        user_id=user.id, order_reference=await _order_reference(db), status=OrderStatus.PENDING_PAYMENT,
         subtotal_kobo=pricing.subtotal_kobo, discount_kobo=pricing.discount_kobo, total_kobo=pricing.total_kobo,
         currency=settings.CURRENCY, discount_id=applied.id if applied else None,
         discount_code_snapshot=applied.code if applied else None, buyer_email_snapshot=user.email,
@@ -400,6 +411,11 @@ async def order_status_counts(db: AsyncSession, since: Any) -> dict[str, int]:
     return await OrderRepository(db).status_counts_since(since)
 
 
+async def sales_breakdown(db: AsyncSession, since: Any) -> dict[str, list[dict[str, Any]]]:
+    repo = OrderRepository(db)
+    return {"top_products": await repo.sales_by_product_since(since), "by_category": await repo.sales_by_category_since(since)}
+
+
 async def orders_for_export(db: AsyncSession, user_id: uuid.UUID) -> list[Order]:
     return await OrderRepository(db).for_user(user_id)
 
@@ -425,6 +441,20 @@ async def create_discount(db: AsyncSession, actor_id: uuid.UUID, data: dict[str,
                  resource_id=d.id, details={"code": d.code, "kind": d.kind, "value": d.value})
     await db.commit()
     return d
+
+
+async def delete_discount(db: AsyncSession, actor_id: uuid.UUID, discount_id: uuid.UUID) -> None:
+    d = await DiscountRepository(db).get_for_update(discount_id)
+    if d is None:
+        raise NotFound("Discount not found.")
+    refuse_if_used("discount code", await usage(db, {
+        "orders": ("SELECT count(*) FROM orders WHERE discount_id = :id", {"id": d.id}),
+        "redemptions": ("SELECT count(*) FROM discount_redemptions WHERE discount_id = :id", {"id": d.id}),
+    }), "Codes that have been used are kept for order records. Switch it off (set it to inactive) instead.")
+    audit.record(db, action="commerce.discount_deleted", actor_id=actor_id, resource_type="discount", resource_id=d.id,
+                 details={"code": d.code})
+    await db.delete(d)
+    await db.commit()
 
 
 async def update_discount(db: AsyncSession, actor_id: uuid.UUID, discount_id: uuid.UUID, changes: dict[str, Any]) -> Discount:

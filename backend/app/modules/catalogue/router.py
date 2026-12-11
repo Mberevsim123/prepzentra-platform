@@ -39,6 +39,7 @@ from app.modules.catalogue.schemas import (
     RightsOut,
     RightsReviewIn,
 )
+from app.modules.identity.permissions import SUPER_ADMIN
 
 router = APIRouter(tags=["catalogue"])
 admin_router = APIRouter(prefix="/admin", tags=["admin: catalogue"])
@@ -103,6 +104,11 @@ async def get_preview_file(preview_id: uuid.UUID, slug: str = Slug, db: AsyncSes
 
 
 # ============================================================================ admin taxonomy
+
+def _direct(principal: Principal) -> bool:
+    """Super admin one-step publishing (see SUPER_ADMIN_DIRECT_PUBLISH); every other role keeps maker-checker."""
+    return settings.SUPER_ADMIN_DIRECT_PUBLISH and SUPER_ADMIN in principal.roles
+
 @admin_router.get("/categories", response_model=list[CategoryOut])
 async def admin_categories(principal: Principal = Depends(require_permission("catalogue.manage")), db: AsyncSession = Depends(get_db)):
     return await service.list_all_categories(db)
@@ -185,7 +191,8 @@ async def update_product(product_id: uuid.UUID, body: ProductUpdate,
 @admin_router.post("/products/{product_id}/publish", response_model=ProductAdminOut)
 async def publish_product(product_id: uuid.UUID, principal: Principal = Depends(require_permission("products.publish")),
                     db: AsyncSession = Depends(get_db)):
-    return await service.product_out(db, await service.publish_product(db, principal.user.id, product_id), admin=True)
+    p = await service.publish_product(db, principal.user.id, product_id, direct=_direct(principal))
+    return await service.product_out(db, p, admin=True)
 
 
 @admin_router.post("/products/{product_id}/archive", response_model=ProductAdminOut)
@@ -248,7 +255,7 @@ async def get_file(file_id: uuid.UUID, principal: Principal = Depends(require_pe
 @admin_router.post("/files/{file_id}/publish", response_model=FileOut)
 async def publish_file(file_id: uuid.UUID, principal: Principal = Depends(require_permission("products.publish")),
                  db: AsyncSession = Depends(get_db)):
-    return await service.publish_file(db, principal.user.id, file_id)
+    return await service.publish_file(db, principal.user.id, file_id, direct=_direct(principal))
 
 
 @admin_router.get("/files/{file_id}/content")
@@ -289,7 +296,7 @@ async def list_rights(product_id: uuid.UUID, principal: Principal = Depends(requ
 @admin_router.post("/rights/{rights_id}/review", response_model=RightsOut)
 async def review_rights(rights_id: uuid.UUID, body: RightsReviewIn,
                   principal: Principal = Depends(require_permission("products.publish")), db: AsyncSession = Depends(get_db)):
-    return await service.review_rights(db, principal.user.id, rights_id, body.decision, body.note)
+    return await service.review_rights(db, principal.user.id, rights_id, body.decision, body.note, direct=_direct(principal))
 
 
 @admin_router.post("/products/{product_id}/previews", response_model=PreviewOut, status_code=201)
@@ -314,3 +321,27 @@ async def list_previews(product_id: uuid.UUID, principal: Principal = Depends(re
 async def withdraw_preview(preview_id: uuid.UUID, principal: Principal = Depends(require_permission("products.publish")),
                      db: AsyncSession = Depends(get_db)):
     return service.preview_out(await service.withdraw_preview(db, principal.user.id, preview_id))
+
+
+@admin_router.delete("/categories/{category_id}", status_code=204)
+async def delete_category(category_id: uuid.UUID, principal: Principal = Depends(require_permission("catalogue.manage")),
+                    db: AsyncSession = Depends(get_db)) -> None:
+    await service.delete_category(db, principal.user.id, category_id)
+
+
+@admin_router.delete("/institutions/{institution_id}", status_code=204)
+async def delete_institution(institution_id: uuid.UUID, principal: Principal = Depends(require_permission("catalogue.manage")),
+                       db: AsyncSession = Depends(get_db)) -> None:
+    await service.delete_simple(db, principal.user.id, "institution", institution_id)
+
+
+@admin_router.delete("/employers/{employer_id}", status_code=204)
+async def delete_employer(employer_id: uuid.UUID, principal: Principal = Depends(require_permission("catalogue.manage")),
+                    db: AsyncSession = Depends(get_db)) -> None:
+    await service.delete_simple(db, principal.user.id, "employer", employer_id)
+
+
+@admin_router.delete("/products/{product_id}", status_code=204)
+async def delete_product(product_id: uuid.UUID, principal: Principal = Depends(require_permission("products.publish")),
+                   db: AsyncSession = Depends(get_db)) -> None:
+    await service.delete_product(db, principal.user.id, product_id)

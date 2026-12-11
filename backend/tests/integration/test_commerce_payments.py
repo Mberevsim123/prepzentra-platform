@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 
 from sqlalchemy import func, select, text
@@ -68,6 +69,8 @@ def test_end_to_end_payment_fulfilment_and_receipt(client, mail):
     p1, p2 = catalogue(client, 2)
     c = make_customer(client)
     order, payment = pay(client, c, [p1, p2])
+    assert re.fullmatch(r"PZ[A-HJ-NP-Z2-9]{6}", order["order_reference"])  # 8 characters, starts with PZ
+    assert re.fullmatch(r"[1-9]\d{7}", payment["short_ref"]) and payment["reference"] == payment["short_ref"]
     assert payment["status"] == "PENDING" and payment["authorization_url"].startswith("https://")
     o = c.get(f"/orders/{order['id']}").json()
     assert o["status"] == "PAID" and o["paid_at"]
@@ -76,7 +79,7 @@ def test_end_to_end_payment_fulfilment_and_receipt(client, mail):
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(Entitlement)) == 2
         r = db.scalar(select(Receipt))
-        assert r.receipt_number.startswith("PZ-RCT-") and r.receipt_snapshot["total_paid_kobo"] == 500_000
+        assert re.fullmatch(r"\d{8}", r.receipt_number) and r.short_number == r.receipt_number and r.receipt_snapshot["total_paid_kobo"] == 500_000
         assert "card" not in str(r.receipt_snapshot).lower() or r.receipt_snapshot["payment_channel"] == "card"
     receipts = c.get("/me/receipts").json()
     assert receipts["total"] == 1
@@ -365,6 +368,10 @@ def test_finance_reports_and_admin_views(client):
     fin = make_staff(client, ["finance_officer"])
     rep = fin.get("/admin/reports").json()
     assert rep["paid_orders"] == 1 and rep["gross_kobo"] == 250_000
+    # business breakdowns for the dashboard charts
+    assert rep["previous"] == {"paid_orders": 0, "gross_kobo": 0, "refunded_kobo": 0, "net_kobo": 0}
+    assert [(t["product_id"], t["units"], t["revenue_kobo"]) for t in rep["top_products"]] == [(p["id"], 1, 250_000)]
+    assert sum(c["revenue_kobo"] for c in rep["by_category"]) == 250_000
     detail = fin.get(f"/admin/orders/{order['id']}").json()
     assert detail["payments"][0]["status"] == "SUCCEEDED"
     assert c.get("/admin/orders").status_code == 403
@@ -403,3 +410,67 @@ def test_orders_listing(client):
     assert c.get("/me/orders").json()["total"] == 1
     assert client.get(API + "/me/orders").status_code == 401
     _ = utcnow() + timedelta(seconds=1)
+
+
+def test_short_ids_are_eight_digits_unique_and_linked(client):
+    p1 = catalogue(client)[0]
+    c = make_customer(client)
+    order, payment = pay(client, c, [p1])
+    assert re.fullmatch(r"\d{8}", payment["short_ref"])
+    # the payment can be found by its short ID, and its receipt shows both 8-digit IDs
+    admin_view = c.get(f"/payments/{payment['id']}").json()
+    assert admin_view["short_ref"] == payment["short_ref"]
+    receipt = c.get("/me/receipts").json()["items"][0]
+    assert re.fullmatch(r"\d{8}", receipt["short_number"]) and receipt["payment_short_ref"] == payment["short_ref"]
+    assert receipt["snapshot"]["payment_reference"] == payment["short_ref"]
+    with SessionLocal() as db:
+        try:  # the receipt's short number is part of the immutable record
+            db.execute(text("UPDATE receipts SET short_number = '99999999'"))
+            db.commit()
+            raise AssertionError("should be immutable")
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            assert "immutable" in str(exc)
+        try:  # and two payments can never share a short ID
+            db.execute(text("UPDATE payments SET short_ref = '12345678'"))
+            db.execute(text("INSERT INTO payments (id, order_id, user_id, provider, reference, short_ref, amount_kobo, "
+                            "currency, status, allocated, attempt_number, refunded_kobo, created_at, updated_at) "
+                            "SELECT gen_random_uuid(), order_id, user_id, provider, 'other-ref', '12345678', amount_kobo, "
+                            "currency, 'FAILED', false, 2, 0, now(), now() FROM payments LIMIT 1"))
+            db.commit()
+            raise AssertionError("should be unique")
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            assert "uq_payments_short_ref" in str(exc)
+
+
+def test_order_references_are_short_unique_and_searchable(client):
+    from app.modules.commerce.service import _order_reference
+    from tests.db import run
+
+    async def many():
+        from app.core.database import SessionLocal as AsyncSessionLocal
+        async with AsyncSessionLocal() as db:
+            return [await _order_reference(db) for _ in range(300)]
+
+    refs = run(many())
+    assert len(set(refs)) == 300 and all(re.fullmatch(r"PZ[A-HJ-NP-Z2-9]{6}", r) for r in refs)
+    (p,) = catalogue(client)[:1]
+    c = make_customer(client)
+    order, _ = pay(client, c, [p])
+    with SessionLocal() as db:  # an order migrated from the long format stays findable by its old reference
+        db.execute(text("UPDATE orders SET legacy_reference = 'PZ-261210-3QR87FBD' WHERE id = :i"), {"i": order["id"]})
+        db.commit()
+        try:
+            db.execute(text("UPDATE orders SET order_reference = 'PZ-TOO-LONG' WHERE id = :i"), {"i": order["id"]})
+            db.commit()
+            raise AssertionError("format should be enforced")
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            assert "ck_orders_reference_format" in str(exc)
+    receipt = c.get("/me/receipts").json()["items"][0]
+    assert receipt["order_ref"] == order["order_reference"]
+    owner = make_staff(client, ["super_admin"])
+    for q in ("PZ-261210-3QR87FBD", order["order_reference"].lower()):
+        found = owner.get(f"/admin/orders?reference={q}").json()["items"]
+        assert [o["id"] for o in found] == [order["id"]]

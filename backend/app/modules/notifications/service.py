@@ -10,10 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import get_logger
 from app.core.time import utcnow
 from app.integrations.email.provider import EmailError, EmailMessage, get_email_provider
+from app.integrations.sms.provider import SmsError, SmsMessage, get_sms_provider, normalise_phone, sms_enabled
 from app.modules.audit import service as audit
 from app.modules.notifications.models import Notification, NotificationStatus
 from app.modules.notifications.repository import NotificationRepository
-from app.modules.notifications.templates import render
+from app.modules.notifications.templates import render, render_sms
 
 log = get_logger(__name__)
 
@@ -55,6 +56,50 @@ async def send_email(
             log.error("email_permanent_failure", template=template, notification_id=str(n.id))
             return n
         await db.commit()  # persist attempt count before the outbox retries
+        raise
+    n.status = NotificationStatus.SENT
+    n.provider_message_id = msg_id
+    n.sent_at = utcnow()
+    n.last_error = None
+    return n
+
+
+async def send_sms(
+    db: AsyncSession,
+    *,
+    template: str,
+    phone: str | None,
+    dedupe_key: str,
+    context: dict[str, Any],
+    user_id: uuid.UUID | None = None,
+    category: str = "transactional",
+) -> Notification | None:
+    """Text the user once per `dedupe_key`, if SMS is enabled and they have a usable mobile number.
+
+    Same guarantees as e-mail: temporary failures raise (the outbox retries; the e-mail already sent is de-duplicated),
+    permanent failures are recorded in the delivery log.
+    """
+    to = normalise_phone(phone)
+    if not sms_enabled() or to is None:
+        return None
+    repo = NotificationRepository(db)
+    await repo.ensure(dict(id=uuid.uuid4(), user_id=user_id, channel="sms", template=template, category=category,
+                     recipient=to, dedupe_key=dedupe_key, status=NotificationStatus.PENDING, attempts=0,
+                     created_at=utcnow()))
+    n = await repo.by_dedupe_key_for_update(dedupe_key)
+    if n.status in _DONE:
+        return n
+    text = render_sms(template, context)
+    n.attempts += 1
+    try:
+        msg_id = await get_sms_provider().send(SmsMessage(to=to, text=text, idempotency_key=dedupe_key))
+    except SmsError as exc:
+        n.last_error = str(exc)[:500]
+        if exc.permanent:
+            n.status = NotificationStatus.FAILED
+            log.error("sms_permanent_failure", template=template, notification_id=str(n.id))
+            return n
+        await db.commit()
         raise
     n.status = NotificationStatus.SENT
     n.provider_message_id = msg_id
@@ -106,5 +151,5 @@ async def failed_delivery_count(db: AsyncSession) -> int:
 
 
 async def erase_user(db: AsyncSession, user_id: uuid.UUID) -> int:
-    """Data-subject erasure: drop the e-mail address from the delivery log (caller commits)."""
+    """Data-subject erasure: drop the e-mail addresses and phone numbers from the delivery log (caller commits)."""
     return await NotificationRepository(db).erase_recipient(user_id, "erased")

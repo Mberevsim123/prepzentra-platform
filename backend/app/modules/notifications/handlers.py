@@ -1,4 +1,4 @@
-"""Outbox consumers that turn domain events into transactional email (plan §16.4)."""
+"""Outbox consumers that turn domain events into transactional email and SMS (plan §16.4)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from app.core.security import decrypt_field
 from app.events.models import OutboxEvent
 from app.events.outbox import handles
 from app.modules.identity import service as identity
-from app.modules.notifications.service import send_email
+from app.modules.notifications.service import send_email, send_sms
 
 _TOKEN_CONTEXT = "outbox.token"  # must match identity.service's encrypt_field context (AES-GCM AAD)
 
@@ -45,6 +45,8 @@ async def on_password_changed(db: AsyncSession, p: dict[str, Any], ev: OutboxEve
     if user:
         await send_email(db, template="password_changed", recipient=user.email, user_id=user.user_id,
                    dedupe_key=f"pwchanged:{ev.id}", context={"name": user.full_name})
+        await send_sms(db, template="password_changed", phone=user.phone, user_id=user.user_id, category="security",
+                       dedupe_key=f"sms:pwchanged:{ev.id}", context={})
 
 
 @handles("user.security_alert")
@@ -52,7 +54,10 @@ async def on_security_alert(db: AsyncSession, p: dict[str, Any], ev: OutboxEvent
     user = await _user(db, p["user_id"])
     if user:
         await send_email(db, template="security_alert", recipient=user.email, user_id=user.user_id,
-                   dedupe_key=f"secalert:{ev.id}", context={"reason": p.get("reason")})
+                   dedupe_key=f"secalert:{ev.id}", context={"reason": p.get("reason"), "ip": p.get("ip")})
+        if p.get("reason") != "registration_attempt_existing_account":  # e-mail only: don't text on others' typos
+            await send_sms(db, template="security_alert", phone=user.phone, user_id=user.user_id, category="security",
+                           dedupe_key=f"sms:secalert:{ev.id}", context={"reason": p.get("reason")})
 
 
 @handles("order.created")
@@ -71,6 +76,9 @@ async def on_payment_succeeded(db: AsyncSession, p: dict[str, Any], ev: OutboxEv
         await send_email(db, template="payment_confirmation", recipient=user.email, user_id=user.user_id,
                    dedupe_key=f"payment_ok:{p['payment_id']}",
                    context={"name": user.full_name, "order_reference": p["order_reference"], "amount_kobo": p["amount_kobo"]})
+        await send_sms(db, template="payment_confirmation", phone=user.phone, user_id=user.user_id,
+                       dedupe_key=f"sms:payment_ok:{p['payment_id']}",
+                       context={"order_reference": p["order_reference"], "amount_kobo": p["amount_kobo"]})
 
 
 @handles("receipt.generated")
@@ -98,6 +106,9 @@ async def on_refund_status(db: AsyncSession, p: dict[str, Any], ev: OutboxEvent)
         await send_email(db, template="refund_status", recipient=user.email, user_id=user.user_id,
                    dedupe_key=f"refund:{p['refund_id']}:{p['status']}",
                    context={"order_reference": p["order_reference"], "amount_kobo": p["amount_kobo"], "status": p["status"]})
+        await send_sms(db, template="refund_status", phone=user.phone, user_id=user.user_id,
+                       dedupe_key=f"sms:refund:{p['refund_id']}:{p['status']}",
+                       context={"order_reference": p["order_reference"], "amount_kobo": p["amount_kobo"], "status": p["status"]})
 
 
 @handles("payment.reconciliation_required")
@@ -105,3 +116,24 @@ async def on_reconciliation_required(db: AsyncSession, p: dict[str, Any], ev: Ou
     await send_email(db, template="finance_alert", recipient=settings.FINANCE_ALERT_EMAIL,
                dedupe_key=f"finance_alert:{p['case_id']}",
                context={"case_id": p["case_id"], "kind": p["kind"], "summary": p.get("summary", "")})
+
+
+@handles("agent.notify.requested")
+async def on_agent_notify(db: AsyncSession, p: dict[str, Any], ev: OutboxEvent) -> None:
+    """An agent's report e-mailed to the staff member who started the task (the only recipient agents can reach)."""
+    user = await _user(db, p["user_id"])
+    if user:
+        await send_email(db, template="agent_report", recipient=user.email, user_id=user.user_id,
+                         dedupe_key=f"agentnotify:{ev.id}", category="operational",
+                         context={"subject": p.get("subject"), "body": p.get("body"), "task_id": p.get("task_id")})
+
+
+@handles("system.health.degraded")
+async def on_agent_alert(db: AsyncSession, p: dict[str, Any], ev: OutboxEvent) -> None:
+    """Critical agent alerts go to everyone who can operate the agent kill switch."""
+    for uid in (p.get("notify_user_ids") or [])[:20]:
+        user = await _user(db, uid)
+        if user:
+            await send_email(db, template="agent_alert", recipient=user.email, user_id=user.user_id,
+                             dedupe_key=f"agentalert:{ev.id}:{uid}", category="operational",
+                             context={"type": p.get("type"), "message": p.get("message")})

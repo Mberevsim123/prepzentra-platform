@@ -26,6 +26,13 @@ SECURITY_HEADERS = [
 _DOCS_CSP = b"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com; frame-ancestors 'none'"
 
 
+# Anonymous catalogue reads: identical for every visitor (no session-dependent fields), so browsers and a CDN may
+# reuse them briefly. Everything else under the API (accounts, cart, admin, errors) stays `no-store`.
+_PUBLIC_CACHEABLE = re.compile(
+    r"^/(products(/[a-z0-9-]+)?|categories|institutions|employers|jobs(/[a-z0-9-]+)?|job-categories|pages/[a-z0-9-]+|search)$")
+_PUBLIC_CACHE = b"public, max-age=60, stale-while-revalidate=300"
+
+
 class RequestContextMiddleware:
     """Correlation id + security headers + structured access log, implemented as pure ASGI."""
 
@@ -61,7 +68,9 @@ class RequestContextMiddleware:
                 if settings.COOKIE_SECURE:
                     hdrs.append((b"strict-transport-security", b"max-age=63072000; includeSubDomains"))
                 if path.startswith(settings.API_PREFIX) and b"cache-control" not in existing:
-                    hdrs.append((b"cache-control", b"no-store"))
+                    public = (scope.get("method") in ("GET", "HEAD") and message["status"] == 200
+                              and _PUBLIC_CACHEABLE.match(path[len(settings.API_PREFIX):]))
+                    hdrs.append((b"cache-control", _PUBLIC_CACHE if public else b"no-store"))
                 message["headers"] = hdrs
             await send(message)
 

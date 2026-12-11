@@ -160,3 +160,21 @@ async def archive_page(page_id: uuid.UUID, principal: Principal = Depends(requir
 async def page_revisions(page_id: uuid.UUID, principal: Principal = Depends(require_permission("pages.manage")),
                    db: AsyncSession = Depends(get_db)):
     return await service.revisions(db, "page", page_id)
+
+
+@admin_router.delete("/jobs/{job_id}", status_code=204)
+async def delete_job(job_id: uuid.UUID, principal: Principal = Depends(require_permission("jobs.publish")),
+               db: AsyncSession = Depends(get_db)) -> None:
+    await service.delete_job(db, principal.user.id, job_id)
+
+
+@admin_router.delete("/job-categories/{category_id}", status_code=204)
+async def delete_job_category(category_id: uuid.UUID, principal: Principal = Depends(require_permission("jobs.publish")),
+                        db: AsyncSession = Depends(get_db)) -> None:
+    await service.delete_job_category(db, principal.user.id, category_id)
+
+
+@admin_router.delete("/pages/{page_id}", status_code=204)
+async def delete_page(page_id: uuid.UUID, principal: Principal = Depends(require_permission("pages.publish")),
+                db: AsyncSession = Depends(get_db)) -> None:
+    await service.delete_page(db, principal.user.id, page_id)

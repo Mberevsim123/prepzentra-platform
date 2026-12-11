@@ -108,7 +108,8 @@ class CsrfOut(ResponseModel):
 
 # ---------------------------------------------------------------------------------------- administration
 class RoleChangeIn(StrictModel):
-    role: Literal["customer", "editor", "publisher", "finance_officer", "support_officer", "administrator", "audit_reader"]
+    role: Literal["customer", "editor", "publisher", "finance_officer", "support_officer", "administrator", "audit_reader",
+                  "super_admin"]
     action: Literal["assign", "remove"] = "assign"
 
 

@@ -165,6 +165,12 @@ async def create_discount(body: DiscountIn, principal: Principal = Depends(requi
     return await commerce.create_discount(db, principal.user.id, body.model_dump())
 
 
+@admin_router.delete("/discounts/{discount_id}", status_code=204)
+async def delete_discount(discount_id: uuid.UUID, principal: Principal = Depends(require_permission("discounts.manage")),
+                    db: AsyncSession = Depends(get_db)) -> None:
+    await commerce.delete_discount(db, principal.user.id, discount_id)
+
+
 @admin_router.patch("/discounts/{discount_id}", response_model=DiscountOut)
 async def update_discount(discount_id: uuid.UUID, body: DiscountUpdate,
                     principal: Principal = Depends(require_permission("discounts.manage")), db: AsyncSession = Depends(get_db)):

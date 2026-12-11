@@ -42,9 +42,10 @@ from app.core.config import settings  # noqa: E402
 from app.core.database import engine as async_engine  # noqa: E402
 from app.core.redis import set_redis  # noqa: E402
 from app.integrations.email.provider import MemoryEmailProvider, set_email_provider  # noqa: E402
+from app.integrations.sms.provider import MemorySmsProvider, set_sms_provider  # noqa: E402
 from tests.db import SessionLocal, run, sync_engine  # noqa: E402
 
-KEEP_TABLES = {"roles", "permissions", "role_permissions", "alembic_version"}
+KEEP_TABLES = {"roles", "permissions", "role_permissions", "alembic_version", "agents", "agent_controls"}
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -79,10 +80,18 @@ def _clean_state():
     set_redis(fakeredis.FakeAsyncRedis())
     mail = MemoryEmailProvider()
     set_email_provider(mail)
+    set_sms_provider(MemorySmsProvider())
     from tests import helpers
 
     helpers.reset_integrations()
     yield
+
+
+@pytest.fixture
+def sms() -> MemorySmsProvider:
+    from app.integrations.sms.provider import get_sms_provider
+
+    return get_sms_provider()  # type: ignore[return-value]
 
 
 @pytest.fixture

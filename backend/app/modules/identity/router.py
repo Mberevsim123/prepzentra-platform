@@ -98,7 +98,8 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
         user=await service.user_out(db, user),
         csrf_token=csrf_token_for(str(issued.session.id)),
         mfa_required=issued.session.mfa_required,
-        mfa_enrollment_required=issued.session.privileged and not issued.session.mfa_required,
+        mfa_enrollment_required=(issued.session.privileged and not issued.session.mfa_required
+                                 and issued.session.mfa_verified_at is None),  # false for the exempt super admin
         access_token=issued.token if body.client == "api" else None,
         expires_at=issued.session.expires_at,
     )

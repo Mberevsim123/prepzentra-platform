@@ -171,7 +171,7 @@ def test_stale_initialising_payment_recovered(client):
     # process crashed after persisting the reference but before calling the provider
     with SessionLocal() as db:
         db.add(Payment(order_id=uuid.UUID(order["id"]), user_id=c.user_id, provider="paystack",
-                       reference="PZP-CRASHED-0001", amount_kobo=250_000, currency="NGN", status="INITIALISING",
+                       reference="PZP-CRASHED-0001", short_ref="10000001", amount_kobo=250_000, currency="NGN", status="INITIALISING",
                        created_at=utcnow() - timedelta(hours=1), updated_at=utcnow() - timedelta(hours=1)))
         db.commit()
     r = c.post(f"/orders/{order['id']}/payments", idem=key())

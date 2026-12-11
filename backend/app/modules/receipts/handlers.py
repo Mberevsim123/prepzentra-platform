@@ -24,9 +24,20 @@ async def generate_receipt_pdf(db: AsyncSession, p: dict[str, Any], ev: OutboxEv
         return
     r.generation_attempts += 1
     snapshot = dict(r.receipt_snapshot)  # 1. immutable snapshot
-    pdf = await run_isolated(render_receipt, snapshot)  # 2. render
     key = f"receipts/{r.user_id}/{r.id}.pdf"  # deterministic destination → retries overwrite the same object
-    await get_storage().put(key, pdf, "application/pdf")  # 3. private storage
+    try:
+        pdf = await run_isolated(render_receipt, snapshot)  # 2. render
+        await get_storage().put(key, pdf, "application/pdf")  # 3. private storage
+    except Exception as exc:
+        # Announce the failure durably (this transaction rolls back and the outbox retries the generation).
+        from app.core.database import SessionLocal
+
+        async with SessionLocal() as side:
+            await emit(side, "receipt.generation_failed",
+                       {"receipt_id": r.id, "attempt": r.generation_attempts, "error": type(exc).__name__},
+                       dedupe_key=f"receipt.generation_failed:{r.id}:{r.generation_attempts}")
+            await side.commit()
+        raise
     r.object_key = key
     r.checksum = sha256_hex(pdf)  # 4. checksum
     r.generation_status = "GENERATED"  # 5. status

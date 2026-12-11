@@ -30,6 +30,7 @@ class PaymentOut(ResponseModel):
     id: uuid.UUID
     order_id: uuid.UUID
     reference: str
+    short_ref: str  # the 8-digit payment ID shown to people
     status: str
     amount_kobo: int
     currency: str

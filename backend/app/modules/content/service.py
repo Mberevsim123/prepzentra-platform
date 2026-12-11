@@ -8,9 +8,10 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.deletion import refuse_if_used, usage
 from app.core.exceptions import BadRequest, Conflict, Forbidden, NotFound
 from app.core.schemas import PageParams
-from app.core.text import plain_text, sanitize_html, unique_slug
+from app.core.text import plain_text, sanitize_html, text_to_html, unique_slug
 from app.core.time import utcnow
 from app.events.outbox import emit
 from app.modules.audit import service as audit
@@ -52,7 +53,7 @@ def _clean_job_data(data: dict[str, Any]) -> dict[str, Any]:
         data["external_application_url"] = str(data["external_application_url"])
     for f in ("description", "eligibility", "application_instructions"):
         if f in data:
-            data[f] = sanitize_html(data[f])
+            data[f] = sanitize_html(text_to_html(data[f]))  # plain text (e.g. agent drafts) or HTML
     for f in ("title", "summary", "location", "state"):  # titles feed HTML search snippets: never store markup
         if f in data:
             data[f] = plain_text(data[f])
@@ -245,6 +246,42 @@ async def rename_job_category(db: AsyncSession, actor_id: uuid.UUID, category_id
                  resource_id=jc.id, details={"from": old, "to": jc.name})
     await db.commit()
     return jc
+
+
+async def delete_job_category(db: AsyncSession, actor_id: uuid.UUID, category_id: uuid.UUID) -> None:
+    jc = await JobCategoryRepository(db).get_for_update(category_id)
+    if jc is None:
+        raise NotFound("Job category not found.")
+    refuse_if_used("blog topic", await usage(db, {"posts": ("SELECT count(*) FROM jobs WHERE job_category_id = :id", {"id": jc.id})}),
+                   "Move those posts to another topic first.")
+    audit.record(db, action="content.job_category_deleted", actor_id=actor_id, resource_type="job_category",
+                 resource_id=jc.id, details={"name": jc.name, "slug": jc.slug})
+    await db.delete(jc)
+    await db.commit()
+
+
+async def delete_job(db: AsyncSession, actor_id: uuid.UUID, job_id: uuid.UUID) -> None:
+    """Remove a post for good. Its revision history and audit trail are kept; research findings lose the link only."""
+    job = await JobRepository(db).get_for_update(job_id)
+    if job is None:
+        raise NotFound("Job not found.")
+    audit.record(db, action="content.job_deleted", actor_id=actor_id, resource_type="job", resource_id=job.id,
+                 details={"title": job.title, "slug": job.slug, "status": job.status})
+    if job.status == ContentStatus.PUBLISHED:
+        await emit(db, "job.deleted", {"job_id": job.id, "slug": job.slug}, dedupe_key=f"job.deleted:{job.id}")
+    await db.delete(job)
+    await db.commit()
+
+
+async def delete_page(db: AsyncSession, actor_id: uuid.UUID, page_id: uuid.UUID) -> None:
+    """Remove a page for good (revision history and audit trail are kept). Legal pages fall back to the built-in text."""
+    page = await PageRepository(db).get_for_update(page_id)
+    if page is None:
+        raise NotFound("Page not found.")
+    audit.record(db, action="content.page_deleted", actor_id=actor_id, resource_type="page", resource_id=page.id,
+                 details={"title": page.title, "slug": page.slug, "status": page.status})
+    await db.delete(page)
+    await db.commit()
 
 
 # ---------------------------------------------------------------------------- scheduled tasks

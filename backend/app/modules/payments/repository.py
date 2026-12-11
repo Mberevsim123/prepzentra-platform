@@ -59,20 +59,23 @@ class PaymentRepository(Repository[Payment]):
         if status:
             stmt = stmt.where(Payment.status == status)
         if reference:
-            stmt = stmt.where(Payment.reference == reference)
+            stmt = stmt.where((Payment.reference == reference) | (Payment.short_ref == reference))
         return stmt.order_by(Payment.created_at.desc())
 
     async def for_user(self, user_id: uuid.UUID) -> list[Payment]:
         return await self.all(select(Payment).where(Payment.user_id == user_id))
 
-    async def totals_since(self, since: datetime) -> tuple[int, int, int]:
-        row = (await self.db.execute(select(func.count(Payment.id), func.coalesce(func.sum(Payment.amount_kobo), 0),
-                                     func.coalesce(func.sum(Payment.refunded_kobo), 0))
-                              .where(Payment.allocated.is_(True), Payment.verified_at >= since))).one()
+    async def totals_since(self, since: datetime, until: datetime | None = None) -> tuple[int, int, int]:
+        q = (select(func.count(Payment.id), func.coalesce(func.sum(Payment.amount_kobo), 0),
+                    func.coalesce(func.sum(Payment.refunded_kobo), 0))
+             .where(Payment.allocated.is_(True), Payment.verified_at >= since))
+        if until is not None:
+            q = q.where(Payment.verified_at < until)
+        row = (await self.db.execute(q)).one()
         return int(row[0]), int(row[1]), int(row[2])
 
     async def daily_since(self, since: datetime) -> list[Any]:
-        return list((await self.db.execute(select(func.date_trunc("day", Payment.verified_at).label("day"), func.count(Payment.id),
+        return list((await self.db.execute(select(func.date(func.timezone("Africa/Lagos", Payment.verified_at)).label("day"), func.count(Payment.id),
                                            func.sum(Payment.amount_kobo))
                                     .where(Payment.allocated.is_(True), Payment.verified_at >= since)
                                     .group_by("day").order_by("day"))).all())

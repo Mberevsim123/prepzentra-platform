@@ -31,6 +31,7 @@ from app.events.outbox import emit
 from app.modules.audit import service as audit
 from app.modules.identity.models import ResetToken, Role, User, UserStatus, VerificationToken
 from app.modules.identity.models import Session as UserSession
+from app.modules.identity.permissions import SUPER_ADMIN
 from app.modules.identity.repository import (
     MfaRepository,
     OneTimeTokenRepository,
@@ -70,11 +71,12 @@ class Contact:
     email: str
     full_name: str | None
     verified: bool = False
+    phone: str | None = None
 
 
 async def get_contact(db: AsyncSession, user_id: uuid.UUID) -> Contact | None:
     user = await UserRepository(db).get(user_id)
-    return Contact(user.id, user.email, user.full_name, user.verified_at is not None) if user else None
+    return Contact(user.id, user.email, user.full_name, user.verified_at is not None, user.phone) if user else None
 
 
 async def _role(db: AsyncSession, name: str) -> Role:
@@ -158,6 +160,22 @@ def _is_privileged(user: User) -> bool:
     return any(r.is_privileged for r in user.roles)
 
 
+def _is_super_admin(user: User) -> bool:
+    return any(r.name == SUPER_ADMIN for r in user.roles)
+
+
+async def super_admin_exists(db: AsyncSession) -> bool:
+    role = await RoleRepository(db).by_name(SUPER_ADMIN)
+    return role is not None and await RoleRepository(db).has_members(role.id)
+
+
+def _guard_super_admin(actor: User, target: User, role_name: str | None = None) -> None:
+    """Only a super administrator may grant or remove the super_admin role, or act on a super administrator's
+    account (roles, status, MFA, password reset, unlock, erasure). Stops roles.assign holders escalating."""
+    if (role_name == SUPER_ADMIN or _is_super_admin(target)) and not _is_super_admin(actor):
+        raise Forbidden("Only a super administrator can do this.", code="SUPER_ADMIN_REQUIRED")
+
+
 def session_is_live(s: UserSession) -> bool:
     now = utcnow()
     if s.revoked_at is not None or s.expires_at <= now:
@@ -185,6 +203,8 @@ async def create_session(db: AsyncSession, user: User, *, ip: str | None, user_a
                    mfa_verified: bool = False) -> IssuedSession:
     privileged = _is_privileged(user)
     factor = await MfaRepository(db).factor(user.id, confirmed_only=True)
+    if factor is None and settings.SUPER_ADMIN_MFA_EXEMPT and _is_super_admin(user):
+        mfa_verified = True  # owner exemption: the single super admin may operate without MFA
     hours = settings.PRIVILEGED_SESSION_ABSOLUTE_HOURS if privileged else settings.SESSION_ABSOLUTE_HOURS
     now = utcnow()
     token = generate_token()
@@ -240,6 +260,9 @@ async def login(db: AsyncSession, *, email: str, password: str, ip: str | None, 
     user.locked_until = None
     user.last_login_at = now
     issued = await create_session(db, user, ip=ip, user_agent=user_agent)
+    if _is_super_admin(user):
+        # Compensating control for the MFA exemption: the owner hears about every super admin sign-in.
+        await emit(db, "user.security_alert", {"user_id": user.id, "reason": "super_admin_signin", "ip": ip})
     audit.record(db, action="identity.login", actor_id=user.id, resource_type="session", resource_id=issued.session.id,
                  details={"mfa_required": issued.session.mfa_required}, ip_address=ip)
     await db.commit()
@@ -500,6 +523,10 @@ async def assign_role(db: AsyncSession, *, actor: User, user_id: uuid.UUID, role
     user = await get_user(db, user_id)
     if user.id == actor.id:
         raise Forbidden("You cannot change your own roles.", code="SELF_ROLE_CHANGE")
+    _guard_super_admin(actor, user, role_name)
+    if role_name == SUPER_ADMIN:
+        # There is exactly one super admin, created once from the CLI; it is never granted or removed through the API.
+        raise Forbidden("The super administrator role cannot be assigned or removed.", code="SUPER_ADMIN_FIXED")
     roles = RoleRepository(db)
     role = await _role(db, role_name)
     link = await roles.link(user.id, role.id)
@@ -526,6 +553,7 @@ async def set_account_status(db: AsyncSession, *, actor: User, user_id: uuid.UUI
     user = await get_user(db, user_id)
     if user.id == actor.id:
         raise Forbidden("You cannot change your own account status.", code="SELF_STATUS_CHANGE")
+    _guard_super_admin(actor, user)
     if status == UserStatus.ACTIVE and user.verified_at is None:
         status = UserStatus.PENDING_VERIFICATION
     user.status = status
@@ -557,6 +585,7 @@ async def _target(db: AsyncSession, actor: User, user_id: uuid.UUID, action: str
     user = await get_user(db, user_id)
     if user.id == actor.id:
         raise Forbidden(f"You cannot {action} your own account here.", code="SELF_ACTION")
+    _guard_super_admin(actor, user)
     return user
 
 

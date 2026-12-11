@@ -17,7 +17,12 @@ log = get_logger(__name__)
 
 
 def client_ip(request: Request) -> str:
-    # Behind the CDN/WAF the proxy sets X-Forwarded-For; uvicorn's --proxy-headers populates client.host.
+    # Prefer the edge proxy's own header when one is configured: X-Forwarded-For can carry values the client
+    # sent itself, which would let a caller dodge rate limits by inventing addresses.
+    if settings.CLIENT_IP_HEADER:
+        value = (request.headers.get(settings.CLIENT_IP_HEADER) or "").split(",")[0].strip()
+        if value:
+            return value[:64]
     return request.client.host if request.client else "unknown"
 
 

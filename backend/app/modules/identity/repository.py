@@ -68,6 +68,9 @@ class RoleRepository(Repository[Role]):
     def add_link(self, user_id: uuid.UUID, role_id: uuid.UUID, assigned_by: uuid.UUID | None = None) -> None:
         self.db.add(UserRole(user_id=user_id, role_id=role_id, assigned_by=assigned_by))
 
+    async def has_members(self, role_id: uuid.UUID) -> bool:
+        return await self.db.scalar(select(UserRole.user_id).where(UserRole.role_id == role_id).limit(1)) is not None
+
 
 class SessionRepository(Repository[UserSession]):
     model = UserSession

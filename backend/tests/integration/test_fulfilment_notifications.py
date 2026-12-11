@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import uuid
 from datetime import timedelta
 
@@ -99,7 +100,7 @@ def test_download_flow_with_watermark(client, mail):
     assert r.headers["cache-control"] == "no-store, private"
     reader = PdfReader(io.BytesIO(r.content))
     text_out = "".join(pg.extract_text() for pg in reader.pages)
-    assert c.email in text_out and "Order PZ-" in text_out
+    assert c.email in text_out and re.search(r"Order PZ[A-HJ-NP-Z2-9]{6}\b", text_out)
     assert reader.metadata.get("/PrepZendraBuyer") == str(c.user_id)
     assert _entitlement(c)["downloads_used"] == 1
     assert any("ready to download" in m.subject.lower() for m in mail.outbox)
@@ -201,7 +202,7 @@ def test_receipt_pdf_generated_and_downloadable(client, mail):
     r = c.get(f"/receipts/{rec['id']}/download")
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
     txt = "".join(pg.extract_text() for pg in PdfReader(io.BytesIO(r.content)).pages)
-    assert rec["receipt_number"] in txt and "NGN 2,500.00" in txt and "not a tax invoice" in txt
+    assert rec["receipt_number"] in txt and "₦2,500.00" in txt and "WAT" in txt and "not a tax invoice" in txt
     import hashlib
 
     assert hashlib.sha256(r.content).hexdigest() == r.headers["x-content-checksum-sha256"]

@@ -29,9 +29,11 @@ class ReceiptRepository(Repository[Receipt]):
                    generation_status: str | None, receipt_number: str | None) -> Select:
         stmt = select(Receipt)
         for col, value in ((Receipt.user_id, user_id), (Receipt.order_id, order_id),
-                           (Receipt.generation_status, generation_status), (Receipt.receipt_number, receipt_number)):
+                           (Receipt.generation_status, generation_status)):
             if value is not None:
                 stmt = stmt.where(col == value)
+        if receipt_number is not None:  # either the 8-digit number or an older full receipt number
+            stmt = stmt.where((Receipt.short_number == receipt_number) | (Receipt.receipt_number == receipt_number))
         return stmt.order_by(Receipt.issued_at.desc())
 
     async def count_not_generated(self) -> int:

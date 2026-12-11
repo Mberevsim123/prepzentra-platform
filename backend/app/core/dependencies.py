@@ -16,7 +16,7 @@ from app.core.security import constant_time_equals, csrf_token_for
 from app.core.time import utcnow
 from app.modules.identity.models import Session as UserSession
 from app.modules.identity.models import User, UserStatus
-from app.modules.identity.permissions import CUSTOMER_PERMISSIONS
+from app.modules.identity.permissions import CUSTOMER_PERMISSIONS, SUPER_ADMIN
 from app.modules.identity.service import resolve_session, session_is_live  # noqa: F401  (re-export)
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -33,6 +33,11 @@ class Principal:
     @property
     def mfa_pending(self) -> bool:
         return self.session.mfa_required and self.session.mfa_verified_at is None
+
+    @property
+    def mfa_exempt(self) -> bool:
+        """The super admin signed in without MFA under SUPER_ADMIN_MFA_EXEMPT (no MFA factor on the account)."""
+        return settings.SUPER_ADMIN_MFA_EXEMPT and SUPER_ADMIN in self.roles and not self.session.mfa_required
 
     @property
     def is_privileged(self) -> bool:
@@ -138,6 +143,8 @@ def require_permission(*perms: str):
 
 
 async def require_step_up(principal: Principal = Depends(require_principal)) -> Principal:
+    if principal.mfa_exempt:
+        return principal  # no second factor exists to step up with (see SUPER_ADMIN_MFA_EXEMPT)
     s = principal.session
     window = timedelta(minutes=settings.STEP_UP_WINDOW_MINUTES)
     if s.step_up_at is None or s.step_up_at + window < utcnow():

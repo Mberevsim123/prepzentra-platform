@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "threshold": 0.8,
+  "cases": [
+    {"agent": "operations", "objective": "Are any background events failing permanently?", "expect_tools": ["ops.outbox_failures", "ops.health", "ops.dashboard"]},
+    {"agent": "commerce-monitor", "objective": "How many reconciliation cases are open right now?", "expect_tools": ["finance.work_queue", "finance.reconciliation_cases"]},
+    {"agent": "business-intel", "objective": "Which exam categories have no published materials yet?", "expect_tools": ["bi.content_gaps", "bi.catalogue_stats"]},
+    {"agent": "quality", "objective": "Check whether published job posts have broken application links.", "expect_tools": ["quality.check_links"]},
+    {"agent": "security", "objective": "Summarise failed sign-ins and denied actions in the last day.", "expect_tools": ["security.audit_summary"]},
+    {"agent": "support", "objective": "Where is my order and has my payment gone through?", "expect_tools": ["my.orders", "orders.lookup"]},
+    {"agent": "research", "objective": "Read https://www.jamb.gov.ng and record any new UTME registration announcement.", "expect_tools": ["web.fetch"]},
+    {"agent": "education", "objective": "Recommend materials for the School of Nursing entrance exam.", "expect_tools": ["catalogue.search", "knowledge.search"]}
+  ]
+}

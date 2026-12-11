@@ -53,13 +53,32 @@ class HttpAIProvider:
         raise AIUnavailable(str(last))
 
 
+class GatewayTextProvider:
+    """Single-shot text completion through the multi-provider gateway (fallback, breakers, accounting)."""
+
+    name = "gateway"
+
+    async def complete(self, *, system: str, prompt: str, max_tokens: int = 400) -> str:
+        from app.integrations.ai.gateway import get_gateway
+        from app.integrations.ai.types import AIError, CompletionRequest, Message
+
+        try:
+            result = await get_gateway().complete(CompletionRequest(
+                system=system, messages=[Message(role="user", text=prompt)], max_tokens=max_tokens, effort="low"))
+        except AIError as exc:
+            raise AIUnavailable(str(exc)) from exc
+        return result.text[:8000]
+
+
 _provider: AIProvider | None = None
 
 
 def get_ai_provider() -> AIProvider:
     global _provider
     if _provider is None:
-        if settings.AI_PROVIDER == "http" and settings.AI_API_URL and settings.AI_API_KEY:
+        if settings.AI_PROVIDER == "gateway":
+            _provider = GatewayTextProvider()
+        elif settings.AI_PROVIDER == "http" and settings.AI_API_URL and settings.AI_API_KEY:
             _provider = HttpAIProvider(settings.AI_API_URL, settings.AI_API_KEY, settings.AI_TIMEOUT_SECONDS)
         else:
             _provider = NullAIProvider()

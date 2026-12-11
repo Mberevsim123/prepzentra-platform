@@ -143,7 +143,7 @@ async def data_export(db: AsyncSession, user_id: uuid.UUID, actor_id: uuid.UUID 
                     "verified_at": u.verified_at.isoformat() if u.verified_at else None},
         "orders": _rows(await commerce.orders_for_export(db, user_id), "id", "order_reference", "status", "total_kobo",
                         "currency", "created_at", "paid_at"),
-        "payments": _rows(await payments.payments_for_export(db, user_id), "id", "reference", "status", "amount_kobo",
+        "payments": _rows(await payments.payments_for_export(db, user_id), "id", "short_ref", "reference", "status", "amount_kobo",
                           "paid_at"),
         "receipts": _rows(await receipts.receipts_for_export(db, user_id), "id", "receipt_number", "amount_kobo",
                           "issued_at"),

@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import secrets
 import uuid
 from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -67,13 +67,28 @@ def transition_payment(p: Payment, new_status: str) -> None:
     p.status = new_status
 
 
-def _payment_reference() -> str:
-    return f"PZP-{utcnow():%y%m%d}-{secrets.token_hex(8).upper()}"
+async def _payment_reference(db: AsyncSession) -> str:
+    """Exactly 8 random digits (e.g. 58392017): the payment ID people see, also sent to Paystack as the reference.
+    Unique against both the short IDs and every reference ever sent to Paystack (older ones were longer)."""
+    from app.core.formatting import digits
+
+    for _ in range(12):
+        ref = digits(8)
+        taken = await db.scalar(select(Payment.id).where((Payment.short_ref == ref) | (Payment.reference == ref)))
+        if not taken:
+            return ref
+    raise Conflict("Please try again.", code="REFERENCE_UNAVAILABLE")
+
+
+def _is_our_reference(reference: str) -> bool:
+    """References this platform sends to Paystack: 8 digits now, PZP-… before short IDs were introduced."""
+    return reference.startswith("PZP-") or (len(reference) == 8 and reference.isdigit())
 
 
 def payment_out(p: Payment) -> dict[str, Any]:
     return {
-        "id": str(p.id), "order_id": str(p.order_id), "reference": p.reference, "status": p.status,
+        "id": str(p.id), "order_id": str(p.order_id), "reference": p.reference, "short_ref": p.short_ref,
+        "status": p.status,
         "amount_kobo": p.amount_kobo, "currency": p.currency, "attempt_number": p.attempt_number,
         "authorization_url": p.authorization_url if p.status == PaymentStatus.PENDING else None,
         "access_code": p.access_code if p.status == PaymentStatus.PENDING else None,
@@ -138,9 +153,12 @@ async def finance_report(db: AsyncSession, days: int) -> dict[str, Any]:
     since = utcnow() - timedelta(days=days)
     payments = PaymentRepository(db)
     count, gross, refunded = await payments.totals_since(since)
+    p_count, p_gross, p_refunded = await payments.totals_since(since - timedelta(days=days), since)
     return {
         "period_days": days, "currency": settings.CURRENCY,
         "paid_orders": count, "gross_kobo": gross, "refunded_kobo": refunded, "net_kobo": gross - refunded,
+        "previous": {"paid_orders": p_count, "gross_kobo": p_gross, "refunded_kobo": p_refunded, "net_kobo": p_gross - p_refunded},
+        **await commerce.sales_breakdown(db, since),
         "orders_by_status": await commerce.order_status_counts(db, since),
         "open_reconciliation_cases": await CaseRepository(db).open_count(),
         "pending_refunds": await RefundRepository(db).open_count(),
@@ -267,8 +285,9 @@ async def initialise_payment(db: AsyncSession, user_id: uuid.UUID, email: str, o
     attempts = await payments.attempts(order.id)
     if attempts >= 10:
         raise Conflict("Too many payment attempts for this order.", code="PAYMENT_ATTEMPTS_EXCEEDED")
+    short_ref = await _payment_reference(db)
     payment = Payment(order_id=order.id, user_id=user_id, provider=get_payment_provider().name,
-                      reference=_payment_reference(), amount_kobo=order.total_kobo, currency=order.currency,
+                      reference=short_ref, short_ref=short_ref, amount_kobo=order.total_kobo, currency=order.currency,
                       status=PaymentStatus.INITIALISING, attempt_number=attempts + 1)
     payments.add(payment)  # flushed by the commit below so a unique-index race lands in the IntegrityError handler
     audit.record(db, action="payments.initialise", actor_id=user_id, resource_type="payment", resource_id=payment.id,
@@ -632,7 +651,7 @@ async def run_reconciliation(db: AsyncSession) -> dict[str, int]:
             continue
         p = await PaymentRepository(db).by_reference(tx.reference)
         if p is None:
-            if tx.reference.startswith("PZP-") and not await CaseRepository(db).exists_for_reference(tx.reference):
+            if _is_our_reference(tx.reference) and not await CaseRepository(db).exists_for_reference(tx.reference):
                 await _open_case(db, kind="UNKNOWN_REFERENCE", payment=None, provider_reference=tx.reference,
                            details={"amount": tx.amount_kobo})
                 await db.commit()
@@ -652,7 +671,9 @@ async def run_reconciliation(db: AsyncSession) -> dict[str, int]:
 
 # ===================================================================================== refunds
 def _refund_reference() -> str:
-    return f"PZR-{utcnow():%y%m%d}-{secrets.token_hex(6).upper()}"
+    from app.core.formatting import digits
+
+    return f"PZR-{digits(12)}"  # refund reference, same style as payment IDs
 
 
 def refund_out(r: Refund) -> dict[str, Any]:

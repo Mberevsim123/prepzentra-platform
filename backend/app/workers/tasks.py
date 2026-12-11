@@ -76,6 +76,44 @@ async def purge_expired_tokens() -> int:
         return await _purge(db)
 
 
+async def run_agent_tasks() -> int:
+    from app.modules.agents.orchestrator import run_due
+
+    return await run_due()
+
+
+async def maintain_agent_tasks() -> dict[str, int]:
+    from app.modules.agents.orchestrator import maintain
+
+    return await maintain()
+
+
+async def run_agent_schedules() -> int:
+    from app.modules.agents.orchestrator import run_schedules
+
+    return await run_schedules()
+
+
+async def purge_agent_data() -> dict[str, int]:
+    from app.modules.agents.orchestrator import purge
+
+    return await purge()
+
+
+async def monitor_research_sources() -> dict[str, int]:
+    from app.modules.agents.research import monitor_sources
+
+    async with SessionLocal() as db:
+        return await monitor_sources(db)
+
+
+async def expire_research_findings() -> int:
+    from app.modules.agents.research import expire_findings
+
+    async with SessionLocal() as db:
+        return await expire_findings(db)
+
+
 SCHEDULE: dict[str, tuple[float, Job]] = {
     "dispatch-outbox": (5.0, dispatch_outbox),
     "reconcile-payments": (300.0, reconcile_payments),
@@ -85,6 +123,12 @@ SCHEDULE: dict[str, tuple[float, Job]] = {
     "release-expired-grants": (600.0, release_expired_grants),
     "purge-idempotency": (86400.0, purge_idempotency),
     "purge-expired-tokens": (86400.0, purge_expired_tokens),
+    "agents-run": (3.0, run_agent_tasks),          # no-op unless AGENTS_ENABLED and the kill switch is released
+    "agents-maintain": (60.0, maintain_agent_tasks),
+    "agents-schedules": (60.0, run_agent_schedules),
+    "agents-purge": (86400.0, purge_agent_data),
+    "research-monitor": (1800.0, monitor_research_sources),   # deterministic source checks (no AI)
+    "research-expire": (3600.0, expire_research_findings),
 }
 
 
