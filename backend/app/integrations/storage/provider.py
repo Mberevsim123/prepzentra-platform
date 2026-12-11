@@ -25,6 +25,10 @@ class StorageError(Exception):
     pass
 
 
+class ObjectNotFound(StorageError):
+    """The object does not exist (deleted, never written, or lost with an ephemeral disk). Retrying cannot help."""
+
+
 def _check_key(key: str) -> str:
     if not _KEY_RE.match(key) or ".." in key or key.startswith("/"):
         raise StorageError("invalid object key")
@@ -117,7 +121,7 @@ class LocalStorage:
         try:
             return self._path(key).read_bytes()
         except FileNotFoundError as exc:
-            raise StorageError("object not found") from exc
+            raise ObjectNotFound("object not found") from exc
 
     def stream(self, key: str, chunk_size: int = 65536) -> Iterator[bytes]:
         path = self._path(key)
@@ -171,6 +175,9 @@ class S3Storage:
         try:
             return self.client.get_object(Bucket=self.bucket, Key=_check_key(key))["Body"].read()
         except Exception as exc:
+            code = str(getattr(exc, "response", {}).get("Error", {}).get("Code", ""))
+            if type(exc).__name__ == "NoSuchKey" or code in ("NoSuchKey", "404", "NotFound"):
+                raise ObjectNotFound("get failed: NoSuchKey") from exc
             raise StorageError(f"get failed: {type(exc).__name__}") from exc
 
     def stream(self, key: str, chunk_size: int = 65536) -> Iterator[bytes]:

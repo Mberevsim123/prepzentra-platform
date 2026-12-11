@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import uuid
 from collections.abc import Iterable, Sequence
@@ -595,7 +596,40 @@ async def upload_file(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UU
     audit.record(db, action="catalogue.file_uploaded", actor_id=actor_id, resource_type="product_file", resource_id=f.id,
                  details={"sha256": f.sha256, "size": f.file_size, "version": version})
     await db.commit()
+    if settings.FILE_SCAN_INLINE_SECONDS > 0:
+        await _process_upload_inline(db, f.id, data)
+        await db.refresh(f)
     return f
+
+
+async def _process_upload_inline(db: AsyncSession, file_id: uuid.UUID, data: bytes) -> None:
+    """Steps 5–7 right away, with the bytes already in memory, so an admin sees READY within seconds instead of
+    waiting for the worker. Bounded by FILE_SCAN_INLINE_SECONDS: anything slower or transiently failing is left
+    QUARANTINED, and the already-committed `file.uploaded` event lets the worker finish it (it skips files that are
+    no longer QUARANTINED, so the two paths never process a file twice)."""
+    from app.modules.catalogue.handlers import (
+        scan_and_clean,  # import here: handlers imports this module's models
+    )
+
+    budget = settings.FILE_SCAN_INLINE_SECONDS
+
+    async def run() -> None:
+        stmt = (select(ProductFile).where(ProductFile.id == file_id).with_for_update(skip_locked=True)
+                .execution_options(populate_existing=True))
+        f = await db.scalar(stmt)
+        if f is None or f.status != FileStatus.QUARANTINED:
+            return  # the worker already has it (row locked) or finished it
+        await scan_and_clean(db, f, data, timeout=budget, defer_on_timeout=True)
+        await db.commit()
+
+    started = asyncio.get_running_loop().time()
+    try:
+        await asyncio.wait_for(run(), timeout=budget + 2)
+        _log.info("file_processed_inline", file_id=str(file_id),
+                 seconds=round(asyncio.get_running_loop().time() - started, 2))
+    except Exception as exc:  # noqa: BLE001 - deferring to the worker is always safe
+        await db.rollback()
+        _log.info("file_scan_deferred_to_worker", file_id=str(file_id), reason=type(exc).__name__)
 
 
 async def publish_file(db: AsyncSession, actor_id: uuid.UUID, file_id: uuid.UUID, *, direct: bool = False) -> ProductFile:

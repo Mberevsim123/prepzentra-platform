@@ -26,6 +26,7 @@ os.environ.update(
         "ARGON2_PARALLELISM": "1",
         "DB_POOL_SIZE": "20",
         "PDF_ISOLATION": "inline",
+        "FILE_SCAN_INLINE_SECONDS": "0",  # existing tests drive the worker path; inline scanning has its own tests
         "DB_MAX_OVERFLOW": "20",
         "DB_NULL_POOL": "true",
     }

@@ -251,7 +251,10 @@ export function ProductDetailSection({ id }: { id: string }) {
 
 const isSuperAdmin = (user: { roles: string[] } | null | undefined) => !!user?.roles.includes("super_admin");
 
-type Phase = "none" | "uploading" | "scanning" | "clean" | "failed" | "publishing";
+type Phase = "none" | "uploading" | "scanning" | "stalled" | "clean" | "failed" | "publishing";
+
+/** A scan normally finishes inside the upload request; past this, stop waiting and let the admin act. */
+const SCAN_STALL_MS = 45_000;
 
 /**
  * Super admin one-step publishing: attach the PDF and publish. The server still virus-scans and sanitises every
@@ -265,18 +268,25 @@ function QuickPublish({ product, onPublished }: { product: AdminProduct; onPubli
   const input = React.useRef<HTMLInputElement>(null);
   const [auto, setAuto] = React.useState(params.get("autopublish") === "1");
   const [local, setLocal] = React.useState<Phase | null>(null);
+  const [now, setNow] = React.useState(() => Date.now());
 
   const newest = files.data?.[0];
-  const scanning = !!newest && newest.status === "QUARANTINED" && (newest.scan_status === "PENDING" || newest.scan_status === "CLEAN");
+  const pending = !!newest && newest.status === "QUARANTINED" && (newest.scan_status === "PENDING" || newest.scan_status === "CLEAN");
+  const stalled = pending && now - new Date(newest.created_at).getTime() > SCAN_STALL_MS;
+  const scanning = pending && !stalled;
   const failed = !!newest && (newest.status === "REJECTED" || newest.scan_status === "INFECTED" || newest.scan_status === "ERROR");
   const clean = !!newest && newest.scan_status === "CLEAN" && (newest.status === "READY" || newest.status === "PUBLISHED");
-  const phase: Phase = local ?? (!newest ? "none" : scanning ? "scanning" : failed ? "failed" : clean ? "clean" : "none");
+  const phase: Phase = local ?? (!newest ? "none" : stalled ? "stalled" : scanning ? "scanning" : failed ? "failed" : clean ? "clean" : "none");
   const priceOk = product.price_kobo >= 5000;
 
-  // Poll while the background scan runs (it finishes in seconds).
+  // Poll while a scan is still running. Uploads are normally scanned before the upload request returns, so this
+  // only covers the rare file the background worker finishes; polling stops once the scan counts as stalled.
   React.useEffect(() => {
     if (!scanning) return;
-    const t = window.setInterval(files.reload, 2000);
+    const t = window.setInterval(() => {
+      setNow(Date.now());
+      files.reload();
+    }, 2000);
     return () => window.clearInterval(t);
   }, [scanning, files.reload]);
 
@@ -298,9 +308,13 @@ function QuickPublish({ product, onPublished }: { product: AdminProduct; onPubli
     const problem = pdfProblem(file);
     if (problem) return void toast.error(problem);
     setLocal("uploading");
-    const r = await exec("upload", () => api.uploadProductFile(product.id, file), "PDF uploaded — running the security scan…");
+    const r = await exec("upload", () => api.uploadProductFile(product.id, file));
     setLocal(null);
+    setNow(Date.now());
     if (r) {
+      if (r.status === "REJECTED") toast.error("This PDF did not pass the security scan. Upload a different copy.");
+      else if (r.status === "READY") toast.success("PDF uploaded and passed the security scan.");
+      else toast.success("PDF uploaded. Finishing the security scan…");
       setAuto(true);
       files.reload();
     }
@@ -310,7 +324,7 @@ function QuickPublish({ product, onPublished }: { product: AdminProduct; onPubli
 
   const steps = [
     { label: "Attach PDF", state: phase === "none" || phase === "uploading" ? (phase === "uploading" ? "busy" : "todo") : "done" },
-    { label: "Security scan", state: phase === "scanning" ? "busy" : phase === "failed" ? "fail" : phase === "clean" || phase === "publishing" ? "done" : "todo" },
+    { label: "Security scan", state: phase === "scanning" ? "busy" : phase === "failed" || phase === "stalled" ? "fail" : phase === "clean" || phase === "publishing" ? "done" : "todo" },
     { label: "Live on the website", state: phase === "publishing" ? "busy" : "todo" },
   ] as const;
 
@@ -324,6 +338,7 @@ function QuickPublish({ product, onPublished }: { product: AdminProduct; onPubli
             {phase === "uploading" && "Uploading your PDF…"}
             {phase === "scanning" && (auto ? "Scanning for viruses — it will publish automatically in a few seconds." : "Scanning for viruses — this takes a few seconds.")}
             {phase === "clean" && (priceOk ? "Your PDF passed the security scan. Publish when you are ready." : "Set a price of at least ₦50 (Edit) before publishing.")}
+            {phase === "stalled" && "The security scan for this PDF did not finish. Upload the PDF again, or check again in a moment."}
             {phase === "failed" && `This PDF did not pass the security scan${newest?.scan_detail ? ` (${newest.scan_detail})` : ""}. Upload a different copy.`}
             {phase === "publishing" && "Publishing…"}
           </p>
@@ -338,6 +353,11 @@ function QuickPublish({ product, onPublished }: { product: AdminProduct; onPubli
             <>
               <Button variant="outline" onClick={() => input.current?.click()}><FileUp /> Replace PDF</Button>
               <Button size="lg" onClick={() => void publish()} disabled={!priceOk}><Send /> Publish now</Button>
+            </>
+          ) : phase === "stalled" ? (
+            <>
+              <Button variant="outline" onClick={() => { setNow(Date.now()); files.reload(); }}><RefreshCw /> Check again</Button>
+              <Button size="lg" onClick={() => input.current?.click()}><FileUp /> Upload PDF again</Button>
             </>
           ) : phase === "none" || phase === "failed" ? (
             <Button size="lg" onClick={() => input.current?.click()}><FileUp /> {phase === "failed" ? "Upload another PDF" : "Upload PDF & publish"}</Button>

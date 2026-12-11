@@ -158,6 +158,9 @@ class Settings(BaseSettings):
     # Workers / outbox
     OUTBOX_BATCH_SIZE: int = 50
     OUTBOX_MAX_ATTEMPTS: int = 8
+    # Uploads are scanned and sanitised straight away inside the upload request, within this many seconds; a file
+    # that needs longer is finished by the worker. 0 = always leave it to the worker.
+    FILE_SCAN_INLINE_SECONDS: float = 5
     CELERY_BROKER_URL: str | None = None
 
     # Observability
