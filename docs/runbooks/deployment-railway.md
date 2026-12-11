@@ -99,7 +99,7 @@ as usual, and the API sees each visitor's real IP address, which the website pas
    | `CLIENT_IP_HEADER` | `X-Real-IP` |
    | `PAYMENT_PROVIDER`, `PAYSTACK_SECRET_KEY` | `paystack`, your `sk_test_…` key |
    | `STORAGE_BACKEND`, `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_REGION` | `s3` and the Bucket's credentials (Bucket → Credentials tab) |
-   | `EMAIL_PROVIDER`, `SMTP_*`, `EMAIL_FROM` | Your Gmail SMTP settings, so verification emails really arrive |
+   | `EMAIL_PROVIDER`, `EMAIL_API_FORMAT`, `EMAIL_API_URL`, `EMAIL_API_KEY`, `EMAIL_FROM` | `http`, `brevo`, `https://api.brevo.com/v3/smtp/email`, your Brevo API key, `PrepZentra <the address you verified in Brevo>`. **Railway blocks SMTP (Gmail) below the Pro plan**, so use an email API; on Pro, Gmail `SMTP_*` settings also work |
    | `AI_*`, provider keys, `AGENTS_ENABLED` | As in your local `.env` |
 
    **`web`:**

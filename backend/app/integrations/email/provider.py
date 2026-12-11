@@ -65,20 +65,33 @@ class ConsoleEmailProvider:
 
 
 class HttpEmailProvider:
-    """Generic JSON email API (compatible with Resend/Postmark-style endpoints)."""
+    """Transactional email over HTTPS: Resend-compatible APIs (default) or Brevo (`api_format="brevo"`)."""
 
-    def __init__(self, url: str, api_key: str, sender: str, timeout: float = 10.0) -> None:
+    def __init__(self, url: str, api_key: str, sender: str, timeout: float = 10.0, api_format: str = "resend") -> None:
         self.url, self.api_key, self.sender, self.timeout = url, api_key, sender, timeout
+        self.api_format = api_format
         self.client = httpx.AsyncClient(timeout=timeout)
 
+    def request(self, message: EmailMessage) -> tuple[dict, dict[str, str]]:
+        """The JSON body and headers for one message, in the configured API's format."""
+        if self.api_format == "brevo":
+            name, address = parseaddr(self.sender)
+            sender = {"email": address, **({"name": name} if name else {})}
+            body = {"sender": sender, "to": [{"email": message.to}], "subject": message.subject,
+                    "textContent": message.text, "htmlContent": message.html,
+                    "tags": [value for value in message.tags.values() if value]}
+            return body, {"api-key": self.api_key, "accept": "application/json"}
+        # Resend: tags are a list of {name, value}; names and values allow only letters, digits, _ and -.
+        tags = [{"name": k, "value": "".join(c if c.isalnum() or c in "_-" else "_" for c in v)[:256]}
+                for k, v in message.tags.items() if v]
+        body = {"from": self.sender, "to": [message.to], "subject": message.subject,
+                "text": message.text, "html": message.html, "tags": tags}
+        return body, {"Authorization": f"Bearer {self.api_key}", "Idempotency-Key": message.idempotency_key}
+
     async def send(self, message: EmailMessage) -> str:
+        body, headers = self.request(message)
         try:
-            resp = await self.client.post(
-                self.url,
-                json={"from": self.sender, "to": [message.to], "subject": message.subject,
-                      "text": message.text, "html": message.html, "tags": message.tags},
-                headers={"Authorization": f"Bearer {self.api_key}", "Idempotency-Key": message.idempotency_key},
-            )
+            resp = await self.client.post(self.url, json=body, headers=headers)
         except httpx.HTTPError as exc:
             raise EmailError(f"transport error: {type(exc).__name__}") from exc
         if resp.status_code >= 500 or resp.status_code == 429:
@@ -86,7 +99,7 @@ class HttpEmailProvider:
         if resp.status_code >= 400:
             raise EmailError(f"provider rejected message ({resp.status_code})", permanent=True)
         data = resp.json() if resp.content else {}
-        return str(data.get("id") or data.get("MessageID") or uuid.uuid4().hex)
+        return str(data.get("id") or data.get("messageId") or data.get("MessageID") or uuid.uuid4().hex)[:128]
 
 
 class SmtpEmailProvider:
@@ -151,7 +164,8 @@ def get_email_provider() -> EmailProvider:
         if settings.EMAIL_PROVIDER == "http":
             if not settings.EMAIL_API_URL or not settings.EMAIL_API_KEY:
                 raise RuntimeError("EMAIL_API_URL and EMAIL_API_KEY are required for the http email provider")
-            _provider = HttpEmailProvider(settings.EMAIL_API_URL, settings.EMAIL_API_KEY, settings.EMAIL_FROM)
+            _provider = HttpEmailProvider(settings.EMAIL_API_URL, settings.EMAIL_API_KEY, settings.EMAIL_FROM,
+                                          api_format=settings.EMAIL_API_FORMAT)
         elif settings.EMAIL_PROVIDER == "smtp":
             if not settings.SMTP_USERNAME or not settings.SMTP_PASSWORD:
                 raise RuntimeError("SMTP_USERNAME and SMTP_PASSWORD are required for the smtp email provider")

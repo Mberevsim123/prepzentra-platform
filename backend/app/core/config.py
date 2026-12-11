@@ -131,6 +131,10 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str | None = None
     EMAIL_API_URL: str | None = None
     EMAIL_API_KEY: str | None = None
+    # Request format of the HTTP email API: "resend" (Resend and compatible APIs, Bearer token) or "brevo"
+    # (Brevo transactional email, api-key header; a single verified sender address is enough, no domain needed).
+    # Use an HTTP API where the host blocks outbound SMTP (e.g. Railway below the Pro plan).
+    EMAIL_API_FORMAT: Literal["resend", "brevo"] = "resend"
     EMAIL_FROM: str = "PrepZendra <no-reply@prepzendra.ng>"
     EMAIL_WEBHOOK_SECRET: str = _INSECURE_DEFAULT
     FINANCE_ALERT_EMAIL: str = "finance@prepzendra.ng"
