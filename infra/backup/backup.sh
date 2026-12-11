@@ -8,9 +8,11 @@ mkdir -p "${BACKUP_DIR}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="${BACKUP_DIR}/prepzendra-${STAMP}.dump"
 pg_dump --format=custom --no-owner --no-privileges --file="${OUT}" "${DATABASE_URL}"
-sha256sum "${OUT}" > "${OUT}.sha256"
+# checksums name the file only (not the path), so they verify wherever the pair is copied
+checksum() { (cd "$(dirname "$1")" && sha256sum "$(basename "$1")" > "$(basename "$1").sha256"); }
+checksum "${OUT}"
 if [ -n "${BACKUP_GPG_RECIPIENT:-}" ]; then
-  gpg --batch --yes --recipient "${BACKUP_GPG_RECIPIENT}" --encrypt "${OUT}" && rm -f "${OUT}"
-  OUT="${OUT}.gpg"; sha256sum "${OUT}" > "${OUT}.sha256"
+  gpg --batch --yes --recipient "${BACKUP_GPG_RECIPIENT}" --encrypt "${OUT}" && rm -f "${OUT}" "${OUT}.sha256"
+  OUT="${OUT}.gpg"; checksum "${OUT}"
 fi
 echo "${OUT}"

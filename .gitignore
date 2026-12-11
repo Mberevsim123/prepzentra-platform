@@ -13,3 +13,8 @@ htmlcov/
 build/
 dist/
 backups/
+
+# Local environment files and backups hold secrets; only the documented examples are tracked
+.env.*
+!.env.example
+!**/.env.example

@@ -1,9 +1,10 @@
 name: ci
 
+# Quality gate for every change. Deployment (deploy.yml) runs only after this whole workflow succeeds on main.
 on:
   pull_request:
   push:
-    branches: [main, platform-hardening]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,9 +15,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  # ---------------------------------------------------------------------------------------------- backend
+  backend:
+    name: backend · lint, tests, migrations, security
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:16
@@ -34,67 +37,196 @@ jobs:
       run:
         working-directory: backend
     env:
+      APP_ENV: test
       TEST_DATABASE_URL: postgresql+psycopg://prepzendra:prepzendra@localhost:5432/prepzendra_test
-      DATABASE_URL: postgresql+psycopg://prepzendra:prepzendra@localhost:5432/prepzendra_test
+      DATABASE_URL: postgresql+psycopg://prepzendra:prepzendra@localhost:5432/prepzendra_migrations
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - name: 1. Install dependencies (locked)
+          cache-dependency-path: backend/requirements.lock
+      - name: Install dependencies (locked)
         run: pip install -r requirements.lock && pip install -e ".[dev]" --no-deps
-      - name: 2-3. Formatting and lint
+      - name: Lint
         run: ruff check app tests
-      - name: 4. Static type checking (advisory)
+      - name: Type check (advisory)
         run: mypy app || true
-      - name: 5-6. Unit, integration, security, concurrency and contract tests
-        run: pytest -o addopts="" -q --cov=app --cov-report=term-missing --cov-fail-under=80
-      - name: 7. Migration validation (upgrade → downgrade → upgrade, no drift)
+      - name: Tests (unit, integration, security, concurrency, contract) with coverage gate
+        run: pytest -o addopts="" -q -p no:warnings --cov=app --cov-report=term --cov-fail-under=80
+      - name: Agent security evaluation (prompt injection, redaction, fraud detection)
+        run: python -m app.cli agent-eval
+      - name: Migrations round-trip (upgrade → downgrade → upgrade) and model drift check
         run: |
+          PGPASSWORD=prepzendra createdb -h localhost -U prepzendra prepzendra_migrations
           alembic upgrade head
           alembic downgrade base
           alembic upgrade head
           python scripts/check_migrations.py
-      - name: 9. Static security analysis
+      - name: Production configuration guard rejects unsafe settings
+        run: |
+          # A production boot with placeholder secrets must be refused, never silently accepted.
+          if APP_ENV=production python -m app.cli check-config; then echo "unsafe production config was accepted"; exit 1; fi
+      - name: Static security analysis (bandit)
         run: pip install bandit==1.8.6 && bandit -q -r app -ll
-      - name: 10. Dependency vulnerability scan
+      - name: Dependency vulnerability scan (pip-audit)
         run: pip install pip-audit==2.9.0 && pip-audit -r requirements.lock --strict
 
+  # ---------------------------------------------------------------------------------------------- frontend
+  frontend:
+    name: frontend · typecheck and production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npm run typecheck
+      - name: Production build (standalone)
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_BASE_URL: https://api.example.ng/api/v1
+          NEXT_PUBLIC_SITE_URL: https://example.ng
+        run: npm run build
+      - name: Dependency vulnerability scan (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+  # ---------------------------------------------------------------------------------------------- secrets
   secrets:
+    name: secret scanning
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: 8. Secret scanning
-        uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
 
-  image:
+  # ---------------------------------------------------------------------------------------------- images
+  images:
+    name: images · build, scan, SBOM
     runs-on: ubuntu-24.04
-    needs: [test]
+    needs: [backend, frontend]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: backend, context: backend }
+          - { name: web, context: frontend }
+          - { name: db-backup, context: infra/backup }
     steps:
       - uses: actions/checkout@v4
-      - name: 12. Build validation
-        run: docker build -t prepzendra-backend:ci backend
-      - name: 11. Container image scan
+      - name: Build ${{ matrix.name }}
+        run: |
+          docker build -t "prepzendra-${{ matrix.name }}:ci" \
+            --build-arg NEXT_PUBLIC_API_BASE_URL=https://api.example.ng/api/v1 \
+            --build-arg NEXT_PUBLIC_SITE_URL=https://example.ng \
+            "${{ matrix.context }}"
+      - name: Container vulnerability scan (HIGH/CRITICAL with a fix available fail the build)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0 (pinned by SHA)
         with:
-          image-ref: prepzendra-backend:ci
+          image-ref: prepzendra-${{ matrix.name }}:ci
           severity: CRITICAL,HIGH
           exit-code: "1"
           ignore-unfixed: true
       - name: SBOM
         uses: anchore/sbom-action@v0
         with:
-          image: prepzendra-backend:ci
+          image: prepzendra-${{ matrix.name }}:ci
           format: spdx-json
-          output-file: sbom.spdx.json
+          output-file: sbom-${{ matrix.name }}.spdx.json
       - uses: actions/upload-artifact@v4
         with:
-          name: sbom
-          path: sbom.spdx.json
+          name: sbom-${{ matrix.name }}
+          path: sbom-${{ matrix.name }}.spdx.json
+
+  # ---------------------------------------------------------------------------------------------- production-like checks
+  container-smoke:
+    name: production-like stack · boot the real images and smoke test
+    runs-on: ubuntu-24.04
+    needs: [backend, frontend]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          docker build -t prepzendra-backend:ci backend
+          docker build -t prepzendra-web:ci --build-arg NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1 \
+            --build-arg NEXT_PUBLIC_SITE_URL=http://localhost:3000 frontend
+      - name: Start PostgreSQL and Redis
+        run: |
+          ./infra/ci/staging-like-env.sh > "$RUNNER_TEMP/ci.env"
+          docker network create pz
+          docker run -d --name db --network pz -e POSTGRES_USER=pz -e POSTGRES_PASSWORD=pz -e POSTGRES_DB=pz postgres:16
+          docker run -d --name redis --network pz redis:7
+          for i in $(seq 1 30); do docker exec db pg_isready -U pz && break; sleep 2; done
+      - name: Migrate with the release image (the same command the platform runs before each deploy)
+        run: |
+          docker run --rm --network pz --env-file "$RUNNER_TEMP/ci.env" -e SERVICE_ROLE=migrate prepzendra-backend:ci
+      - name: Start API, worker and web exactly as deployed
+        run: |
+          docker run -d --name api --network pz -p 8000:8000 --env-file "$RUNNER_TEMP/ci.env" -e SERVICE_ROLE=api prepzendra-backend:ci
+          docker run -d --name worker --network pz --env-file "$RUNNER_TEMP/ci.env" -e SERVICE_ROLE=worker prepzendra-backend:ci
+          docker run -d --name web --network host -e HOSTNAME=0.0.0.0 prepzendra-web:ci
+      - name: Smoke test
+        run: ./infra/smoke_test.sh http://localhost:8000 http://localhost:3000
+      - name: Logs on failure
+        if: failure()
+        run: for c in api worker web; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -100; echo "::endgroup::"; done
+
+  backup-drill:
+    name: backup drill · off-site backup → restore → verify
+    runs-on: ubuntu-24.04
+    needs: [backend]
+    timeout-minutes: 20
+    env:
+      AWS_ACCESS_KEY_ID: drill
+      AWS_SECRET_ACCESS_KEY: drill-secret-key
+      BACKUP_S3_BUCKET: drill
+      BACKUP_ENVIRONMENT: ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backup and backend images
+        run: |
+          docker build -t prepzendra-db-backup:ci infra/backup
+          docker build -t prepzendra-backend:ci backend
+      - name: Source database (migrated schema), scratch database and S3-compatible storage
+        run: |
+          docker network create pz
+          docker run -d --name db --network pz -e POSTGRES_USER=pz -e POSTGRES_PASSWORD=pz -e POSTGRES_DB=pz postgres:18-alpine
+          docker run -d --name s3 --network pz -e MINIO_ROOT_USER=drill -e MINIO_ROOT_PASSWORD=drill-secret-key \
+            minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          for i in $(seq 1 30); do docker exec db pg_isready -U pz && break; sleep 2; done
+          docker exec db createdb -U pz scratch
+          ./infra/ci/staging-like-env.sh > "$RUNNER_TEMP/ci.env"
+          docker run --rm --network pz --env-file "$RUNNER_TEMP/ci.env" -e SERVICE_ROLE=migrate prepzendra-backend:ci
+          docker run --rm --network pz --entrypoint sh minio/mc:RELEASE.2025-04-16T18-13-26Z -c \
+            "until mc alias set s3 http://s3:9000 drill drill-secret-key; do sleep 1; done; mc mb s3/drill"
+      - name: Throwaway encryption key pair (production uses a key whose private half stays offline)
+        run: |
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --passphrase '' --quick-gen-key "PrepZentra backup drill <drill@example.invalid>" rsa3072 encrypt never
+          { echo 'BACKUP_GPG_PUBLIC_KEY<<EOF'; gpg --armor --export; echo EOF; } >> "$GITHUB_ENV"
+          { echo 'BACKUP_GPG_PRIVATE_KEY<<EOF'; gpg --armor --export-secret-keys; echo EOF; } >> "$GITHUB_ENV"
+      - name: Off-site backup (the nightly cron job)
+        run: |
+          docker run --rm --network pz -e DATABASE_URL=postgresql://pz:pz@db:5432/pz -e BACKUP_S3_ENDPOINT=http://s3:9000 \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e BACKUP_S3_BUCKET -e BACKUP_ENVIRONMENT -e BACKUP_GPG_PUBLIC_KEY \
+            prepzendra-db-backup:ci
+      - name: Restore the latest backup into the scratch database and verify integrity
+        run: |
+          docker run --rm --network pz -e SCRATCH_DATABASE_URL=postgresql://pz:pz@db:5432/scratch -e BACKUP_S3_ENDPOINT=http://s3:9000 \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e BACKUP_S3_BUCKET -e BACKUP_ENVIRONMENT -e BACKUP_GPG_PRIVATE_KEY \
+            -e BACKUP_ALLOW_EMPTY=1 prepzendra-db-backup:ci /opt/backup/verify_offsite.sh

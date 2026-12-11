@@ -13,6 +13,7 @@
 | 0009 | Append-only audit and immutable receipt snapshots enforced by database triggers | Accepted |
 | 0010 | Provider adapters (payment, email, storage, scanning, AI) behind interfaces | Accepted |
 | 0011 | Async I/O end to end (AsyncSession, async adapters); sync only where a library or CPU work requires it | Accepted |
+| 0012 | Agents as a module: provider-neutral AI gateway, deterministic tool policy, durable task engine on the outbox | Accepted |
 
 ---
 
@@ -93,3 +94,36 @@ concurrent database work. Tests stay synchronous: `TestClient` drives the app, t
 synchronous test-only session (`tests/db.py`), and the app engine uses `DB_NULL_POOL=true` so no pooled
 connection crosses event loops. Pytest turns "coroutine was never awaited" warnings into failures. Coverage
 traces greenlets (`[tool.coverage.run] concurrency`).
+
+## ADR-0012 Multi-agent system inside the monolith
+**Context.** The owner wants goal-oriented agents (research, publishing, support, monitoring) using several AI providers
+(Anthropic, OpenAI, Gemini, Groq) without weakening the existing security model.
+**Decision.** A new `agents` module. A provider-neutral gateway (`app/integrations/ai`) uses the official `anthropic`
+SDK for Claude and REST for the others, with fallback and circuit breakers. Tools are registered centrally, with risk
+classes and required permissions. Access is decided by a deterministic policy (the intersection of user, agent, tool, task and system
+rules), never by the model. Tasks are durable rows advanced by outbox events, so they survive restarts and pause for
+human approval. Full design and threat model: `docs/agents.md`.
+**Consequences.** Agents can only do what a permitted human could do through the same services, minus anything
+the policy reserves for humans. Adding an agent or tool is data plus a registered function, not new architecture.
+
+## ADR-0013 Railway first, portable containers
+**Context.** The first hosting target is Railway; Azure or Google Cloud may follow. Railway's config-as-code file
+(`railway.json`) is deprecated, and its default `*.up.railway.app` domains are separate sites for cookies.
+**Decision.** Ship one backend image whose role is chosen by `SERVICE_ROLE` and a standalone Next.js image; configure
+Railway in its dashboard (recorded in `docs/runbooks/deployment-railway.md`); deploy from GitHub Actions with
+`railway up --ci` only after every CI gate passes, through a staging environment and an approval-protected
+production environment. Migrations run in Railway's pre-deploy command so a failed migration stops the release.
+The website and API use custom domains on one registrable domain.
+**Consequences.** Moving to Azure Container Apps or Cloud Run reuses the same images, variables and CI; only the
+final deploy step changes (`docs/runbooks/cloud-migration.md`).
+
+## ADR-0014 Backups: 3-2-1 with point-in-time recovery and an encrypted off-site copy
+**Context.** Orders, payments, receipts and audit events are financial records. Options were replication,
+snapshots, or a 3-2-1 scheme.
+**Decision.** Railway point-in-time recovery and scheduled volume backups (same provider, restore to the second),
+plus a nightly `pg_dump` encrypted to an offline-held GPG public key and stored at a different provider with
+object lock and tiered retention (14/60/400 days). CI proves the backup-restore path on every change; a weekly
+workflow restores the real latest backup and verifies it. Replication is deferred: it improves availability but
+copies mistakes instantly, so it is not a backup.
+**Consequences.** RPO of seconds for ordinary incidents and 24 hours if the provider is lost; a stolen server cannot
+read or delete backups; the dumps double as the path to another cloud.

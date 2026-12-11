@@ -1,61 +1,132 @@
 name: deploy
 
-# Feature branch → PR → CI → human review → merge → staging → acceptance → production approval (plan §21.3)
+# main → ci (every gate green) → images to GHCR → staging on Railway → smoke test → approval → production → smoke test.
+# Nothing deploys until the repository variable DEPLOY_ENABLED is 'true'. Setup: docs/runbooks/deployment-railway.md.
 on:
   workflow_run:
     workflows: [ci]
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA, tag or branch to deploy (use an older SHA to roll back)
+        default: main
+        required: true
+      skip_staging:
+        description: Skip staging and go straight to the production approval (emergency rollback only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
+
+# One deployment at a time; a newer push waits instead of cancelling a deploy that is mid-way.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  RAILWAY_CLI_VERSION: "4"  # major pin; the exact version used is printed in the log
 
 jobs:
-  build-and-push:
-    # Opt-in: nothing is built, pushed or deployed until the repository variable DEPLOY_ENABLED is 'true'
-    # (set it once the staging/production environments and their secrets exist).
-    if: ${{ vars.DEPLOY_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
+  prepare:
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-24.04
     outputs:
-      image: ${{ steps.meta.outputs.image }}
+      sha: ${{ steps.sha.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
-      - id: meta
-        run: echo "image=ghcr.io/${{ github.repository }}/backend:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Versioned images in GitHub's registry: a portable record of every release (rollback, Azure or Google Cloud later).
+  images:
+    needs: prepare
+    if: vars.PUBLISH_IMAGES == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { name: backend, context: backend }
+          - { name: db-backup, context: infra/backup }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - run: docker build -t "${{ steps.meta.outputs.image }}" backend && docker push "${{ steps.meta.outputs.image }}"
+      - name: Build and push
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.name }}"
+          docker build -t "$image:${{ needs.prepare.outputs.sha }}" "${{ matrix.context }}"
+          docker push "$image:${{ needs.prepare.outputs.sha }}"
 
   staging:
-    needs: build-and-push
+    needs: prepare
+    if: vars.STAGING_ENABLED == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.skip_staging)
     runs-on: ubuntu-24.04
-    environment: staging          # staging secrets live in the GitHub environment / secrets manager
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_WEB_URL }}
+    timeout-minutes: 40
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_ENVIRONMENT || 'staging' }}
+      RAILWAY_BACKUP_SERVICE: ${{ vars.RAILWAY_BACKUP_SERVICE }}
     steps:
       - uses: actions/checkout@v4
-      - name: Migrate and deploy to staging
-        env:
-          IMAGE: ${{ needs.build-and-push.outputs.image }}
-          DEPLOY_HOOK: ${{ secrets.STAGING_DEPLOY_HOOK }}
-        run: ./infra/deploy.sh staging "$IMAGE"
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Install the Railway CLI
+        run: npm install -g "@railway/cli@${RAILWAY_CLI_VERSION}" && railway --version
+      - name: Deploy (api first so its pre-deploy migrations run before the worker and website change)
+        run: ./infra/railway/deploy.sh
       - name: Smoke test
-        run: ./infra/smoke_test.sh "${{ vars.STAGING_BASE_URL }}"
+        run: ./infra/smoke_test.sh "${{ vars.STAGING_API_URL }}" "${{ vars.STAGING_WEB_URL }}"
 
   production:
-    needs: [build-and-push, staging]
+    needs: [prepare, staging]
+    # Runs after a green staging, or when staging is switched off / skipped for an emergency rollback.
+    if: >-
+      always() && needs.prepare.result == 'success' &&
+      (needs.staging.result == 'success' || needs.staging.result == 'skipped')
     runs-on: ubuntu-24.04
-    environment: production       # protected environment: requires Simon's approval
+    environment:
+      name: production   # protected: required reviewers approve before this job starts
+      url: ${{ vars.PRODUCTION_WEB_URL }}
+    timeout-minutes: 40
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      RAILWAY_ENVIRONMENT: ${{ vars.RAILWAY_ENVIRONMENT || 'production' }}
+      RAILWAY_BACKUP_SERVICE: ${{ vars.RAILWAY_BACKUP_SERVICE }}
     steps:
       - uses: actions/checkout@v4
-      - name: Migrate and deploy to production
-        env:
-          IMAGE: ${{ needs.build-and-push.outputs.image }}
-          DEPLOY_HOOK: ${{ secrets.PRODUCTION_DEPLOY_HOOK }}
-        run: ./infra/deploy.sh production "$IMAGE"
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Install the Railway CLI
+        run: npm install -g "@railway/cli@${RAILWAY_CLI_VERSION}" && railway --version
+      - name: Deploy
+        run: ./infra/railway/deploy.sh
       - name: Smoke test
-        run: ./infra/smoke_test.sh "${{ vars.PRODUCTION_BASE_URL }}"
+        run: ./infra/smoke_test.sh "${{ vars.PRODUCTION_API_URL }}" "${{ vars.PRODUCTION_WEB_URL }}"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Production deploy ${{ job.status }}"
+            echo "Commit: \`${{ needs.prepare.outputs.sha }}\`"
+            echo "To roll back: Actions → deploy → Run workflow with an earlier commit SHA,"
+            echo "or Railway → service → Deployments → Redeploy on the previous deployment."
+          } >> "$GITHUB_STEP_SUMMARY"

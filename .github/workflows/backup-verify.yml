@@ -1,0 +1,48 @@
+name: backup-verify
+
+# Weekly restore drill against the REAL off-site backups (copy 3 of the 3-2-1 strategy).
+# Downloads the latest encrypted dump, checks its checksum and age, decrypts it, restores it into a throwaway
+# PostgreSQL and checks the schema, row counts and the financial immutability triggers.
+# A backup that has never been restored is not a backup. Setup: docs/runbooks/backup-restore.md.
+on:
+  schedule:
+    - cron: "30 4 * * 1"   # Mondays 05:30 Nigeria time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restore-drill:
+    if: vars.BACKUP_DRILL_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: backup-drill   # holds the read-only bucket key and the backup private key
+    timeout-minutes: 45
+    services:
+      scratch:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: drill
+          POSTGRES_PASSWORD: drill
+          POSTGRES_DB: scratch
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U drill" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t prepzendra-db-backup:drill infra/backup
+      - name: Restore the latest production backup and verify it
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_READ_SECRET_ACCESS_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+          BACKUP_ENVIRONMENT: ${{ vars.BACKUP_ENVIRONMENT || 'production' }}
+          BACKUP_GPG_PRIVATE_KEY: ${{ secrets.BACKUP_GPG_PRIVATE_KEY }}
+          BACKUP_GPG_PASSPHRASE: ${{ secrets.BACKUP_GPG_PASSPHRASE }}
+        run: |
+          docker run --rm --network host \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e BACKUP_S3_ENDPOINT -e BACKUP_S3_BUCKET \
+            -e BACKUP_ENVIRONMENT -e BACKUP_GPG_PRIVATE_KEY -e BACKUP_GPG_PASSPHRASE \
+            -e SCRATCH_DATABASE_URL=postgresql://drill:drill@localhost:5432/scratch \
+            prepzendra-db-backup:drill /opt/backup/verify_offsite.sh

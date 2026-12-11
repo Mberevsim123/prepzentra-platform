@@ -1,0 +1,17 @@
+# Secret scanning (gitleaks) runs in CI on every push and pull request.
+# The allowlist covers ONLY fixtures that deliberately contain fake, non-working key shapes, used to prove the agents
+# redact secrets. Never add a path here to silence a real finding: rotate the secret and purge it instead.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake key shapes used by redaction tests and the agent security evaluation"
+paths = [
+  '''backend/evals/agents/security_v1\.json''',
+  '''backend/tests/integration/test_agents\.py''',
+  '''backend/tests/unit/test_ai_gateway\.py''',
+  '''backend/tests/unit/test_web_research\.py''',
+]
+regexes = [
+  '''sk_test_x{20,}''',  # .env.example placeholder
+]

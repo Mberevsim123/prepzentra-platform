@@ -1,0 +1,166 @@
+# Deploying to Railway
+
+How PrepZentra runs on Railway, how a change reaches production, and how to roll back.
+Backups and disaster recovery: [backup-restore.md](backup-restore.md). Moving to Azure or Google Cloud later:
+[cloud-migration.md](cloud-migration.md).
+
+## 1. How a change reaches production
+
+```
+push to main ─► ci ──────────────────────────────────────────────► deploy
+               backend   lint · tests + 80% coverage · agent         staging  ─► smoke test
+                         security eval · migrations round-trip ·        │
+                         production-guard check · bandit · pip-audit    ▼
+               frontend  typecheck · production build · npm audit    approval (GitHub "production" environment)
+               secrets   gitleaks                                       │
+               images    build backend / web / db-backup ·              ▼
+                         Trivy (HIGH/CRITICAL fail) · SBOM           production ─► smoke test
+               container-smoke  the real images boot as api, worker,
+                         web and migrate with staging guards on
+               backup-drill     backup → encrypt → S3 → restore → verify
+```
+
+* `deploy.yml` starts only when **every** `ci` job passed for a push to `main`. Pull requests run `ci` only.
+* Staging runs first; production waits for a required reviewer in the GitHub **production** environment.
+* Each Railway service also has **Wait for CI** on, so Railway itself never deploys a red commit.
+* The smoke test (`infra/smoke_test.sh`) checks API liveness and readiness, public endpoints, that `/me` refuses
+  anonymous callers, the website's security headers, and the main pages.
+
+## 2. Railway project layout (one project, two environments: `staging`, `production`)
+
+| Service | Source | Settings |
+|---|---|---|
+| `api` | `backend/` (Dockerfile) | Variable `SERVICE_ROLE=api` · **Pre-deploy command** `/app/scripts/docker-entrypoint.sh` with `SERVICE_ROLE=migrate` → see below · Health check path `/health/ready` · Public domain `api.<your-domain>` · 2+ replicas once traffic grows |
+| `worker` | `backend/` (Dockerfile) | `SERVICE_ROLE=worker` · **exactly 1 replica** (it also runs the schedules) · no public domain |
+| `web` | `frontend/` (Dockerfile) | Public domain `<your-domain>` and `www.<your-domain>` · `NEXT_PUBLIC_*` variables (they are baked in at build) |
+| `Postgres` | Railway PostgreSQL template | Point-in-time recovery **on**, volume backups **on** (backup-restore.md) |
+| `Redis` | Railway Redis template | Private network only |
+| `clamav` | Docker image `clamav/clamav:1.4` | Private network only, 3 GB memory; the API reaches it at `clamav.railway.internal:3310` |
+| `db-backup` | `infra/backup/` (Dockerfile) | **Cron schedule** `0 0 * * *` (01:00 Nigeria time) · no public domain · off-site copy (backup-restore.md) |
+
+Storage for PDFs and images: a private bucket on S3-compatible storage (Railway Buckets, Cloudflare R2 or AWS S3),
+set through `STORAGE_*`. Production refuses to start with local storage.
+
+**Pre-deploy command for `api`** (Railway → api → Settings → Deploy → Pre-deploy command):
+
+```
+sh -c "python -m app.cli check-config && alembic upgrade head && python -m app.cli seed"
+```
+
+It runs once per deploy, in its own container, before traffic moves. If it fails, the deploy stops and the
+previous version keeps serving. The `worker` service does **not** get a pre-deploy command.
+
+`railway.json` (config as code) is deprecated by Railway, so these settings live in the dashboard and in this file.
+
+### Domains: must be on the same site
+
+The login cookie is `SameSite=Lax`. The website and the API must share a registrable domain, for example
+`prepzentra.ng` and `api.prepzentra.ng`. Two `*.up.railway.app` addresses count as different sites, so sign-in will
+not work on them. Add the custom domains in Railway and create the DNS records it shows.
+
+## 3. Variables
+
+Set these on Railway, per environment. Use Railway's **reference variables** for anything Railway already knows,
+e.g. `DATABASE_URL=${{Postgres.DATABASE_URL}}` and `REDIS_URL=${{Redis.REDIS_URL}}`. Shared variables (Project →
+Settings → Shared Variables) keep `api` and `worker` identical.
+
+### `api` and `worker` (shared)
+
+| Variable | Production value |
+|---|---|
+| `APP_ENV` | `production` (staging: `staging`) |
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}`. `postgres://` URLs are converted to the psycopg driver automatically |
+| `REDIS_URL` | `${{Redis.REDIS_URL}}` |
+| `APP_SECRET_KEY`, `SESSION_SECRET`, `EMAIL_WEBHOOK_SECRET` | Each `openssl rand -hex 32`, different per environment |
+| `FIELD_ENCRYPTION_KEYS` | `k1:<openssl rand -base64 32>`. **Never change or lose it.** Rotation: secrets.md |
+| `PUBLIC_BASE_URL` | `https://api.<your-domain>` |
+| `FRONTEND_BASE_URL` | `https://<your-domain>` |
+| `ALLOWED_ORIGINS` | `https://<your-domain>,https://www.<your-domain>` |
+| `PAYMENT_CALLBACK_URL` | `https://<your-domain>/checkout/complete` |
+| `COOKIE_SECURE` | `true` |
+| `RATE_LIMIT_ENABLED` | `true` |
+| `CLIENT_IP_HEADER` | `X-Real-IP` (Railway's edge sets it; stops callers forging their address to dodge rate limits) |
+| `PAYMENT_PROVIDER`, `PAYSTACK_SECRET_KEY` | `paystack`, `sk_live_…` (staging: `sk_test_…`) |
+| `STORAGE_BACKEND`, `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_REGION` | `s3` and the bucket's details |
+| `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav.railway.internal`, `3310` |
+| `EMAIL_PROVIDER` + `SMTP_*` or `EMAIL_API_*`, `EMAIL_FROM` | `smtp` or `http` |
+| `SMS_PROVIDER`, `TERMII_*` | `termii` or `none` |
+| `SELLER_NAME`, `SELLER_ADDRESS`, `SELLER_EMAIL`, `SELLER_TAX_ID`, `FINANCE_ALERT_EMAIL` | Printed on receipts and used for alerts |
+| `AI_*`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `AGENTS_ENABLED`, `AGENT_DAILY_COST_LIMIT_USD` | As in `backend/.env.example` |
+| `MONITORING_DSN` | Error tracking (optional) |
+| `WEB_CONCURRENCY` | `api` only: `2` (raise with memory) |
+
+The `api` and `worker` services also need `SERVICE_ROLE` (`api` / `worker`). `PORT` is set by Railway.
+
+The backend refuses to start in production with a weak or default secret, insecure cookies, no field encryption, no
+rate limiting, a non-live Paystack key, local file storage, no virus scanner or a console email provider
+(`python -m app.cli check-config` shows exactly what is wrong).
+
+### `web`
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_API_BASE_URL` | `https://api.<your-domain>/api/v1` |
+| `NEXT_PUBLIC_SITE_URL` | `https://<your-domain>` |
+| `NEXT_PUBLIC_SUPPORT_EMAIL`, `_PHONE`, `_WHATSAPP`, `_SMS`, `_HOURS` | Contact details shown on the site |
+
+`NEXT_PUBLIC_*` values are compiled into the website, so changing one needs a redeploy, not just a restart.
+
+### `db-backup`
+
+See [backup-restore.md](backup-restore.md#setting-up-the-off-site-copy).
+
+## 4. GitHub settings
+
+**Environments** (Settings → Environments):
+
+| Environment | Protection | Secrets | Variables |
+|---|---|---|---|
+| `staging` | none | `RAILWAY_TOKEN` (project token for the staging environment) | `STAGING_API_URL`, `STAGING_WEB_URL` |
+| `production` | **Required reviewers** (the owner); branch `main` only | `RAILWAY_TOKEN` (project token for production) | `PRODUCTION_API_URL`, `PRODUCTION_WEB_URL` |
+| `backup-drill` | branch `main` only | `BACKUP_READ_ACCESS_KEY_ID`, `BACKUP_READ_SECRET_ACCESS_KEY`, `BACKUP_GPG_PRIVATE_KEY`, `BACKUP_GPG_PASSPHRASE` | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET` |
+
+Railway project tokens (Project → Settings → Tokens) are tied to one environment, which is why each GitHub
+environment has its own.
+
+**Repository variables** (Settings → Secrets and variables → Actions → Variables):
+
+| Variable | Meaning |
+|---|---|
+| `DEPLOY_ENABLED` | `true` turns on deployment. Until then `deploy.yml` does nothing |
+| `STAGING_ENABLED` | `true` once the staging environment exists. If not set, deploys go straight to the production approval |
+| `PUBLISH_IMAGES` | `true` to also push versioned images to GitHub Container Registry (needed for a later move to Azure or Google Cloud) |
+| `RAILWAY_BACKUP_SERVICE` | `db-backup` once that service exists, so deploys keep it up to date |
+| `BACKUP_DRILL_ENABLED` | `true` once off-site backups run, to start the weekly restore drill |
+
+**Branch protection on `main`:** require a pull request, and require the checks `backend`, `frontend`,
+`secret scanning`, `images`, `container-smoke` and `backup-drill` to pass.
+
+## 5. First deployment checklist
+
+1. Create the Railway project, `production` environment and the services in section 2; add the custom domains.
+2. Enable Postgres point-in-time recovery and volume backups (backup-restore.md).
+3. Set every variable in section 3. Run the API's pre-deploy command once by deploying.
+4. Create the first super admin: Railway → api → **Shell**: `python -m app.cli create-user you@example.com super_admin`
+   (it prompts for the password; never put a password in a Railway variable).
+5. Set the Paystack webhook to `https://api.<your-domain>/api/v1/webhooks/paystack` and the callback URL.
+6. Add the GitHub environments, secrets and variables (section 4), then set `DEPLOY_ENABLED=true`.
+7. Push to `main` (or Actions → deploy → Run workflow) and approve the production job.
+8. Archive test materials (e.g. "Paystack test pack") and change any development passwords.
+
+## 6. Rollback
+
+| Situation | Action |
+|---|---|
+| Bad release, no schema change | Railway → service → Deployments → **Redeploy** on the previous one (seconds). Do `api`, `worker` and `web` together |
+| Rebuild an older commit through the pipeline | Actions → deploy → Run workflow → `ref` = the good commit SHA (tick `skip_staging` only in an emergency) |
+| Release with a migration | Migrations are expand-then-contract, so the previous release still works on the new schema: redeploy it as above. Run `alembic downgrade` only for migrations marked reversible |
+| Data damaged | Point-in-time restore (backup-restore.md), then `python -m app.cli reconcile` to re-apply Paystack payments made since |
+
+## 7. Day-to-day
+
+* Logs: Railway → service → Logs (JSON lines with `correlation_id`; search by it from an error report).
+* Shell: Railway → service → Shell, or `railway ssh --service api`.
+* One-off commands: `python -m app.cli reconcile`, `python -m app.cli drain-outbox`, `python -m app.cli check-config`.
+* Scaling: raise `api` replicas freely. Keep `worker` at one replica; for more throughput switch to Celery
+  (`SERVICE_ROLE=celery-worker` with any number of replicas, plus exactly one `celery-beat`, and set `CELERY_BROKER_URL`).
