@@ -32,7 +32,7 @@ push to main ─► ci ───────────────────
 |---|---|---|
 | `api` | `backend/` (Dockerfile) | Variable `SERVICE_ROLE=api` · **Pre-deploy command** `/app/scripts/docker-entrypoint.sh` with `SERVICE_ROLE=migrate` → see below · Health check path `/health/ready` · Public domain `api.<your-domain>` · 2+ replicas once traffic grows |
 | `worker` | `backend/` (Dockerfile) | `SERVICE_ROLE=worker` · **exactly 1 replica** (it also runs the schedules) · no public domain |
-| `web` | `frontend/` (Dockerfile) | Public domain `<your-domain>` and `www.<your-domain>` · `NEXT_PUBLIC_*` variables (they are baked in at build) |
+| `web` | `frontend/` (Dockerfile) | Public domain (Railway address, or `<your-domain>` later) · `NEXT_PUBLIC_*` variables (baked in at build) · `API_INTERNAL_URL` (runtime) |
 | `Postgres` | Railway PostgreSQL template | Point-in-time recovery **on**, volume backups **on** (backup-restore.md) |
 | `Redis` | Railway Redis template | Private network only |
 | `clamav` | Docker image `clamav/clamav:1.4` | Private network only, 3 GB memory; the API reaches it at `clamav.railway.internal:3310` |
@@ -52,11 +52,77 @@ previous version keeps serving. The `worker` service does **not** get a pre-depl
 
 `railway.json` (config as code) is deprecated by Railway, so these settings live in the dashboard and in this file.
 
-### Domains: must be on the same site
+### Addresses: Railway addresses now, your own domain later
 
-The login cookie is `SameSite=Lax`. The website and the API must share a registrable domain, for example
-`prepzentra.ng` and `api.prepzentra.ng`. Two `*.up.railway.app` addresses count as different sites, so sign-in will
-not work on them. Add the custom domains in Railway and create the DNS records it shows.
+The login cookie is `SameSite=Lax`, so the browser only sends it when the page and the API are on the same site.
+Two `*.up.railway.app` addresses are different sites, so the website must not call the API at its own Railway address.
+Two modes solve this:
+
+| Mode | Browser calls | When |
+|---|---|---|
+| **A. Through the website** (no domain needed) | `https://<web>.up.railway.app/api/v1/...`; the website forwards to the API over Railway's private network (`frontend/src/app/api/v1/[...path]/route.ts`) | Testing now, and fine for production too |
+| **B. Own domain** | `https://api.<your-domain>/api/v1/...` directly | After you buy a domain: website `<your-domain>`, API `api.<your-domain>` |
+
+Mode A keeps every security check: cookies stay HttpOnly, Secure and first-party, CSRF and origin checks run
+as usual, and the API sees each visitor's real IP address, which the website passes on in `X-Real-IP`.
+
+## 2a. Going live on Railway addresses (mode A, step by step)
+
+1. **Create the project** and add **Postgres** and **Redis** from Railway's templates.
+2. **Add a Bucket** (Railway → New → Bucket) for uploaded PDFs and images. The API and the worker are separate
+   containers, so files must live in shared storage, not on a container's disk.
+3. **Create the `api` service** from the GitHub repo, root directory `backend`. Settings:
+   * Networking → **Generate domain** (used for health checks, the smoke test and the Paystack webhook).
+   * Deploy → Pre-deploy command: `sh -c "python -m app.cli check-config && alembic upgrade head && python -m app.cli seed"`
+   * Deploy → Health check path: `/health/ready`
+4. **Create the `worker` service** from the same repo and root `backend`, with no domain and 1 replica.
+5. **Create the `web` service** from the same repo, root directory `frontend`, then **Generate domain**. Note
+   both addresses, e.g. `prepzentra-web.up.railway.app` and `prepzentra-api.up.railway.app`.
+6. **Variables.** `WEB` below means `https://<web address>`:
+
+   **`api` and `worker`** (put the shared ones in Project → Shared Variables):
+
+   | Variable | Value |
+   |---|---|
+   | `SERVICE_ROLE` | `api` on the api service, `worker` on the worker service |
+   | `APP_ENV` | `staging` while testing (all security guards on, Paystack **test** key and console email allowed). Use `production` when you go live with real payments |
+   | `PORT` | `8000` (api only) |
+   | `BIND_HOST` | `::` (api only; Railway's private network uses IPv6) |
+   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+   | `REDIS_URL` | `${{Redis.REDIS_URL}}` |
+   | `APP_SECRET_KEY`, `SESSION_SECRET`, `EMAIL_WEBHOOK_SECRET` | Each `openssl rand -hex 32` |
+   | `FIELD_ENCRYPTION_KEYS` | `k1:` followed by `openssl rand -base64 32`. Keep it safe; never change it |
+   | `FRONTEND_BASE_URL`, `PUBLIC_BASE_URL` | `WEB` |
+   | `ALLOWED_ORIGINS` | `WEB` |
+   | `PAYMENT_CALLBACK_URL` | `WEB/checkout/complete` |
+   | `COOKIE_SECURE`, `RATE_LIMIT_ENABLED` | `true`, `true` |
+   | `CLIENT_IP_HEADER` | `X-Real-IP` |
+   | `PAYMENT_PROVIDER`, `PAYSTACK_SECRET_KEY` | `paystack`, your `sk_test_…` key |
+   | `STORAGE_BACKEND`, `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_REGION` | `s3` and the Bucket's credentials (Bucket → Credentials tab) |
+   | `EMAIL_PROVIDER`, `SMTP_*`, `EMAIL_FROM` | Your Gmail SMTP settings, so verification emails really arrive |
+   | `AI_*`, provider keys, `AGENTS_ENABLED` | As in your local `.env` |
+
+   **`web`:**
+
+   | Variable | Value |
+   |---|---|
+   | `NEXT_PUBLIC_API_BASE_URL` | `/api/v1` |
+   | `NEXT_PUBLIC_SITE_URL` | `WEB` |
+   | `API_INTERNAL_URL` | `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:8000` |
+   | `NEXT_PUBLIC_SUPPORT_*` | Your contact details |
+
+7. **Deploy** (Railway deploys on save; or push to `main` once the GitHub workflow is set up), then open `WEB`.
+8. **Create your admin account:** api service → Shell → `python -m app.cli create-user you@example.com super_admin`.
+9. **Paystack (test mode):** dashboard → Settings → API Keys & Webhooks → webhook URL
+   `https://<api address>/api/v1/webhooks/paystack` (or `WEB/api/v1/webhooks/paystack`; both reach the API).
+10. **For the deploy workflow:** set the GitHub variables `STAGING_API_URL` / `PRODUCTION_API_URL` to the API's
+    address, `STAGING_WEB_URL` / `PRODUCTION_WEB_URL` to `WEB`, and `API_VIA_WEBSITE=true` so the smoke test also
+    checks the proxy.
+
+**Switching to your own domain later:** add `<your-domain>` to `web` and `api.<your-domain>` to `api` in
+Railway, then update `FRONTEND_BASE_URL`, `PUBLIC_BASE_URL`, `ALLOWED_ORIGINS`, `PAYMENT_CALLBACK_URL` and
+`NEXT_PUBLIC_SITE_URL` to the new addresses and redeploy. You can keep mode A (simplest) or switch the website to
+`NEXT_PUBLIC_API_BASE_URL=https://api.<your-domain>/api/v1`.
 
 ## 3. Variables
 

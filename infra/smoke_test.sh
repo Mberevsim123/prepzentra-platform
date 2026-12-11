@@ -2,6 +2,7 @@
 # Post-deploy smoke test.
 # Usage: infra/smoke_test.sh <api-base-url> [web-base-url]
 #   e.g. infra/smoke_test.sh https://api.prepzentra.ng https://prepzentra.ng
+# SMOKE_PROXY=true also checks the API through the website's own /api/v1 proxy (platform-address mode).
 set -euo pipefail
 API="${1:?api base url}"
 WEB="${2:-}"
@@ -34,5 +35,11 @@ if [ -n "$WEB" ]; then
     code=$(curl -s -o /dev/null -w '%{http_code}' "${WEB}${path}")
     [ "$code" = "200" ] || { echo "expected 200 from ${path}, got ${code}"; exit 1; }
   done
+  if [ "${SMOKE_PROXY:-false}" = "true" ]; then
+    curl -fsS "${WEB}/api/v1/categories" >/dev/null || { echo "website API proxy failed"; exit 1; }
+    code=$(curl -s -o /dev/null -w '%{http_code}' "${WEB}/api/v1/me")
+    [ "$code" = "401" ] || { echo "expected 401 from ${WEB}/api/v1/me, got ${code}"; exit 1; }
+    echo "website API proxy passed"
+  fi
   echo "website smoke test passed for ${WEB}"
 fi

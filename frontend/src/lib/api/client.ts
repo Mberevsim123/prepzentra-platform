@@ -52,8 +52,22 @@ export interface RequestOptions {
   responseType?: "json" | "blob";
 }
 
+/**
+ * Base URL for API calls. In the browser a relative base ("/api/v1") resolves against the page's own origin.
+ * On the server (server components, sitemap) there is no page origin, so the server calls the API directly at
+ * API_INTERNAL_URL (a runtime, server-only variable, e.g. the platform's private-network address) when it is set.
+ */
+function apiBase(): string {
+  if (typeof window !== "undefined") return new URL(config.apiBaseUrl, window.location.origin).toString().replace(/\/$/, "");
+  const internal = process.env.API_INTERNAL_URL?.trim().replace(/\/$/, "");
+  const relative = config.apiBaseUrl.startsWith("/");
+  if (internal) return internal + (relative ? config.apiBaseUrl : new URL(config.apiBaseUrl).pathname.replace(/\/$/, ""));
+  if (relative) throw new ApiError(0, "API_NOT_CONFIGURED", "API_INTERNAL_URL must be set when NEXT_PUBLIC_API_BASE_URL is a path.");
+  return config.apiBaseUrl;
+}
+
 function buildUrl(path: string, query?: Query): string {
-  const url = new URL(config.apiBaseUrl + path);
+  const url = new URL(apiBase() + path);
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
   }

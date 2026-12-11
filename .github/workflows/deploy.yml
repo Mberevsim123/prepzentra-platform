@@ -94,7 +94,7 @@ jobs:
       - name: Deploy (api first so its pre-deploy migrations run before the worker and website change)
         run: ./infra/railway/deploy.sh
       - name: Smoke test
-        run: ./infra/smoke_test.sh "${{ vars.STAGING_API_URL }}" "${{ vars.STAGING_WEB_URL }}"
+        run: SMOKE_PROXY="${{ vars.API_VIA_WEBSITE || 'false' }}" ./infra/smoke_test.sh "${{ vars.STAGING_API_URL }}" "${{ vars.STAGING_WEB_URL }}"
 
   production:
     needs: [prepare, staging]
@@ -120,7 +120,7 @@ jobs:
       - name: Deploy
         run: ./infra/railway/deploy.sh
       - name: Smoke test
-        run: ./infra/smoke_test.sh "${{ vars.PRODUCTION_API_URL }}" "${{ vars.PRODUCTION_WEB_URL }}"
+        run: SMOKE_PROXY="${{ vars.API_VIA_WEBSITE || 'false' }}" ./infra/smoke_test.sh "${{ vars.PRODUCTION_API_URL }}" "${{ vars.PRODUCTION_WEB_URL }}"
       - name: Summary
         if: always()
         run: |

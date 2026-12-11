@@ -3,6 +3,10 @@
 const env = (value: string | undefined, fallback: string) => (value && value.trim() ? value.trim() : fallback);
 
 export const config = {
+  /**
+   * Where the browser calls the API. Either absolute (e.g. https://api.prepzentra.ng/api/v1) or a same-origin
+   * path ("/api/v1"), in which case the website proxies to the API (src/app/api/v1/[...path]/route.ts).
+   */
   apiBaseUrl: env(process.env.NEXT_PUBLIC_API_BASE_URL, "http://localhost:8000/api/v1").replace(/\/$/, ""),
   siteUrl: env(process.env.NEXT_PUBLIC_SITE_URL, "http://localhost:3000").replace(/\/$/, ""),
   siteName: "PrepZentra",

@@ -163,7 +163,8 @@ jobs:
       - name: Build images
         run: |
           docker build -t prepzendra-backend:ci backend
-          docker build -t prepzendra-web:ci --build-arg NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1 \
+          # Same mode as the Railway-address deployment: the browser calls /api/v1 on the website, which proxies.
+          docker build -t prepzendra-web:ci --build-arg NEXT_PUBLIC_API_BASE_URL=/api/v1 \
             --build-arg NEXT_PUBLIC_SITE_URL=http://localhost:3000 frontend
       - name: Start PostgreSQL and Redis
         run: |
@@ -179,9 +180,9 @@ jobs:
         run: |
           docker run -d --name api --network pz -p 8000:8000 --env-file "$RUNNER_TEMP/ci.env" -e SERVICE_ROLE=api prepzendra-backend:ci
           docker run -d --name worker --network pz --env-file "$RUNNER_TEMP/ci.env" -e SERVICE_ROLE=worker prepzendra-backend:ci
-          docker run -d --name web --network host -e HOSTNAME=0.0.0.0 prepzendra-web:ci
-      - name: Smoke test
-        run: ./infra/smoke_test.sh http://localhost:8000 http://localhost:3000
+          docker run -d --name web --network host -e HOSTNAME=0.0.0.0 -e API_INTERNAL_URL=http://127.0.0.1:8000 prepzendra-web:ci
+      - name: Smoke test (API directly and through the website's proxy)
+        run: SMOKE_PROXY=true ./infra/smoke_test.sh http://localhost:8000 http://localhost:3000
       - name: Logs on failure
         if: failure()
         run: for c in api worker web; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -100; echo "::endgroup::"; done
