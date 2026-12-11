@@ -1,0 +1,262 @@
+@import "tailwindcss";
+
+/*
+ * PrepZentra design tokens.
+ * White keeps pages calm (≈60%), midnight navy carries structure and trust (≈30%), sunrise amber marks the
+ * actions we want taken (≈10%), and emerald (Nigeria's green) marks success, progress and brand detail.
+ * Contrast (WCAG 2.2 AA): text uses navy-950 / slate-600+ on white; white text sits only on navy-800+
+ * or emerald-700+ (emerald-600 on white is below 4.5:1, so it is never used for text).
+ */
+@theme {
+  --animate-caret: caret 1.05s steps(2, start) infinite;
+  @keyframes caret {
+    to { visibility: hidden; }
+  }
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+
+  --color-navy-50: #f2f5fa;
+  --color-navy-100: #e3e9f3;
+  --color-navy-200: #c3d0e4;
+  --color-navy-300: #94a9cb;
+  --color-navy-400: #5f7aa8;
+  --color-navy-500: #3d5a8a;
+  --color-navy-600: #2b4573;
+  --color-navy-700: #1f365e;
+  --color-navy-800: #172a4b;
+  --color-navy-900: #0f1f3a;
+  --color-navy-950: #0a1528;
+  --color-navy-975: #060d1c;
+
+  /*
+   * Sunrise amber: the call-to-action colour (the "10%" in a 60-30-10 scheme: white 60, navy 30, amber 10).
+   * Conversion research finds a CTA wins by contrasting with the rest of the page, and this page is navy and
+   * green, so actions are warm. Always navy-950 text on sun-400/500 (11:1 / 9:1); sun-700+ only as text on white.
+   */
+  --color-sun-50: #fff8eb;
+  --color-sun-100: #ffefcc;
+  --color-sun-200: #ffe2a3;
+  --color-sun-300: #ffd27a;
+  --color-sun-400: #ffbe3d;
+  --color-sun-500: #f5a623;
+  --color-sun-600: #db8a0a;
+  --color-sun-700: #a86500;
+  --color-sun-800: #8a5200;
+
+  /* Champagne gold: reserved for the admin console's active state and badge (premium accent, ≥7:1 on navy-950). */
+  --color-gold-200: #f1dfa6;
+  --color-gold-300: #e6c977;
+  --color-gold-400: #d4af4f;
+  --color-gold-500: #b8923a;
+
+  --color-background: #ffffff;
+  --color-foreground: var(--color-navy-950);
+  --color-muted: var(--color-slate-50);
+  --color-muted-foreground: var(--color-slate-600);
+  --color-border: var(--color-slate-200);
+  --color-input: var(--color-slate-300);
+  --color-ring: var(--color-emerald-700);
+
+  --color-primary: var(--color-navy-900);
+  --color-primary-foreground: #ffffff;
+  --color-accent: var(--color-sun-400);
+  --color-accent-foreground: var(--color-navy-950);
+  --color-success: var(--color-emerald-700);
+  --color-warning: var(--color-amber-700);
+  --color-destructive: var(--color-red-700);
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  /* Theme-aware action colour (primary buttons) and dark navigation surface. Public site: sunrise amber + navy. */
+  --color-cta: #ffbe3d;
+  --color-cta-hover: #f5a623;
+  --color-cta-active: #db8a0a;
+  --color-cta-fg: #0a1528;
+  --color-cta-ring: #db8a0a;
+  --color-sidebar: #0a1528;
+  --color-sidebar-2: #060d1c;
+
+  --shadow-card: 0 1px 2px 0 rgb(15 31 58 / 0.06), 0 1px 3px 0 rgb(15 31 58 / 0.08);
+  --shadow-raised: 0 4px 16px -4px rgb(15 31 58 / 0.12);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+
+  /* One visible, consistent focus indicator for keyboard users (WCAG 2.4.7 / 2.4.11). */
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Long-form content (policies, descriptions, job posts) rendered from trusted, sanitised text. */
+  .prose-content {
+    color: var(--color-slate-700);
+    line-height: 1.7;
+  }
+  .prose-content h2 {
+    margin-top: 2rem;
+    margin-bottom: 0.75rem;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--color-navy-950);
+  }
+  .prose-content h3 {
+    margin-top: 1.5rem;
+    margin-bottom: 0.5rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--color-navy-950);
+  }
+  .prose-content p + p {
+    margin-top: 0.875rem;
+  }
+  .prose-content ul {
+    margin-top: 0.75rem;
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+  .prose-content li + li {
+    margin-top: 0.375rem;
+  }
+}
+
+
+/*
+ * Admin console: blue and pastel pink (wellness and beauty). Deep blue sidebar, soft pastel pink page, white cards,
+ * a clear brand blue for actions and links, pastel pink for the "you are here" marker. Applied to <html> while an
+ * admin page is open, so dialogs and drawers rendered in portals are themed too. The public site keeps its own palette.
+ */
+html.theme-adminlte {
+  --color-cta: #2a55d4;
+  --color-cta-hover: #2246b5;
+  --color-cta-active: #1d3d9e;
+  --color-cta-fg: #ffffff;
+  --color-cta-ring: #2a55d4;
+  --color-sidebar: #1f3d8f;
+  --color-sidebar-2: #162c6b;
+  --color-ring: #2a55d4;
+  --color-border: #eedfe7;
+  --color-input: #d9c9d3;
+
+  /* text and neutrals → Bootstrap greys (#212529 text, #6c757d secondary) */
+  --color-navy-50: #f8f9fa;
+  --color-navy-100: #e9ecef;
+  --color-navy-200: #dee2e6;
+  --color-navy-300: #ced4da;
+  --color-navy-400: #adb5bd;
+  --color-navy-500: #6c757d;
+  --color-navy-600: #495057;
+  --color-navy-700: #3d444b;
+  --color-navy-800: #343a40;
+  --color-navy-900: #24305a;
+  --color-navy-950: #1b2446;
+  --color-navy-975: #1d2125;
+  --color-slate-50: #fdf2f7;
+  --color-slate-100: #e9ecef;
+  --color-slate-200: #dee2e6;
+  --color-slate-300: #ced4da;
+  --color-slate-400: #adb5bd;
+  --color-slate-500: #6c757d;
+  --color-slate-600: #5d6482;
+  --color-slate-700: #464d6b;
+
+  /* semantic colours → Bootstrap 5 */
+  --color-emerald-50: #d1e7dd;
+  --color-emerald-100: #badbcc;
+  --color-emerald-200: #a3cfbb;
+  --color-emerald-300: #75b798;
+  --color-emerald-400: #479f76;
+  --color-emerald-500: #198754;
+  --color-emerald-600: #198754;
+  --color-emerald-700: #198754;
+  --color-emerald-800: #146c43;
+  --color-emerald-900: #0f5132;
+  --color-sun-50: #fff3cd;
+  --color-sun-100: #ffe69c;
+  --color-sun-200: #ffda6a;
+  --color-sun-300: #ffcd39;
+  --color-sun-400: #ffc107;
+  --color-sun-500: #ffc107;
+  --color-sun-600: #cc9a06;
+  --color-sun-700: #997404;
+  --color-sun-800: #664d03;
+  --color-amber-50: #fff3cd;
+  --color-amber-200: #ffe69c;
+  --color-amber-700: #997404;
+  --color-amber-800: #664d03;
+  --color-amber-900: #664d03;
+  --color-red-50: #f8d7da;
+  --color-red-200: #f1aeb5;
+  --color-red-600: #dc3545;
+  --color-red-700: #dc3545;
+  --color-red-800: #b02a37;
+  --color-red-900: #842029;
+
+  /* soft card elevation with a faint blush */
+  --shadow-card: 0 0 0 1px rgb(214 69 127 / 0.06), 0 1px 3px rgb(31 61 143 / 0.10), 0 6px 16px -8px rgb(214 69 127 / 0.14);
+  --shadow-raised: 0 8px 24px rgb(31 61 143 / 0.16);
+
+  /* admin-only accents */
+  --admin-blush: #fbd3e3;      /* pastel pink: active nav item, badges */
+  --admin-blush-soft: #fde8f0; /* pastel pink wash */
+  --admin-ink: #1f3d8f;        /* deep blue text on blush (8.4:1) */
+  --admin-sidebar-text: #d7def5;
+}
+
+/* Links are primary blue in AdminLTE (status text keeps its success green). */
+html.theme-adminlte a.text-emerald-800,
+html.theme-adminlte a.text-emerald-700 {
+  color: #2a55d4;
+}
+html.theme-adminlte a.text-emerald-800:hover,
+html.theme-adminlte a.text-emerald-700:hover {
+  color: #1d3d9e;
+}
+
+/* Logo accent on the blue sidebar is pastel pink rather than the public site's green. */
+html.theme-adminlte .text-emerald-300 { color: var(--admin-blush); }
