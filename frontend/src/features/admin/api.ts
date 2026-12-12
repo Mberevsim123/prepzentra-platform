@@ -323,3 +323,10 @@ export interface MediaPage extends Page<MediaItem> { summary: { covers: number; 
 export const listMedia = (q: ListQuery & { kind?: string }) => get<MediaPage>("/admin/media", q); // products.read
 /** Server paths come back as /api/v1/...; point them at the configured API base (absolute in dev, same-origin in production). */
 export const mediaUrl = (path: string) => path.replace(/^\/api\/v1/, config.apiBaseUrl);
+
+// ---- order actions (complete / grant access / revoke access)
+export interface OrderActionResult { outcome?: "verified" | "not_paid" | "manual" | string | null; granted?: number | null; revoked?: number | null; order: Order }
+export const completeOrder = (id: string, body: { manual?: boolean; note?: string }) =>
+  post<OrderActionResult>(`/admin/orders/${id}/complete`, body);
+export const grantOrderAccess = (id: string, note: string) => post<OrderActionResult>(`/admin/orders/${id}/grant-access`, { note });
+export const revokeOrderAccess = (id: string, note: string) => post<OrderActionResult>(`/admin/orders/${id}/revoke-access`, { note });

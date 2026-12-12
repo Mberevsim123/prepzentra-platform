@@ -20,7 +20,10 @@ from app.modules.payments.guards import customer_financial, staff_financial
 from app.modules.payments.idempotency import idempotency_key, run_idempotent
 from app.modules.payments.schemas import (
     CaseOut,
+    OrderAccessIn,
+    OrderActionOut,
     OrderCancelIn,
+    OrderCompleteIn,
     PaymentDetailOut,
     PaymentOut,
     RefundDecisionIn,
@@ -233,6 +236,34 @@ async def reprocess_webhook(event_id: uuid.UUID,
                       principal: Principal = Depends(staff_financial("payments.reconcile", step_up=False)),
                       db: AsyncSession = Depends(get_db)):
     return await service.reprocess_webhook_event(db, principal.user.id, event_id)
+
+
+@admin_router.post("/orders/{order_id}/complete", response_model=OrderActionOut)
+async def admin_complete_order(order_id: uuid.UUID, body: OrderCompleteIn,
+                               principal: Principal = Depends(staff_financial("orders.manage", "payments.reconcile")),
+                               db: AsyncSession = Depends(get_db)):
+    """Complete a pending order: verify with Paystack first; with `manual`, record an offline payment (super admin)."""
+    from app.modules.identity.permissions import SUPER_ADMIN
+
+    allow_manual = SUPER_ADMIN in principal.roles
+    return await service.admin_complete_order(db, principal.user.id, order_id, manual=body.manual, note=body.note,
+                                              allow_manual=allow_manual)
+
+
+@admin_router.post("/orders/{order_id}/grant-access", response_model=OrderActionOut)
+async def admin_grant_order_access(order_id: uuid.UUID, body: OrderAccessIn,
+                                   principal: Principal = Depends(staff_financial("entitlements.manage")),
+                                   db: AsyncSession = Depends(get_db)):
+    """Add the order's materials to the customer's library at no charge (the order stays unpaid)."""
+    return await service.admin_grant_order_access(db, principal.user.id, order_id, body.note)
+
+
+@admin_router.post("/orders/{order_id}/revoke-access", response_model=OrderActionOut)
+async def admin_revoke_order_access(order_id: uuid.UUID, body: OrderAccessIn,
+                                    principal: Principal = Depends(require_permission("entitlements.manage")),
+                                    db: AsyncSession = Depends(get_db)):
+    """Remove the order's materials from the customer's library."""
+    return await service.admin_revoke_order_access(db, principal.user.id, order_id, body.note)
 
 
 @admin_router.post("/orders/{order_id}/cancel", response_model=OrderOut)

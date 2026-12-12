@@ -4582,6 +4582,67 @@
         "title": "NotificationOut",
         "type": "object"
       },
+      "OrderAccessIn": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "OrderAccessIn",
+        "type": "object"
+      },
+      "OrderActionOut": {
+        "properties": {
+          "granted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderOut"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "revoked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked"
+          }
+        },
+        "required": [
+          "order"
+        ],
+        "title": "OrderActionOut",
+        "type": "object"
+      },
       "OrderCancelIn": {
         "additionalProperties": false,
         "properties": {
@@ -4596,6 +4657,30 @@
           "reason"
         ],
         "title": "OrderCancelIn",
+        "type": "object"
+      },
+      "OrderCompleteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "manual": {
+            "default": false,
+            "title": "Manual",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "OrderCompleteIn",
         "type": "object"
       },
       "OrderItemOut": {
@@ -14989,6 +15074,168 @@
           }
         },
         "summary": "Admin Cancel Order",
+        "tags": [
+          "admin: finance"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/complete": {
+      "post": {
+        "description": "Complete a pending order: verify with Paystack first; with `manual`, record an offline payment (super admin).",
+        "operationId": "admin_complete_order_api_v1_admin_orders__order_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderCompleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderActionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Complete Order",
+        "tags": [
+          "admin: finance"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/grant-access": {
+      "post": {
+        "description": "Add the order's materials to the customer's library at no charge (the order stays unpaid).",
+        "operationId": "admin_grant_order_access_api_v1_admin_orders__order_id__grant_access_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderAccessIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderActionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Grant Order Access",
+        "tags": [
+          "admin: finance"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/revoke-access": {
+      "post": {
+        "description": "Remove the order's materials from the customer's library.",
+        "operationId": "admin_revoke_order_access_api_v1_admin_orders__order_id__revoke_access_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderAccessIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderActionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Revoke Order Access",
         "tags": [
           "admin: finance"
         ]

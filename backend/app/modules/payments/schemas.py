@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from app.core.schemas import Kobo, ResponseModel, StrictModel
+from app.modules.commerce.schemas import OrderOut
 
 
 class RefundIn(StrictModel):
@@ -89,6 +90,22 @@ class WebhookEventOut(ResponseModel):
 
 class OrderCancelIn(StrictModel):
     reason: str = Field(min_length=5, max_length=500)
+
+
+class OrderCompleteIn(StrictModel):
+    manual: bool = False  # record an offline payment when Paystack has none (super admin only)
+    note: str | None = Field(default=None, max_length=300)
+
+
+class OrderAccessIn(StrictModel):
+    note: str = Field(min_length=3, max_length=300)
+
+
+class OrderActionOut(ResponseModel):
+    outcome: str | None = None
+    granted: int | None = None
+    revoked: int | None = None
+    order: OrderOut
 
 
 class PaymentDetailOut(ResponseModel):

@@ -693,6 +693,9 @@ async def request_refund(db: AsyncSession, actor_id: uuid.UUID, payment_id: uuid
     p = await PaymentRepository(db).get_for_update(payment_id)
     if p.status not in (PaymentStatus.SUCCEEDED, PaymentStatus.PARTIALLY_REFUNDED) or p.verified_at is None:
         raise Conflict("Only verified, settled payments can be refunded.", code="PAYMENT_NOT_REFUNDABLE")
+    if p.provider == MANUAL_PROVIDER:
+        raise Conflict("This was an offline payment recorded by an admin: refund it the same way it was paid, then "
+                       "revoke the customer's access.", code="OFFLINE_PAYMENT")
     amount = amount_kobo or (p.amount_kobo - p.refunded_kobo)
     reserved = await RefundRepository(db).reserved_amount(p.id)
     if amount <= 0 or reserved + amount > p.amount_kobo:
@@ -850,3 +853,100 @@ async def resolve_case(db: AsyncSession, actor_id: uuid.UUID, case_id: uuid.UUID
     await db.commit()
     return 200, {"id": str(case.id), "kind": case.kind, "status": case.status, "resolution_action": action,
                  "refund": refund_payload}
+
+
+# ------------------------------------------------------------------------------------------- admin order actions
+MANUAL_PROVIDER = "manual"
+
+
+async def admin_complete_order(db: AsyncSession, actor_id: uuid.UUID, order_id: uuid.UUID, *, manual: bool, note: str | None,
+                               allow_manual: bool) -> dict[str, Any]:
+    """Complete a pending order: first ask Paystack whether the customer actually paid (the safe path). Only if
+    Paystack has no successful payment, and the caller explicitly asks, record an offline payment (bank transfer,
+    WhatsApp order) — which issues the receipt and unlocks the downloads exactly like a Paystack payment."""
+    order = await commerce.get_order(db, order_id)
+    if order is None:
+        raise NotFound("Order not found.")
+    if order.status not in (OrderStatus.PENDING_PAYMENT, OrderStatus.EXPIRED, OrderStatus.CANCELLED):
+        raise Conflict("Only unpaid orders can be completed.", code="ORDER_NOT_PENDING", details={"status": order.status})
+
+    # 1) Verify every attempt with Paystack (server to server; can never mark an unpaid order as paid).
+    for p in await PaymentRepository(db).for_order(order.id):
+        if p.provider != MANUAL_PROVIDER and p.status not in SETTLED_PAYMENT_STATES:
+            if await reconcile_payment(db, p.id) == "succeeded":
+                audit.record(db, action="orders.completed_verified", actor_id=actor_id, resource_type="order",
+                             resource_id=order.id, details={"payment_id": str(p.id)})
+                await db.commit()
+                return {"outcome": "verified", "order": await commerce.order_out(db, await commerce.get_order(db, order.id))}
+    if not manual:
+        return {"outcome": "not_paid", "order": await commerce.order_out(db, await commerce.get_order(db, order.id))}
+
+    # 2) Offline payment, recorded by the owner with a note.
+    if not allow_manual:
+        raise Forbidden("Only the super admin can record an offline payment.", code="MANUAL_PAYMENT_FORBIDDEN")
+    if not note or len(note.strip()) < 5:
+        raise ValidationFailed("Add a payment note (e.g. bank, date and transfer reference).", code="NOTE_REQUIRED")
+    order = await commerce.get_order(db, order.id, lock=True)
+    payments = PaymentRepository(db)
+    for p in await payments.for_order(order.id):  # close abandoned Paystack attempts; a late settlement is still caught
+        if p.status in (PaymentStatus.PENDING, PaymentStatus.UNKNOWN):
+            pl = await payments.get_for_update(p.id)
+            transition_payment(pl, PaymentStatus.EXPIRED)
+        elif p.status in (PaymentStatus.CREATED, PaymentStatus.INITIALISING):
+            pl = await payments.get_for_update(p.id)
+            transition_payment(pl, PaymentStatus.FAILED)
+    short_ref = await _payment_reference(db)
+    payment = Payment(order_id=order.id, user_id=order.user_id, provider=MANUAL_PROVIDER, reference=short_ref,
+                      short_ref=short_ref, amount_kobo=order.total_kobo, currency=order.currency,
+                      status=PaymentStatus.INITIALISING, attempt_number=await payments.attempts(order.id) + 1,
+                      channel="offline", failure_reason=None)
+    payments.add(payment)
+    await db.flush()
+    audit.record(db, action="orders.completed_manually", actor_id=actor_id, resource_type="order", resource_id=order.id,
+                 details={"payment_id": str(payment.id), "amount_kobo": order.total_kobo, "note": note.strip()[:300]})
+    outcome = await confirm_payment(db, payment.id, TransactionInfo(
+        reference=short_ref, status="success", amount_kobo=order.total_kobo, currency=order.currency,
+        provider_id=f"manual-{short_ref}", paid_at=utcnow(), channel="offline", gateway_response=note.strip()[:300]))
+    return {"outcome": "manual" if outcome == "succeeded" else outcome,
+            "order": await commerce.order_out(db, await commerce.get_order(db, order.id))}
+
+
+async def admin_grant_order_access(db: AsyncSession, actor_id: uuid.UUID, order_id: uuid.UUID, note: str) -> dict[str, Any]:
+    """Give the order's materials to the customer's library at no charge (goodwill, support fix). The order itself
+    stays unpaid; no receipt is issued. Revoke removes the access again."""
+    from app.modules.fulfilment.service import create_entitlements
+
+    order = await commerce.get_order(db, order_id, lock=True)
+    if order is None:
+        raise NotFound("Order not found.")
+    items = await commerce.order_items(db, order.id)
+    if not items:
+        raise Conflict("This order has no materials.", code="ORDER_EMPTY")
+    from app.modules.fulfilment.models import Entitlement, EntitlementStatus
+
+    existing = {e.order_item_id: e for e in (await db.scalars(select(Entitlement).where(Entitlement.order_id == order.id))).all()}
+    for e in existing.values():  # previously revoked access comes back
+        if e.status == EntitlementStatus.REVOKED:
+            e.status, e.revoked_at, e.revoke_reason = EntitlementStatus.ACTIVE, None, None
+    created = await create_entitlements(db, order, [i for i in items if i.id not in existing])
+    for ent in created:
+        await emit(db, "entitlement.created", {"entitlement_id": ent.id, "order_id": order.id, "user_id": order.user_id},
+                   dedupe_key=f"entitlement.created:{ent.id}")
+    audit.record(db, action="orders.access_granted", actor_id=actor_id, resource_type="order", resource_id=order.id,
+                 details={"items": len(items), "note": note.strip()[:300]})
+    await db.commit()
+    return {"granted": len(items), "order": await commerce.order_out(db, await commerce.get_order(db, order.id))}
+
+
+async def admin_revoke_order_access(db: AsyncSession, actor_id: uuid.UUID, order_id: uuid.UUID, reason: str) -> dict[str, Any]:
+    """Remove the order's materials from the customer's library (downloads stop immediately)."""
+    from app.modules.fulfilment.service import revoke_order_entitlements
+
+    order = await commerce.get_order(db, order_id, lock=True)
+    if order is None:
+        raise NotFound("Order not found.")
+    revoked = await revoke_order_entitlements(db, order.id, reason)
+    audit.record(db, action="orders.access_revoked", actor_id=actor_id, resource_type="order", resource_id=order.id,
+                 details={"revoked": revoked, "reason": reason.strip()[:300]})
+    await db.commit()
+    return {"revoked": revoked, "order": await commerce.order_out(db, await commerce.get_order(db, order.id))}

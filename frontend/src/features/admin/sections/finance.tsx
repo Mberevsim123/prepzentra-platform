@@ -1,9 +1,10 @@
 "use client";
 
-import { BadgeCheck, Pencil, Plus, RefreshCw, RotateCcw, Scale, XCircle } from "lucide-react";
+import { BadgeCheck, CheckCircle2, Gift, MoreVertical, Pencil, Plus, RefreshCw, RotateCcw, Scale, ShieldOff, XCircle } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/overlays";
 import { Alert } from "@/components/ui/primitives";
 import { useSession } from "@/features/auth/session-provider";
 import type { Discount, Order, Payment, Receipt, ReconciliationCase, Refund, WebhookEvent } from "@/lib/api/types";
@@ -59,6 +60,7 @@ export function OrdersSection() {
           { header: "Items", cell: (o) => o.items?.length ?? 0 },
           { header: "Status", cell: (o) => <StatusPill status={o.status} /> },
           { header: "Total (₦)", align: "right", cell: (o) => <span className="font-semibold tabular-nums">{formatAmount(o.total_kobo)}</span> },
+          { header: "Actions", srHeader: true, align: "right", className: "w-12", cell: (o) => <OrderActions order={o} onChanged={list.reload} /> },
         ]}
       />
       {list.data ? <Pager page={list.page} pageSize={list.pageSize} total={list.data.total} onPage={list.setPage} /> : null}
@@ -69,11 +71,142 @@ export function OrdersSection() {
   );
 }
 
-function OrderDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const { can } = useSession();
-  const detail = useLoad(() => api.getOrderDetail(id), [id]);
-  const { exec } = useAction();
+/**
+ * What staff can do with an order: Complete (asks Paystack first; the super admin can then record an offline
+ * payment), Grant access (materials to the customer's library at no charge), Revoke access, Cancel (unpaid only).
+ * Shown as a ⋮ menu on each row and as buttons in the order panel.
+ */
+function OrderActions({ order, onChanged, layout = "menu" }: { order: Order; onChanged: () => void; layout?: "menu" | "buttons" }) {
+  const { can, user } = useSession();
+  const owner = !!user?.roles.includes("super_admin");
+  const { exec, busy } = useAction();
+  const offline = useDialog();
+  const grant = useDialog();
+  const revoke = useDialog();
   const cancel = useDialog();
+  const unpaid = ["PENDING_PAYMENT", "EXPIRED", "CANCELLED"].includes(order.status);
+  const canComplete = unpaid && can("orders.manage") && can("payments.reconcile");
+  const canAccess = can("entitlements.manage");
+  const canCancel = order.status === "PENDING_PAYMENT" && can("orders.manage");
+  if (!canComplete && !canAccess && !canCancel) return layout === "buttons" ? <p className="text-sm text-slate-600">No actions available for your role.</p> : null;
+
+  const complete = async () => {
+    const r = await exec("complete", () => api.completeOrder(order.id, {}));
+    if (!r) return;
+    if (r.outcome === "verified") {
+      toast.success("Paystack confirmed the payment. The order is paid and the downloads are unlocked.");
+      onChanged();
+    } else if (owner) {
+      offline.open(true);
+    } else {
+      toast.info("Paystack has no successful payment for this order. Ask the super admin to record an offline payment.");
+    }
+  };
+
+  const items: { key: string; label: string; icon: React.ElementType; onSelect: () => void; danger?: boolean }[] = [
+    ...(canComplete ? [{ key: "complete", label: "Complete order", icon: CheckCircle2, onSelect: () => void complete() }] : []),
+    ...(canAccess ? [
+      { key: "grant", label: "Grant access", icon: Gift, onSelect: () => grant.open(true) },
+      { key: "revoke", label: "Revoke access", icon: ShieldOff, onSelect: () => revoke.open(true), danger: true },
+    ] : []),
+    ...(canCancel ? [{ key: "cancel", label: "Cancel order", icon: XCircle, onSelect: () => cancel.open(true), danger: true }] : []),
+  ];
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();  // rows open the order on click
+
+  return (
+    <span className="contents" onClick={stop} onKeyDown={stop}>
+      {layout === "menu" ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" size="sm" variant="ghost" aria-label={`Actions for order ${order.order_reference}`}
+              loading={busy === "complete"} className="size-8 p-0 text-slate-600 hover:text-navy-950">
+              <MoreVertical />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="min-w-48">
+            {items.map((it, i) => (
+              <React.Fragment key={it.key}>
+                {it.danger && i > 0 && !items[i - 1]?.danger ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem onSelect={it.onSelect}
+                  className={it.danger ? "text-red-700 data-[highlighted]:bg-red-50 data-[highlighted]:text-red-800 [&_svg]:!text-red-600" : undefined}>
+                  <it.icon /> {it.label}
+                </DropdownMenuItem>
+              </React.Fragment>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {items.map((it) => (
+            <Button key={it.key} type="button" size="sm" variant={it.key === "complete" ? "primary" : "outline"}
+              loading={busy === it.key} onClick={it.onSelect}
+              className={it.danger ? "text-red-700 hover:bg-red-50 hover:text-red-800" : undefined}>
+              <it.icon /> {it.label}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      <FormDialog
+        {...offline.props}
+        title="Record an offline payment?"
+        description={`Paystack has no successful payment for order ${order.order_reference}. If the customer paid another way (bank transfer, WhatsApp order), record it here: the order becomes paid, a receipt is issued and the downloads unlock.`}
+        warning="Only record money you have actually received. This is logged in the audit trail under your name."
+        fields={[{ name: "note", label: "Payment note", type: "textarea", required: true, minLength: 5, maxLength: 300,
+          hint: "e.g. GTBank transfer, 12 Dec, ref 4471" }]}
+        submitLabel={`Mark paid (${money(order.total_kobo)})`}
+        onSubmit={async (v) => {
+          const r = await exec("offline", () => api.completeOrder(order.id, { manual: true, note: String(v.note) }),
+            "Offline payment recorded. The order is paid and the downloads are unlocked.");
+          if (r) onChanged();
+          return !!r;
+        }}
+      />
+      <FormDialog
+        {...grant.props}
+        title="Grant access to this order's materials?"
+        description="The materials are added to the customer's library at no charge, so they can download them now. The order is not marked paid and no receipt is issued."
+        fields={[{ name: "note", label: "Reason", type: "textarea", required: true, minLength: 3, maxLength: 300, hint: "e.g. goodwill after a failed card payment" }]}
+        submitLabel="Grant access"
+        onSubmit={async (v) => {
+          const r = await exec("grant", () => api.grantOrderAccess(order.id, String(v.note)), "Access granted. The materials are in the customer's library.");
+          if (r) onChanged();
+          return !!r;
+        }}
+      />
+      <FormDialog
+        {...revoke.props}
+        title="Revoke access to this order's materials?"
+        description="The materials are removed from the customer's library and their download links stop working immediately. You can grant access again later."
+        fields={[{ name: "note", label: "Reason", type: "textarea", required: true, minLength: 3, maxLength: 300 }]}
+        submitLabel="Revoke access"
+        tone="destructive"
+        onSubmit={async (v) => {
+          const r = await exec("revoke", () => api.revokeOrderAccess(order.id, String(v.note)));
+          if (r) toast.success(r.revoked ? `Access revoked for ${r.revoked} material${r.revoked === 1 ? "" : "s"}.` : "This order had no active access to revoke.");
+          if (r) onChanged();
+          return !!r;
+        }}
+      />
+      <FormDialog
+        {...cancel.props}
+        title="Cancel this unpaid order?"
+        description="The customer can start a new checkout. Paid orders can't be cancelled; use a refund instead."
+        fields={[{ name: "reason", label: "Reason", type: "textarea", required: true, minLength: 5, maxLength: 500 }]}
+        submitLabel="Cancel order"
+        tone="destructive"
+        onSubmit={async (v) => {
+          const r = await exec("cancel", () => api.cancelOrder(order.id, String(v.reason)), "Order cancelled.");
+          if (r) onChanged();
+          return !!r;
+        }}
+      />
+    </span>
+  );
+}
+
+function OrderDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const detail = useLoad(() => api.getOrderDetail(id), [id]);
   const d = detail.data as (Record<string, unknown> & { order?: Order; customer?: { email: string; full_name: string | null } | null; payments?: Payment[]; refunds?: Refund[]; receipts?: Receipt[] }) | null;
   const order = d?.order ?? (d as unknown as Order | null);
   if (detail.loading) return <p className="p-5 text-sm text-slate-600">Loading…</p>;
@@ -100,24 +233,9 @@ function OrderDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
           <ul className="space-y-2 text-sm">{d.payments.map((p) => <li key={p.id} className="flex items-center justify-between gap-3"><Mono>{p.short_ref}</Mono><StatusPill status={p.status} /></li>)}</ul>
         </DrawerSection>
       ) : null}
-      {order.status === "PENDING_PAYMENT" && can("orders.manage") ? (
-        <DrawerSection title="Actions">
-          <Button variant="destructive" size="sm" onClick={() => cancel.open(true)}><XCircle /> Cancel order</Button>
-          <FormDialog
-            {...cancel.props}
-            title="Cancel this unpaid order?"
-            description="The customer can start a new checkout. Paid orders can't be cancelled; use a refund instead."
-            fields={[{ name: "reason", label: "Reason", type: "textarea", required: true, minLength: 5, maxLength: 500 }]}
-            submitLabel="Cancel order"
-            tone="destructive"
-            onSubmit={async (v) => {
-              const r = await exec("cancel", () => api.cancelOrder(order.id, String(v.reason)), "Order cancelled.");
-              if (r) { detail.reload(); onChanged(); }
-              return !!r;
-            }}
-          />
-        </DrawerSection>
-      ) : null}
+      <DrawerSection title="Actions">
+        <OrderActions order={order} layout="buttons" onChanged={() => { detail.reload(); onChanged(); }} />
+      </DrawerSection>
     </>
   );
 }
