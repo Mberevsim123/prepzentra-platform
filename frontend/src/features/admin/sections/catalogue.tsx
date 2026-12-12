@@ -1,12 +1,12 @@
 "use client";
 
-import { Check, CheckCircle2, Circle, Download, Loader2, Rocket, ShieldCheck, XCircle, FileUp, ImagePlus, Plus, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, Check, CheckCircle2, Circle, Download, Loader2, MoreVertical, Pencil, Rocket, ShieldCheck, XCircle, FileUp, ImagePlus, Plus, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlays";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Modal, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlays";
 import { Alert, Card } from "@/components/ui/primitives";
 import { useSession } from "@/features/auth/session-provider";
 import type { AdminProduct, Category, Employer, Institution } from "@/lib/api/types";
@@ -63,9 +63,66 @@ export function ProductsSection() {
           { header: "Updated", cell: (p) => formatDate(p.updated_at) },
           { header: "Status", cell: (p) => <StatusPill status={p.status} /> },
           { header: "Price (₦)", align: "right", cell: (p) => <span className="font-semibold tabular-nums">{formatAmount(p.price_kobo)}</span> },
+          ...(can("products.publish")
+            ? [{ header: "Actions", srHeader: true, align: "right" as const, className: "w-12", cell: (p: AdminProduct) => <MaterialActions product={p} onChanged={list.reload} /> }]
+            : []),
         ]}
       />
       {list.data ? <Pager page={list.page} pageSize={list.pageSize} total={list.data.total} onPage={list.setPage} /> : null}
+    </>
+  );
+}
+
+/** Row menu (⋮) on the materials list: edit, archive (hide from the site, reversible) or delete permanently. */
+function MaterialActions({ product, onChanged }: { product: AdminProduct; onChanged: () => void }) {
+  const { exec, busy } = useAction();
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const archived = product.status === "ARCHIVED";
+  const archive = async () => {
+    const done = archived
+      ? await exec("restore", () => api.restoreProduct(product.id), "Material restored as a draft. Publish it again when ready.")
+      : await exec("archive", () => api.archiveProduct(product.id), "Material archived. It's hidden from the website.");
+    if (done) onChanged();
+  };
+  const remove = async () => {
+    const done = await exec("delete", () => api.deleteProduct(product.id).then(() => true), "Material deleted.");
+    if (done) {
+      setConfirmDelete(false);
+      onChanged();
+    }
+  };
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" size="sm" variant="ghost" aria-label={`Actions for ${product.title}`} loading={busy === "archive" || busy === "restore"}
+            className="size-8 p-0 text-slate-600 hover:text-navy-950">
+            <MoreVertical />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="min-w-44">
+          <DropdownMenuItem asChild><Link href={`/admin/products/${product.id}`}><Pencil /> Edit</Link></DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void archive()}>
+            {archived ? <><ArchiveRestore /> Restore</> : <><Archive /> Archive</>}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setConfirmDelete(true)} className="text-red-700 data-[highlighted]:bg-red-50 data-[highlighted]:text-red-800 [&_svg]:!text-red-600">
+            <Trash2 /> Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Modal open={confirmDelete} onOpenChange={setConfirmDelete} title="Delete this material?"
+        description={`“${product.title}” will be permanently deleted with its PDF, cover, previews and rights records. This can't be undone.`}>
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          A material that customers have bought can't be deleted, because their receipts and downloads depend on it.
+          Archive it instead to hide it from the website.
+        </div>
+        <p className="mt-4 text-sm text-slate-600">The deletion is recorded in the audit log under your name.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setConfirmDelete(false)}>Cancel</Button>
+          <Button type="button" variant="destructive" loading={busy === "delete"} onClick={() => void remove()}><Trash2 /> Delete permanently</Button>
+        </div>
+      </Modal>
     </>
   );
 }

@@ -314,9 +314,6 @@ html.theme-adminlte .text-emerald-300 { color: var(--admin-blush); }
   background: radial-gradient(closest-side, rgb(15 23 42 / 0.14), transparent);
   filter: blur(2px);
 }
-.book3d__spine {
-  display: none;
-}
 
 /* Material tiles: one uniform, compact tile width everywhere; as many per row as fit, with even spacing. */
 .product-grid {

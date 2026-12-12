@@ -211,3 +211,30 @@ def test_data_export_includes_region_and_state(client):
     assert r.status_code == 200, r.text
     profile = r.json()["profile"]
     assert (profile["region"], profile["state_of_origin"]) == ("SOUTH_WEST", "OYO")
+
+
+def test_product_image_resized_webp_variants_are_cached(client):
+    import io
+
+    from PIL import Image
+
+    editor, publisher = make_staff(client, ["editor"]), make_staff(client, ["publisher"])
+    product = publish_product(editor, publisher)
+    buf = io.BytesIO()
+    Image.new("RGB", (1000, 1400), (20, 60, 120)).save(buf, "PNG")
+    r = publisher.client.put(API + f"/admin/products/{product['id']}/image", headers=publisher.headers(),
+                             files={"file": ("cover.png", buf.getvalue(), "image/png")})
+    assert r.status_code == 200, r.text
+    url = next(p["image_url"] for p in client.get(API + "/products").json()["items"] if p["slug"] == product["slug"])
+    assert "?v=" in url  # versioned, so it can be cached for a year
+    img = client.get(API + f"/products/{product['slug']}/image?w=480&v=abc")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/webp"
+    assert "immutable" in img.headers["cache-control"]
+    with Image.open(io.BytesIO(img.content)) as im:
+        assert im.size == (480, 672)
+    # served again from the stored variant, and revalidation answers 304 without a body
+    again = client.get(API + f"/products/{product['slug']}/image?w=480&v=abc",
+                       headers={"If-None-Match": img.headers["etag"]})
+    assert again.status_code == 304 and not again.content
+    # only the fixed display sizes are generated
+    assert client.get(API + f"/products/{product['slug']}/image?w=123").status_code == 400

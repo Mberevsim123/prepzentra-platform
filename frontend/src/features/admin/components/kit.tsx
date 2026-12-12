@@ -237,6 +237,8 @@ export function Drawer({ open, onClose, title, children }: { open: boolean; onCl
 // ================================================================================================ table
 export interface Column<T> {
   header: string;
+  /** keep the header for screen readers only (e.g. a row-actions column) */
+  srHeader?: boolean;
   cell: (row: T) => React.ReactNode;
   className?: string;
   align?: "right";
@@ -273,7 +275,7 @@ export function DataTable<T extends { id: string }>({
           <tr>
             {columns.map((c) => (
               <th key={c.header} scope="col" className={cn("px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-600", c.align === "right" && "text-right", c.className)}>
-                {c.header}
+                {c.srHeader ? <span className="sr-only">{c.header}</span> : c.header}
               </th>
             ))}
           </tr>

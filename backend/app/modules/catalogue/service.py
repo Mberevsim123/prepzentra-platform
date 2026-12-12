@@ -185,7 +185,11 @@ def _ref(obj: Any) -> RefOut | None:
 
 
 def image_url(p: Product) -> str | None:
-    return f"{settings.API_PREFIX}/products/{p.slug}/image" if p.image_object_key else None
+    if not p.image_object_key:
+        return None
+    # The version (content hash) in the URL lets browsers and the CDN cache the image for a year: a new upload
+    # gets a new hash, so a changed cover is never served stale.
+    return f"{settings.API_PREFIX}/products/{p.slug}/image?v={(p.image_sha256 or '0')[:12]}"
 
 
 async def products_out(db: AsyncSession, products: Sequence[Product], admin: bool = False) -> list[Any]:
@@ -515,6 +519,7 @@ async def delete_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid
     keys += [pv.object_key for pv in previews if pv.object_key]
     if p.image_object_key:
         keys.append(p.image_object_key)
+        keys += [f"{p.image_object_key}.w{w}.webp" for w in IMAGE_WIDTHS]  # resized copies served to the site
     # files and product point at each other; unlink first (a published row must have a file, so step it out of PUBLISHED)
     status = p.status
     p.status, p.current_file_id = ProductStatus.ARCHIVED, None
@@ -612,11 +617,54 @@ async def remove_image(db: AsyncSession, actor_id: uuid.UUID, perms: frozenset[s
     return p
 
 
-async def public_image(db: AsyncSession, slug: str) -> ImageContent:
+async def public_image(db: AsyncSession, slug: str, width: int | None = None) -> ImageContent:
     p = await ProductRepository(db).published_by_slug(slug)
     if p is None or not p.image_object_key:
         raise NotFound("Image not found.")
-    return ImageContent(p.image_object_key, p.image_content_type, p.image_sha256)
+    original = ImageContent(p.image_object_key, p.image_content_type, p.image_sha256)
+    if width is None:
+        return original
+    return await image_variant(original, width)
+
+
+# Cover sizes the site asks for: a small, fast WebP per display size instead of the multi-megabyte original.
+# A fixed list (never an arbitrary number) so nobody can make the server generate unlimited variants.
+IMAGE_WIDTHS = (240, 480, 960)
+
+
+def _render_variant(data: bytes, width: int) -> bytes:
+    import io
+
+    from PIL import Image, ImageOps
+
+    Image.MAX_IMAGE_PIXELS = 40_000_000  # originals are capped at 2 MB; refuse decompression bombs regardless
+    with Image.open(io.BytesIO(data)) as im:
+        im = ImageOps.exif_transpose(im)
+        im = im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB")
+        if im.width > width:
+            im = im.resize((width, max(1, round(im.height * width / im.width))), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, "WEBP", quality=80, method=4)
+        return out.getvalue()
+
+
+async def image_variant(original: ImageContent, width: int) -> ImageContent:
+    """A resized WebP copy of a stored image, generated once and kept next to the original in storage."""
+    import asyncio
+
+    if width not in IMAGE_WIDTHS:
+        raise BadRequest("Unsupported image width.", code="INVALID_WIDTH")
+    storage = get_storage()
+    key = f"{original.object_key}.w{width}.webp"
+    tag = f"{original.sha256 or 'x'}-w{width}"
+    if not await storage.exists(key):
+        data = await storage.get(original.object_key)
+        try:
+            variant = await asyncio.to_thread(_render_variant, data, width)
+        except Exception:  # noqa: BLE001 - an unreadable image falls back to the original
+            return original
+        await storage.put(key, variant, "image/webp")
+    return ImageContent(key, "image/webp", tag)
 
 
 # ------------------------------------------------------------------------------------------- files

@@ -258,7 +258,7 @@ export default async function ProductPage({ params }: Props) {
           <aside aria-label="Purchase" className="lg:row-start-1 lg:col-start-2">
             <div className="lg:sticky lg:top-24 space-y-4">
               <div className="mx-auto hidden max-w-[16rem] lg:block">
-                <ProductCover product={product} />
+                <ProductCover product={product} eager />
               </div>
               <Card className="p-5">
                 <p className="text-sm text-slate-600">One-time price</p>

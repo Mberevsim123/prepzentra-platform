@@ -5,7 +5,7 @@ import { Price } from "@/components/shared";
 import { Badge } from "@/components/ui/primitives";
 import type { Product } from "@/lib/api/types";
 import { formatDate } from "@/lib/utils";
-import { productImageUrl } from "../api";
+import { COVER_WIDTHS, productImageUrl } from "../api";
 
 const RECENT_DAYS = 30;
 
@@ -19,16 +19,11 @@ export function isRecentlyUpdated(p: Product): boolean {
  * spine visible on the left, a page block and a floor shadow, like a bookshop listing. Uploaded images are shown
  * whole, never cropped: an image that is not already portrait sits on a soft blurred copy of itself.
  */
-function BookShell({ className, image, spine, children }: {
-  className?: string; image?: string | null; spine?: string; children: React.ReactNode;
-}) {
+function BookShell({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
     <div className={`book3d ${className ?? ""}`} aria-hidden>
       <div className="book3d__shadow" />
       <div className="book3d__body">
-        <div className={`book3d__spine ${spine ?? ""}`}>
-          {image ? <img src={image} alt="" className="h-full w-[900%] max-w-none object-cover object-left blur-[1px] brightness-75" /> : null}
-        </div>
         <div className="book3d__pages" />
         <div className="book3d__front">{children}</div>
       </div>
@@ -36,21 +31,26 @@ function BookShell({ className, image, spine, children }: {
   );
 }
 
-export function ProductCover({ product, className }: { product: Product; className?: string }) {
+export function ProductCover({ product, className, eager = false }: { product: Product; className?: string; eager?: boolean }) {
   const isNursing = product.category?.slug === "school-of-nursing";
   const owner = product.institution?.name ?? product.employer?.name ?? product.category?.name ?? "PrepZentra";
-  const image = productImageUrl(product);
+  const image = productImageUrl(product, 480);
   if (image) {
+    // Small WebP copies at the size each screen needs (covers display at most ~16rem wide), never the original.
+    const srcSet = COVER_WIDTHS.map((w) => `${productImageUrl(product, w)} ${w}w`).join(", ");
     return (
-      <BookShell className={className} image={image}>
-        {/* Plain <img>: covers are served by the API origin, sized by the backend. */}
-        <img src={image} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full scale-110 object-cover opacity-80 blur-xl" />
-        <img src={image} alt="" loading="lazy" decoding="async" className="relative size-full object-contain" />
+      <BookShell className={className}>
+        {/* Plain <img>: covers are served (and resized) by the API origin. The blurred fill only needs the tiny copy. */}
+        <img src={productImageUrl(product, 240) ?? image} alt="" loading={eager ? "eager" : "lazy"} decoding="async"
+          className="absolute inset-0 size-full scale-110 object-cover opacity-80 blur-xl" />
+        <img src={image} srcSet={srcSet} sizes="(max-width: 640px) 45vw, 256px" alt="" decoding="async"
+          loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"}
+          className="relative size-full object-contain" />
       </BookShell>
     );
   }
   return (
-    <BookShell className={className} spine={isNursing ? "!bg-emerald-950" : "!bg-navy-950"}>
+    <BookShell className={className}>
       <div className={`flex size-full flex-col justify-between p-4 pl-5 ${isNursing ? "bg-emerald-900" : "bg-navy-900"}`}>
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-white/80">
           {isNursing ? <School className="size-4" /> : <Building2 className="size-4" />}

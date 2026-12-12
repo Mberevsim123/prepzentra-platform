@@ -37,9 +37,22 @@ export function previewFileUrl(productSlug: string, previewId: string): string {
 }
 
 /** Cover image served by the backend (`image_url` is set only when the product has one). */
-export function productImageUrl(product: Pick<Product, "slug" | "image_url">): string | null {
+/** Cover widths the API serves as small WebP copies (the stored original is often several megabytes). */
+export const COVER_WIDTHS = [240, 480, 960] as const;
+
+/**
+ * A product's cover URL. `width` asks for a resized WebP copy; the content version (?v=) from the API makes the URL
+ * change whenever the cover changes, so browsers can cache it for a year.
+ */
+export function productImageUrl(product: Pick<Product, "slug" | "image_url">, width?: (typeof COVER_WIDTHS)[number]): string | null {
   if (!product.image_url) return null;
-  return product.image_url.startsWith("http") ? product.image_url : `${config.apiBaseUrl}/products/${encodeURIComponent(product.slug)}/image`;
+  if (product.image_url.startsWith("http")) return product.image_url;
+  const version = new URLSearchParams(product.image_url.split("?")[1] ?? "").get("v");
+  const params = new URLSearchParams();
+  if (version) params.set("v", version);
+  if (width) params.set("w", String(width));
+  const query = params.toString();
+  return `${config.apiBaseUrl}/products/${encodeURIComponent(product.slug)}/image${query ? `?${query}` : ""}`;
 }
 
 export interface PublicStats { materials: number; learners: number; studying_now: number; downloads: number }

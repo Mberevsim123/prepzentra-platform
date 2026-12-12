@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, Path, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Path, Query, Request, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -94,12 +94,18 @@ async def get_product(slug: str = Slug, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/products/{slug}/image", dependencies=[Depends(rate_limit("product_image", 600, 60))])
-async def get_product_image(slug: str = Slug, db: AsyncSession = Depends(get_db)) -> StreamingResponse:
-    img = await service.public_image(db, slug)
-    headers = {"Cache-Control": "public, max-age=86400", "Content-Security-Policy": "default-src 'none'",
-               "Content-Disposition": "inline"}
+async def get_product_image(request: Request, slug: str = Slug, w: int | None = Query(default=None),
+                            v: str | None = Query(default=None, max_length=64),
+                            db: AsyncSession = Depends(get_db)) -> Response:
+    img = await service.public_image(db, slug, w)
+    # A versioned URL (?v=<content hash>) never changes content, so it is cached for a year; unversioned for a day.
+    cache = "public, max-age=31536000, immutable" if v else "public, max-age=86400"
+    headers = {"Cache-Control": cache, "Content-Security-Policy": "default-src 'none'", "Content-Disposition": "inline"}
     if img.sha256:
-        headers["ETag"] = f'"{img.sha256}"'
+        etag = f'"{img.sha256}"'
+        headers["ETag"] = etag
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
     return StreamingResponse(await get_storage().stream(img.object_key), media_type=img.content_type, headers=headers)
 
 
