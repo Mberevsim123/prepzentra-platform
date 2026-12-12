@@ -30,6 +30,14 @@ type Props = { params: Promise<{ slug: string }> };
  */
 export const revalidate = 60;
 
+/** Categories with their own menu page: breadcrumbs link there rather than to the filtered catalogue. */
+const CATEGORY_PAGES: Record<string, string> = {
+  "school-of-nursing": "/nursing",
+  "job-aptitude-tests": "/aptitude-tests",
+  "civil-service": "/civil-service",
+  jamb: "/jamb",
+};
+
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []; // nothing at build time; pages are generated on demand and cached
 }
@@ -108,7 +116,7 @@ export default async function ProductPage({ params }: Props) {
           items={[
             { label: "Home", href: "/" },
             ...(product.category
-              ? [{ label: product.category.name, href: product.category.slug === "school-of-nursing" ? "/nursing" : product.category.slug === "job-aptitude-tests" ? "/aptitude-tests" : `/materials?category=${product.category.slug}` }]
+              ? [{ label: product.category.name, href: CATEGORY_PAGES[product.category.slug] ?? `/materials?category=${product.category.slug}` }]
               : []),
             { label: product.title },
           ]}

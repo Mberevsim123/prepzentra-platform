@@ -32,6 +32,7 @@ import { Container } from "@/components/ui/primitives";
 import { getPublicStats, listCategories, listEmployers, listInstitutions, listProducts } from "@/features/catalogue/api";
 import { ProductGrid } from "@/features/catalogue/components/product-card";
 import { LogoSlider, type SlideLogo } from "@/components/shared/logo-slider";
+import { EXAM_BODIES } from "@/lib/exam-bodies";
 import { FAQ_ITEMS } from "@/features/content/faq";
 import { listJobs } from "@/features/jobs/api";
 import { JobCard } from "@/features/jobs/components/job-card";
@@ -97,24 +98,11 @@ const initials = (name: string) =>
 const POPULAR = [
   { label: "Aptitude tests", href: "/aptitude-tests" },
   { label: "School of Nursing", href: "/nursing" },
-  { label: "JAMB free tests", href: "/jamb" },
+  { label: "JAMB", href: "/jamb" },
   { label: "Civil service", href: "/civil-service" },
   { label: "Scholarships", href: "/scholarships" },
 ];
 
-/**
- * Logos of the employers, schools, test publishers and exam bodies each exam tile prepares for, shown one at a time
- * in a sliding loop. Served from our own origin (sources in docs/exam-body-logos.md); the section states that
- * PrepZentra is independent and not affiliated with any of them.
- */
-const EXAM_BODIES: Record<string, SlideLogo[]> = {
-  aptitude: [{ src: "/exam-bodies/dragnet.webp", name: "Dragnet" }, { src: "/exam-bodies/testgorilla.webp", name: "TestGorilla" }, { src: "/exam-bodies/saville.webp", name: "Saville Assessment" }, { src: "/exam-bodies/kenexa.webp", name: "Kenexa" }],
-  scholarships: [{ src: "/exam-bodies/chevening.webp", name: "Chevening" }, { src: "/exam-bodies/shell.webp", name: "Shell" }, { src: "/exam-bodies/chevron.webp", name: "Chevron" }, { src: "/exam-bodies/nnpc.webp", name: "NNPC" }],
-  nursing: [{ src: "/exam-bodies/luth.webp", name: "Lagos University Teaching Hospital" }, { src: "/exam-bodies/lasuth.webp", name: "Lagos State University Teaching Hospital" }],
-  civil: [{ src: "/exam-bodies/fcsc.webp", name: "Federal Civil Service Commission" }, { src: "/exam-bodies/fcc.webp", name: "Federal Character Commission" }, { src: "/exam-bodies/nis.webp", name: "Nigeria Immigration Service" }, { src: "/exam-bodies/ncs.webp", name: "Nigeria Customs Service" }, { src: "/exam-bodies/cbn.webp", name: "Central Bank of Nigeria" }, { src: "/exam-bodies/npf.webp", name: "Nigeria Police Force" }],
-  jamb: [{ src: "/exam-bodies/jamb.webp", name: "JAMB" }, { src: "/exam-bodies/waec.webp", name: "WAEC" }],
-  updates: [{ src: "/exam-bodies/mtn.webp", name: "MTN" }, { src: "/exam-bodies/access.webp", name: "Access Bank" }, { src: "/exam-bodies/gtco.webp", name: "GTCO" }, { src: "/exam-bodies/nestle.webp", name: "Nestlé" }, { src: "/exam-bodies/unilever.webp", name: "Unilever" }],
-};
 
 /**
  * Each exam tile has its own colour, used for the top bar, the icon chip, the arrow and the hover outline. Deep,
@@ -156,7 +144,7 @@ const WHY: { icon: LucideIcon; title: string; body: string }[] = [
 const CLOSING_LINKS = [
   { label: "Aptitude test packs", href: "/aptitude-tests" },
   { label: "School of Nursing past questions", href: "/nursing" },
-  { label: "JAMB free tests", href: "/jamb" },
+  { label: "JAMB", href: "/jamb" },
   { label: "Latest recruitment updates", href: "/blog" },
   { label: "Browse every material", href: "/materials" },
 ];
@@ -172,7 +160,7 @@ export default async function HomePage() {
     safe(listInstitutions(), []),
     total({ category: "school-of-nursing" }),
     total({ category: "job-aptitude-tests" }),
-    total({ category: "jamb-waec" }),
+    total({ category: "jamb" }),
     total({ category: "civil-service" }),
     safe(listJobs({ category: "admissions-scholarships", page_size: 1 }), EMPTY_PAGE).then((r) => r.total),
     safe(getPublicStats(), null),
@@ -186,7 +174,7 @@ export default async function HomePage() {
     { href: "/scholarships", label: "Scholarships", icon: Award, meta: updatesMeta(scholarshipPosts, "Updates posted as they open"), tone: "amber", bodies: EXAM_BODIES.scholarships! },
     { href: "/nursing", label: "School of Nursing", icon: Stethoscope, meta: materialsLabel(nursingCount), tone: "teal", bodies: EXAM_BODIES.nursing! },
     { href: "/civil-service", label: "Civil service", icon: Landmark, meta: materialsLabel(civilCount), tone: "green", bodies: EXAM_BODIES.civil! },
-    { href: "/jamb", label: "JAMB free tests", icon: GraduationCap, meta: jambCount ? `${materialsLabel(jambCount)} · free previews` : "Free previews on every pack", tone: "sky", bodies: EXAM_BODIES.jamb! },
+    { href: "/jamb", label: "JAMB", icon: GraduationCap, meta: materialsLabel(jambCount), tone: "sky", bodies: EXAM_BODIES.jamb! },
     { href: "/blog", label: "Recruitment updates", icon: Briefcase, meta: jobs.total ? `${jobs.total} open update${jobs.total === 1 ? "" : "s"}` : "Updates posted as they open", tone: "rose", bodies: EXAM_BODIES.updates! },
   ];
   void categories;

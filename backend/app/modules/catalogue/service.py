@@ -956,3 +956,57 @@ async def public_stats(db: AsyncSession) -> dict[str, int]:
           (SELECT coalesce(sum(used_count), 0) FROM entitlements) AS downloads
     """))).mappings().one()
     return {k: int(v or 0) for k, v in row.items()}
+
+
+# ------------------------------------------------------------------------------------------- media library
+MEDIA_KINDS = ("cover", "pdf", "preview")
+
+
+async def media_library(db: AsyncSession, params: PageParams, *, kind: str | None, q: str | None) -> dict[str, Any]:
+    """Every stored media item in one list, newest first: cover images, every uploaded PDF version and every
+    free-preview excerpt, each tied to its material. Read-only: media is managed on the material itself."""
+    products = {p.id: p for p in (await db.scalars(select(Product))).all()}
+    items: list[dict[str, Any]] = []
+    for p in products.values():
+        if p.image_object_key:
+            items.append(dict(
+                id=f"cover:{p.id}", kind="cover", name=f"{p.slug}-cover", content_type=p.image_content_type,
+                status=p.status, product=p, created_at=p.updated_at or p.created_at,
+                url=f"{settings.API_PREFIX}/admin/products/{p.id}/image"))
+    for f in (await db.scalars(select(ProductFile))).all():
+        p = products.get(f.product_id)
+        if p is not None:
+            items.append(dict(
+                id=f"pdf:{f.id}", kind="pdf", name=f"{f.original_filename} (v{f.version})", content_type=f.content_type,
+                size_bytes=f.file_size, page_count=f.page_count, status=f.status, product=p, created_at=f.created_at,
+                url=f"{settings.API_PREFIX}/admin/files/{f.id}/content" if f.clean_object_key else None))
+    for v in (await db.scalars(select(Preview))).all():
+        p = products.get(v.product_id)
+        if p is not None:
+            pages = f" (pages {v.page_from}–{v.page_to})" if v.page_from and v.page_to else ""
+            public = v.object_key and v.status == "APPROVED" and p.status == ProductStatus.PUBLISHED
+            items.append(dict(
+                id=f"preview:{v.id}", kind="preview", name=f"{v.title}{pages}",
+                content_type="application/pdf" if v.object_key else "text/plain", status=v.status, product=p,
+                created_at=v.created_at,
+                url=f"{settings.API_PREFIX}/products/{p.slug}/previews/{v.id}/file" if public else None))
+    summary = {f"{k}s": sum(1 for i in items if i["kind"] == k) for k in MEDIA_KINDS}
+    if kind:
+        items = [i for i in items if i["kind"] == kind]
+    if q:
+        needle = q.strip().lower()
+        items = [i for i in items if needle in i["name"].lower() or needle in i["product"].title.lower()]
+    items.sort(key=lambda i: i["created_at"], reverse=True)
+    page = items[params.offset: params.offset + params.page_size]
+    for i in page:
+        p = i.pop("product")
+        i.update(product_id=p.id, product_title=p.title, product_status=p.status)
+    return {"items": page, "page": params.page, "page_size": params.page_size, "total": len(items), "summary": summary}
+
+
+async def admin_image(db: AsyncSession, product_id: uuid.UUID) -> ImageContent:
+    """A material's cover for staff, whatever its status (drafts included)."""
+    p = await ProductRepository(db).get(product_id)
+    if p is None or not p.image_object_key:
+        raise NotFound("Image not found.")
+    return ImageContent(p.image_object_key, p.image_content_type, p.image_sha256)

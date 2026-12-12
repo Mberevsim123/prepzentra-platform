@@ -49,7 +49,7 @@ export const NAV = [
   { href: "/scholarships", label: "Scholarships", icon: Award },
   { href: "/nursing", label: "School of Nursing", icon: Stethoscope },
   { href: "/civil-service", label: "Civil Service", icon: Landmark },
-  { href: "/jamb", label: "JAMB Free Tests", icon: GraduationCap },
+  { href: "/jamb", label: "JAMB", icon: GraduationCap },
   { href: "/blog", label: "Blog", icon: Newspaper },
 ] as const;
 

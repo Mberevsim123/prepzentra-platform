@@ -302,3 +302,24 @@ export const deleteAgent = (slug: string) => del<void>(`/admin/agents/registry/$
 export interface StaffCreateInput { email: string; full_name: string; roles: StaffRole[]; temporary_password?: string | null }
 export interface StaffCreateResult { user: User; created: boolean; invite_sent: boolean }
 export const createStaff = (b: StaffCreateInput) => post<StaffCreateResult>("/admin/staff", b);
+
+// ---------------------------------------------------------------------------------------------- media library
+export type MediaKind = "cover" | "pdf" | "preview";
+export interface MediaItem {
+  id: string;
+  kind: MediaKind;
+  name: string;
+  content_type: string | null;
+  size_bytes: number | null;
+  page_count: number | null;
+  status: string;
+  product_id: string;
+  product_title: string;
+  product_status: string;
+  created_at: string;
+  url: string | null;
+}
+export interface MediaPage extends Page<MediaItem> { summary: { covers: number; pdfs: number; previews: number } }
+export const listMedia = (q: ListQuery & { kind?: string }) => get<MediaPage>("/admin/media", q); // products.read
+/** Server paths come back as /api/v1/...; point them at the configured API base (absolute in dev, same-origin in production). */
+export const mediaUrl = (path: string) => path.replace(/^\/api\/v1/, config.apiBaseUrl);

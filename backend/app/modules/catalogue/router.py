@@ -27,6 +27,7 @@ from app.modules.catalogue.schemas import (
     InstitutionIn,
     InstitutionOut,
     InstitutionUpdate,
+    MediaPage,
     PreviewIn,
     PreviewOut,
     ProductAdminOut,
@@ -351,3 +352,21 @@ async def delete_employer(employer_id: uuid.UUID, principal: Principal = Depends
 async def delete_product(product_id: uuid.UUID, principal: Principal = Depends(require_permission("products.publish")),
                    db: AsyncSession = Depends(get_db)) -> None:
     await service.delete_product(db, principal.user.id, product_id)
+
+
+# ------------------------------------------------------------------------------------------- media library
+@admin_router.get("/media", response_model=MediaPage)
+async def media_library(kind: Literal["cover", "pdf", "preview"] | None = None,
+                        q: str | None = Query(None, max_length=100), params: PageParams = Depends(),
+                        _: Principal = Depends(require_permission("products.read")),
+                        db: AsyncSession = Depends(get_db)) -> dict:
+    return await service.media_library(db, params, kind=kind, q=q)
+
+
+@admin_router.get("/products/{product_id}/image")
+async def admin_product_image(product_id: uuid.UUID, _: Principal = Depends(require_permission("products.read")),
+                              db: AsyncSession = Depends(get_db)) -> StreamingResponse:
+    img = await service.admin_image(db, product_id)
+    return StreamingResponse(await get_storage().stream(img.object_key), media_type=img.content_type,
+                             headers={"Cache-Control": "private, no-store", "Content-Security-Policy": "default-src 'none'",
+                                      "Content-Disposition": "inline"})

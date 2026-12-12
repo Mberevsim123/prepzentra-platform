@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, HttpUrl, field_validator
 
-from app.core.schemas import Kobo, ResponseModel, StrictModel
+from app.core.schemas import Kobo, Page, ResponseModel, StrictModel
 
 MAX_PRICE_KOBO = 100_000_000  # ₦1,000,000
 
@@ -282,3 +282,29 @@ class ReviewQueueOut(ResponseModel):
     files_failed_processing: list[FileOut]
     rights_pending_review: list[RightsOut]
     previews_awaiting_approval: list[PreviewOut]
+
+
+class MediaOut(ResponseModel):
+    """One stored media item: a cover image, an uploaded PDF version or a free-preview excerpt."""
+    id: str
+    kind: Literal["cover", "pdf", "preview"]
+    name: str
+    content_type: str | None = None
+    size_bytes: int | None = None
+    page_count: int | None = None
+    status: str
+    product_id: uuid.UUID
+    product_title: str
+    product_status: str
+    created_at: datetime
+    url: str | None = None
+
+
+class MediaSummary(ResponseModel):
+    covers: int
+    pdfs: int
+    previews: int
+
+
+class MediaPage(Page[MediaOut]):
+    summary: MediaSummary

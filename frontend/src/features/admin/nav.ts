@@ -9,6 +9,7 @@ import {
   DownloadCloud,
   FileText,
   FolderTree,
+  Images,
   KeyRound,
   LayoutDashboard,
   LibraryBig,
@@ -45,6 +46,7 @@ export const ADMIN_NAV: { group: string; items: NavItem[] }[] = [
       { href: "/admin/products", label: "Materials", icon: LibraryBig, anyOf: ["products.read"] },
       { href: "/admin/review-queue", label: "Review queue", icon: ClipboardCheck, anyOf: ["products.read"] },
       { href: "/admin/taxonomy", label: "Categories & partners", icon: FolderTree, anyOf: ["catalogue.manage", "jobs.create"] },
+      { href: "/admin/media", label: "Media library", icon: Images, anyOf: ["products.read"] },
     ],
   },
   {

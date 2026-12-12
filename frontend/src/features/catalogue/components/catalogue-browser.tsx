@@ -1,4 +1,4 @@
-import { SearchX } from "lucide-react";
+import { BookOpen, SearchX } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/shared";
@@ -49,6 +49,7 @@ export async function CatalogueBrowser({
     listEmployers(),
   ]);
   const filterProps = { categories, institutions, employers, lockedCategory };
+  const lockedName = lockedCategory ? categories.find((c) => c.slug === lockedCategory)?.name : undefined;
 
   const active: { key: string; label: string }[] = [];
   if (query.q) active.push({ key: "q", label: `“${query.q}”` });
@@ -97,21 +98,40 @@ export async function CatalogueBrowser({
             {result.items.length ? (
               <ProductGrid products={result.items} />
             ) : (
-              <EmptyState
-                icon={SearchX}
-                title="No materials match your filters"
-                description="Try a broader keyword, remove a filter, or tell us which exam you need — we publish new packs every week."
-                action={
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Button asChild variant="outline">
-                      <Link href={basePath}>Clear all filters</Link>
-                    </Button>
-                    <Button asChild variant="ghost">
-                      <Link href="/contact?topic=request">Request a material</Link>
-                    </Button>
-                  </div>
-                }
-              />
+              active.length ? (
+                <EmptyState
+                  icon={SearchX}
+                  title="No materials match your filters"
+                  description="Try a broader keyword, remove a filter, or tell us which exam you need — we publish new packs every week."
+                  action={
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button asChild variant="outline">
+                        <Link href={basePath}>Clear all filters</Link>
+                      </Button>
+                      <Button asChild variant="ghost">
+                        <Link href="/contact?topic=request">Request a material</Link>
+                      </Button>
+                    </div>
+                  }
+                />
+              ) : (
+                // A category page with nothing published yet: say so plainly rather than blaming filters.
+                <EmptyState
+                  icon={BookOpen}
+                  title={`${lockedName ?? "New"} materials are on the way`}
+                  description="We are preparing packs for this exam now. Browse what is already available, or tell us which exam you need and we will prioritise it."
+                  action={
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button asChild>
+                        <Link href="/materials">Browse all materials</Link>
+                      </Button>
+                      <Button asChild variant="outline">
+                        <Link href="/contact?topic=request">Request a material</Link>
+                      </Button>
+                    </div>
+                  }
+                />
+              )
             )}
           </div>
           <div className="mt-10">
