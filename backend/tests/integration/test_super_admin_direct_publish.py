@@ -6,7 +6,7 @@ from __future__ import annotations
 from app.core.config import settings
 from app.integrations.scanning.scanner import EICAR
 from tests.factories import make_pdf, upload
-from tests.helpers import API, drain, make_staff
+from tests.helpers import API, drain, make_customer, make_staff
 
 
 def _owner(client):
@@ -35,14 +35,34 @@ def test_super_admin_uploads_and_publishes_in_one_step(client):
     assert "catalogue.rights_self_certified" in actions
 
 
-def test_direct_publish_explains_missing_or_scanning_file(client):
+def test_publish_without_pdf_then_add_it_later(client):
     owner = _owner(client)
     p = _draft(owner)
     r = owner.post(f"/admin/products/{p['id']}/publish")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "FILE_REQUIRED"
-    upload(owner, p["id"])
-    r = owner.post(f"/admin/products/{p['id']}/publish")  # scan not run yet
-    assert r.status_code == 409 and r.json()["error"]["code"] == "FILE_SCANNING"
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "PUBLISHED" and r.json()["current_file_id"] is None
+    page = client.get(API + f"/products/{p['slug']}")
+    assert page.status_code == 200 and page.json()["available"] is False
+    # Live but not buyable until a clean PDF is in place.
+    buyer = make_customer(client)
+    r = buyer.post("/cart/items", {"product_id": p["id"]})
+    assert r.status_code == 404 and r.json()["error"]["code"] == "PRODUCT_UNAVAILABLE"
+
+    upload(owner, p["id"])  # still scanning: switched on automatically once it passes
+    drain()
+    q = owner.get(f"/admin/products/{p['id']}").json()
+    assert q["current_file_id"] and q["status"] == "PUBLISHED"
+    assert client.get(API + f"/products/{p['slug']}").json()["available"] is True
+    assert buyer.post("/cart/items", {"product_id": p["id"]}).status_code in (200, 201)
+
+
+def test_staff_upload_to_a_live_pack_still_needs_a_publisher(client):
+    owner, editor = _owner(client), make_staff(client, ["editor"])
+    p = _draft(owner)
+    assert owner.post(f"/admin/products/{p['id']}/publish").status_code == 200
+    upload(editor, p["id"])
+    drain()
+    assert owner.get(f"/admin/products/{p['id']}").json()["current_file_id"] is None
 
 
 def test_direct_publish_never_skips_the_scan(client):
@@ -52,8 +72,9 @@ def test_direct_publish_never_skips_the_scan(client):
     upload(owner, p["id"], data)
     drain()
     r = owner.post(f"/admin/products/{p['id']}/publish")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "FILE_NOT_CLEAN"
-    assert client.get(API + f"/products/{p['slug']}").status_code == 404
+    # The page may go live, but the infected upload never becomes the file buyers get.
+    assert r.status_code == 200 and r.json()["current_file_id"] is None
+    assert client.get(API + f"/products/{p['slug']}").json()["available"] is False
 
 
 def test_super_admin_may_approve_own_rights_record(client):

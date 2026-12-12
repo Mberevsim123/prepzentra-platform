@@ -51,6 +51,9 @@ async def run(schedule: Mapping[str, tuple[float, Job]] | None = None, stop: asy
             loop.add_signal_handler(sig, stop.set)
         except (NotImplementedError, RuntimeError):  # not the main thread (tests) or unsupported platform
             pass
+    from app.workers.isolation import prewarm
+
+    loop.run_in_executor(None, prewarm)  # PDF fork server ready before the first deferred scan
     log.info("runner_started", jobs={name: every for name, (every, _) in schedule.items()})
     try:
         await asyncio.gather(*(_loop(name, every, job, stop) for name, (every, job) in schedule.items()))

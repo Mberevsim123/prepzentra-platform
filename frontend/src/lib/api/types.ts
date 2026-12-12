@@ -59,6 +59,8 @@ export interface Preview {
 
 export interface Product {
   id: UUID;
+  /** False while a published material has no PDF yet: the page is live but it cannot be bought. */
+  available?: boolean;
   slug: string;
   title: string;
   summary: string | null;

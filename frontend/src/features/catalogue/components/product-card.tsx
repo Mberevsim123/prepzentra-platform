@@ -74,6 +74,7 @@ export function ProductCard({ product }: { product: Product }) {
       <div className="flex flex-1 flex-col pt-3">
         {/* Fixed-height rows (badges, 2-line title, 1-line meta) keep every tile in a grid identical. */}
         <div className="flex h-6 flex-wrap gap-1.5 overflow-hidden">
+          {product.available === false ? <Badge tone="warning">PDF coming soon</Badge> : null}
           {isRecentlyUpdated(product) ? <Badge tone="success">Recently updated</Badge> : null}
           {product.previews.length ? (
             <Badge tone="navy">

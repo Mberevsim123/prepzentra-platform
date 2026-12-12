@@ -203,7 +203,7 @@ async def products_out(db: AsyncSession, products: Sequence[Product], admin: boo
         base = dict(
             id=p.id, title=p.title, slug=p.slug, summary=p.summary, description=p.description, exam_type=p.exam_type,
             exam_year=p.exam_year, price_kobo=p.price_kobo, currency=p.currency,
-            page_count=f.page_count if f else None,
+            page_count=f.page_count if f else None, available=is_sellable(p),
             category=_ref(cats.get(p.category_id)), institution=_ref(insts.get(p.institution_id)),
             employer=_ref(emps.get(p.employer_id)),
             previews=[PreviewOut(id=v.id, title=v.title, excerpt=v.excerpt, page_from=v.page_from, page_to=v.page_to,
@@ -433,22 +433,33 @@ async def _activate_file(db: AsyncSession, actor_id: uuid.UUID, p: Product, f: P
 
 
 async def _direct_publish_prepare(db: AsyncSession, actor_id: uuid.UUID, p: Product) -> None:
-    """One-step publish for the super admin: take the newest clean upload live and self-certify rights.
-    The malware scan and sanitiser are never skipped; if the upload is still being scanned, say so plainly."""
-    newest = next(iter(await ProductFileRepository(db).for_product(p.id)), None)
-    if newest is None:
-        raise Conflict("Upload the PDF first, then publish.", code="FILE_REQUIRED",
-                       details=["Upload the PDF buyers will download."])
-    if newest.status == FileStatus.QUARANTINED and newest.scan_status in (ScanStatus.PENDING, ScanStatus.CLEAN):
-        raise Conflict("Your PDF is still being security-scanned. This takes a few seconds; try again shortly.",
-                       code="FILE_SCANNING", details=["The file is still being scanned."])
-    if newest.scan_status != ScanStatus.CLEAN or newest.status == FileStatus.REJECTED:
-        raise Conflict("The latest PDF did not pass the security scan. Upload a different copy.", code="FILE_NOT_CLEAN",
-                       details=[f"Scan result: {newest.scan_status.lower()}."])
+    """One-step publish for the super admin: self-certify rights and, if a clean upload is waiting, take it live.
+
+    A PDF is not required to publish: the page goes live and buying stays closed (see `is_sellable`) until a PDF
+    passes the scan. An upload that is still being scanned is switched on automatically when it passes
+    (`activate_owner_upload`). The malware scan and sanitiser are never skipped."""
     await _self_certify_rights(db, actor_id, p.id)
-    if newest.status == FileStatus.READY:
+    newest = next(iter(await ProductFileRepository(db).for_product(p.id)), None)
+    if newest is not None and newest.status == FileStatus.READY and newest.scan_status == ScanStatus.CLEAN:
         await _activate_file(db, actor_id, p, newest)
     await db.flush()
+
+
+async def activate_owner_upload(db: AsyncSession, f: ProductFile) -> None:
+    """After a clean scan: if the material is already live with no PDF yet and the super admin uploaded this one,
+    make it the file buyers get. Every other upload still waits for a publisher (maker-checker)."""
+    if not settings.SUPER_ADMIN_DIRECT_PUBLISH or f.uploaded_by is None:
+        return
+    p = await ProductRepository(db).get_for_update(f.product_id)
+    if p is None or p.status != ProductStatus.PUBLISHED or p.current_file_id is not None:
+        return
+    from app.modules.identity.models import Role, UserRole  # local: identity imports catalogue indirectly
+    from app.modules.identity.permissions import SUPER_ADMIN
+
+    is_owner = await db.scalar(select(UserRole.user_id).join(Role, Role.id == UserRole.role_id)
+                               .where(UserRole.user_id == f.uploaded_by, Role.name == SUPER_ADMIN))
+    if is_owner is not None:
+        await _activate_file(db, f.uploaded_by, p, f)
 
 
 async def publish_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid.UUID, *, direct: bool = False) -> Product:
@@ -459,10 +470,9 @@ async def publish_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uui
         return p
     if direct:
         await _direct_publish_prepare(db, actor_id, p)
+    # The PDF is not required to publish: buying opens only once a clean PDF is live (is_sellable), so a page can
+    # be announced first and its PDF added when it is ready.
     problems = []
-    f = await ProductFileRepository(db).get(p.current_file_id) if p.current_file_id else None
-    if f is None or f.status != FileStatus.PUBLISHED or f.scan_status != ScanStatus.CLEAN:
-        problems.append("A scanned, sanitised and approved file version is required.")
     if await approved_rights(db, p.id) is None:
         problems.append("Approved distribution rights are required.")
     if p.price_kobo < MIN_PUBLISHED_PRICE_KOBO:

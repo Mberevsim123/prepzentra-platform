@@ -257,7 +257,14 @@ export default async function ProductPage({ params }: Props) {
                 <Price kobo={product.price_kobo} className="mt-0.5 block text-3xl" />
                 <p className="mt-1 text-xs text-slate-500">One-time payment · no subscription</p>
                 <div className="mt-5 grid gap-2">
-                  <AddToCartButton productId={product.id} title={product.title} size="lg" className="w-full" />
+                  {product.available === false ? (
+                    <div className="rounded-lg border border-sun-300 bg-sun-50 p-3 text-center">
+                      <p className="font-semibold text-navy-950">PDF coming soon</p>
+                      <p className="mt-0.5 text-xs text-slate-600">This pack is being finalised. Check back shortly to buy it.</p>
+                    </div>
+                  ) : (
+                    <AddToCartButton productId={product.id} title={product.title} size="lg" className="w-full" />
+                  )}
                 </div>
                 <dl className="mt-6 space-y-3 border-t border-border pt-5">
                   {facts.map(({ icon: Icon, label, value }) => (

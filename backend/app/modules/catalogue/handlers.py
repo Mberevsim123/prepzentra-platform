@@ -78,6 +78,9 @@ async def scan_and_clean(db: AsyncSession, f: ProductFile, data: bytes, *, timeo
     f.processed_at = utcnow()
     audit.record(db, action="catalogue.file_processed", resource_type="product_file", resource_id=f.id,
                  details={"pages": pages, "removed": removed[:20], "clean_sha256": f.clean_sha256})
+    from app.modules.catalogue.service import activate_owner_upload  # local: service imports this module
+
+    await activate_owner_upload(db, f)
 
 
 @handles("file.uploaded")

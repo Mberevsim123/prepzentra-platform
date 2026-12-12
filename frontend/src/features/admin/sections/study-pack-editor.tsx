@@ -375,7 +375,7 @@ function readiness(d: Draft, opts: { hasCover: boolean; hasFile: boolean }): Che
     { done: !!d.category_id, label: "Category", tab: "details" },
     { done: !!d.seo_title.trim() && !!d.meta_description.trim(), label: "SEO title and meta description", tab: "details" },
     { done: opts.hasCover, label: "Cover image", tab: "cover" },
-    { done: opts.hasFile, label: "PDF uploaded", tab: "materials", required: true },
+    { done: opts.hasFile, label: "PDF uploaded (needed before buyers can purchase)", tab: "materials" },
     { done: /^\d+(\.\d{1,2})?$/.test(d.price.trim()) && Number(d.price) >= 50, label: "Price of at least ₦50", tab: "pricing", required: true },
   ];
 }
@@ -430,7 +430,7 @@ function PendingFile({ kind, value, onChange }: { kind: "image" | "pdf"; value: 
         <p className="text-sm font-medium text-navy-950">{value ? value.name : kind === "image" ? "No cover image yet" : "No PDF yet"}</p>
         <p className="text-xs text-slate-500">
           {value ? `${(value.size / 1024 / 1024).toFixed(2)} MB · uploaded when you save`
-            : kind === "image" ? "Book-shaped portrait, 5:7 (e.g. 1000×1400 px) · JPG, PNG or WebP · max 2 MB"
+            : kind === "image" ? "Flat front cover only · portrait 5:7, 1000×1400 px (min 750×1050) · keep text 60 px from the edges · JPG, PNG or WebP · max 2 MB"
               : "The file buyers download · PDF · max 50 MB · virus-scanned on upload"}
         </p>
       </div>
@@ -526,7 +526,6 @@ export function StudyPackEditor({ id }: { id?: string }) {
     if (d.seo_title.length > 70) e.seo_title = "Keep it under 70 characters.";
     if (d.meta_description.length > 170) e.meta_description = "Keep it under 170 characters.";
     if (d.download_limit && (Number(d.download_limit) < 1 || Number(d.download_limit) > 100)) e.download_limit = "Between 1 and 100.";
-    if (publish && isNew && !pdf) e.pdf = "Attach the PDF buyers will download.";
     return e;
   }
 
@@ -557,8 +556,17 @@ export function StudyPackEditor({ id }: { id?: string }) {
           try { await api.uploadProductFile(r.id, pdf); uploaded = true; }
           catch (e) { toast.error(e instanceof ApiError ? `Saved, but the PDF failed: ${e.message}` : "Saved, but the PDF failed to upload."); }
         }
-        toast.success(publish && uploaded ? "Created. Publishing as soon as the security scan passes…" : "Draft saved.");
-        router.replace(`/admin/products/${r.id}${publish && uploaded ? "?autopublish=1" : ""}`);
+        if (publish) {
+          // A PDF is not required to go live: buying opens once one passes the scan (switched on automatically).
+          const live = await exec("publish", () => api.publishProduct(r.id));
+          if (live) {
+            toast.success(uploaded ? (live.current_file_id ? "Published with its PDF." : "Published. The PDF goes live for buyers as soon as its scan passes.")
+              : "Published. Add the PDF when it is ready; buying opens once it passes the scan.");
+          }
+        } else {
+          toast.success("Draft saved.");
+        }
+        router.replace(`/admin/products/${r.id}`);
       } else if (p) {
         const r = await exec("save", () => api.updateProduct(p.id, toInput(d)), "Saved.");
         if (r) { setDirty(false); product.reload(); }
@@ -704,9 +712,14 @@ export function StudyPackEditor({ id }: { id?: string }) {
         <TabsContent value="overview" className="mt-4 space-y-4">
           {p && p.status === "DRAFT" && owner && can("products.publish") ? <QuickPublish product={p} onPublished={product.reload} />
             : p && p.status === "DRAFT" ? <PublishChecklist product={p} onGo={(x) => setTab(x === "rights" ? "settings" : "materials")} /> : null}
+          {p && p.status === "PUBLISHED" && !p.current_file_id ? (
+            <Alert tone="warning">
+              This material is live, but buyers cannot purchase it until a PDF is added. Open <strong>Materials</strong> and upload the PDF; it is switched on for buyers as soon as it passes the security scan.
+            </Alert>
+          ) : null}
           <Readiness checks={checks} onGo={setTab} />
           {isNew ? (
-            <Alert tone="info">Fill in the Details tab, add a cover and the PDF, set the price, then {owner ? "publish" : "save the draft for a publisher"}. You can also start with <strong>AI Copywriter</strong> in Details.</Alert>
+            <Alert tone="info">Fill in the Details tab, add a cover and the PDF (or add the PDF later), set the price, then {owner ? "publish" : "save the draft for a publisher"}. You can also start with <strong>AI Copywriter</strong> in Details.</Alert>
           ) : null}
         </TabsContent>
 

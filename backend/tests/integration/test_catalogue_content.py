@@ -39,12 +39,12 @@ def test_editor_cannot_publish_and_customer_cannot_manage(client):
     assert client.post(API + "/admin/products", json={"title": "Anon", "price_kobo": 1}).status_code == 401
 
 
-def test_publication_requires_clean_file_and_rights(client):
+def test_publication_requires_rights_but_not_a_file(client):
     editor, pub = _team(client)
     p = editor.post("/admin/products", {"title": "NECO Chemistry", "price_kobo": 200000}).json()
     r = pub.post(f"/admin/products/{p['id']}/publish")
     assert r.status_code == 409 and r.json()["error"]["code"] == "PUBLICATION_BLOCKED"
-    assert len(r.json()["error"]["details"]) == 2
+    assert r.json()["error"]["details"] == ["Approved distribution rights are required."]
     up = upload(editor, p["id"])
     assert up.status_code == 202 and up.json()["status"] == "QUARANTINED" and up.json()["scan_status"] == "PENDING"
     r = pub.post(f"/admin/files/{up.json()['id']}/publish")

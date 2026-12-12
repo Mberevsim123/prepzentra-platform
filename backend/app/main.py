@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -13,6 +17,14 @@ from app.core.middleware import BodySizeLimitMiddleware, RequestContextMiddlewar
 from app.core.observability import init_observability
 from app.routers import api_routers, root_routers
 from app.workers import handlers as _handlers  # noqa: F401  (register outbox consumers)
+from app.workers.isolation import prewarm
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Start the PDF fork server in the background so the first upload is scanned as fast as later ones.
+    asyncio.get_running_loop().run_in_executor(None, prewarm)
+    yield
 
 
 def create_app() -> FastAPI:
@@ -25,6 +37,7 @@ def create_app() -> FastAPI:
         openapi_url=f"{settings.API_PREFIX}/openapi.json" if docs or settings.EXPOSE_DOCS else None,
         docs_url="/docs" if docs else None,
         redoc_url="/redoc" if docs else None,
+        lifespan=lifespan,
     )
     install_exception_handlers(application)
     application.add_middleware(

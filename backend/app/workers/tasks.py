@@ -115,7 +115,7 @@ async def expire_research_findings() -> int:
 
 
 SCHEDULE: dict[str, tuple[float, Job]] = {
-    "dispatch-outbox": (5.0, dispatch_outbox),
+    "dispatch-outbox": (1.0, dispatch_outbox),  # an idle tick is one cheap query; keeps deferred scans quick
     "reconcile-payments": (300.0, reconcile_payments),
     "publish-scheduled-content": (60.0, publish_scheduled_content),
     "expire-jobs": (900.0, expire_jobs),

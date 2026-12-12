@@ -169,6 +169,8 @@ class PreviewOut(ResponseModel):
 
 class ProductPublicOut(ResponseModel):
     id: uuid.UUID
+    # False while a published material has no PDF yet: the page is live but it cannot be bought.
+    available: bool = True
     title: str
     slug: str
     summary: str | None

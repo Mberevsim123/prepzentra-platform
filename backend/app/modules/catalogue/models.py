@@ -108,7 +108,7 @@ class Product(UUIDPk, Timestamps, Base):
         CheckConstraint(check_in("status", PRODUCT_STATUSES), name="status_valid"),
         CheckConstraint("download_limit IS NULL OR download_limit BETWEEN 1 AND 100", name="download_limit_valid"),
         CheckConstraint("exam_year IS NULL OR exam_year BETWEEN 1970 AND 2100", name="exam_year_valid"),
-        CheckConstraint("status <> 'PUBLISHED' OR (published_at IS NOT NULL AND current_file_id IS NOT NULL)",
+        CheckConstraint("status <> 'PUBLISHED' OR published_at IS NOT NULL",
                         name="published_complete"),
         CheckConstraint(f"image_content_type IS NULL OR {check_in('image_content_type', IMAGE_TYPES)}",
                         name="image_type_valid"),

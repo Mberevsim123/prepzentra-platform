@@ -165,7 +165,7 @@ export function QuickPublish({ product, onPublished }: { product: AdminProduct; 
     const t = window.setInterval(() => {
       setNow(Date.now());
       files.reload();
-    }, 2000);
+    }, 1000);
     return () => window.clearInterval(t);
   }, [scanning, files.reload]);
 
@@ -213,7 +213,7 @@ export function QuickPublish({ product, onPublished }: { product: AdminProduct; 
         <div>
           <h2 className="flex items-center gap-2 font-semibold text-navy-950"><Rocket className="size-5 text-sun-700" aria-hidden /> Publish this material</h2>
           <p className="mt-1 text-sm text-slate-600">
-            {phase === "none" && "Attach the PDF buyers will download. It goes live automatically once the security scan passes."}
+            {phase === "none" && "Attach the PDF buyers will download, or publish now and add the PDF later. Buying opens as soon as a PDF passes the security scan."}
             {phase === "uploading" && "Uploading your PDF…"}
             {phase === "scanning" && (auto ? "Scanning for viruses — it will publish automatically in a few seconds." : "Scanning for viruses — this takes a few seconds.")}
             {phase === "clean" && (priceOk ? "Your PDF passed the security scan. Publish when you are ready." : "Set a price of at least ₦50 (Edit) before publishing.")}
@@ -239,7 +239,10 @@ export function QuickPublish({ product, onPublished }: { product: AdminProduct; 
               <Button size="lg" onClick={() => input.current?.click()}><FileUp /> Upload PDF again</Button>
             </>
           ) : phase === "none" || phase === "failed" ? (
-            <Button size="lg" onClick={() => input.current?.click()}><FileUp /> {phase === "failed" ? "Upload another PDF" : "Upload PDF & publish"}</Button>
+            <>
+              <Button variant="outline" onClick={() => void publish()} disabled={!priceOk}><Send /> Publish without PDF</Button>
+              <Button size="lg" onClick={() => input.current?.click()}><FileUp /> {phase === "failed" ? "Upload another PDF" : "Upload PDF & publish"}</Button>
+            </>
           ) : (
             <Button size="lg" disabled><Loader2 className="animate-spin" /> {phase === "uploading" ? "Uploading…" : phase === "publishing" ? "Publishing…" : "Scanning…"}</Button>
           )}
@@ -278,15 +281,18 @@ export function PublishChecklist({ product, onGo }: { product: AdminProduct; onG
   const pendingMine = rights.find((r) => r.status === "PENDING" && r.submitted_by === user?.id);
   const pending = rights.find((r) => r.status === "PENDING");
 
-  const steps: { done: boolean; title: string; hint: string; tab: string }[] = [
+  // The PDF steps are needed before buyers can purchase, not before the page can go live.
+  const steps: { done: boolean; title: string; hint: string; tab: string; optional?: boolean }[] = [
     {
       done: files.length > 0,
       title: "Upload the PDF",
       hint: "Files tab → Upload PDF. This is the file buyers download.",
       tab: "files",
+      optional: true,
     },
     {
       done: !!clean,
+      optional: true,
       title: "File passes the security scan",
       hint: current ? `Current status: ${current.scan_status.toLowerCase()}. The job queue scans it within a minute.` : "Happens automatically after upload.",
       tab: "files",
@@ -309,6 +315,7 @@ export function PublishChecklist({ product, onGo }: { product: AdminProduct; onG
     },
     {
       done: published,
+      optional: true,
       title: "Approve the file",
       hint: "Files tab → Publish on the clean file (needs approved rights).",
       tab: "files",
@@ -320,13 +327,14 @@ export function PublishChecklist({ product, onGo }: { product: AdminProduct; onG
       tab: "details",
     },
   ];
-  const remaining = steps.filter((s) => !s.done).length;
+  const remaining = steps.filter((s) => !s.done && !s.optional).length;
+  const required = steps.filter((s) => !s.optional).length;
   return (
     <Card className="mb-6 p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold text-navy-950">Ready to publish?</h2>
         <p className={`text-sm font-medium ${remaining ? "text-sun-800" : "text-emerald-800"}`}>
-          {remaining ? `${remaining} of ${steps.length} steps left` : "All checks pass — you can publish."}
+          {remaining ? `${remaining} of ${required} required steps left` : "You can publish. Buying opens once the PDF is approved."}
         </p>
       </div>
       <ol className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -346,7 +354,7 @@ export function PublishChecklist({ product, onGo }: { product: AdminProduct; onG
               )}
               <span>
                 <span className="block text-sm font-semibold text-navy-950">
-                  {i + 1}. {s.title} <span className="sr-only">{s.done ? "(done)" : "(to do)"}</span>
+                  {i + 1}. {s.title} <span className="sr-only">{s.done ? "(done)" : "(to do)"}</span>{s.optional ? <span className="ml-1 text-xs font-normal text-slate-500">(needed for buying)</span> : null}
                 </span>
                 {s.done ? null : <span className="mt-0.5 block text-xs leading-relaxed text-slate-700">{s.hint}</span>}
               </span>

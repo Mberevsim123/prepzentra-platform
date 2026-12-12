@@ -5,6 +5,11 @@ malformed PDF cannot exhaust the worker. `PDF_ISOLATION=inline` (tests) runs in-
 
 `run_isolated` is a coroutine: the CPU-bound work (inline mode) and the blocking wait on the child process both
 run in a worker thread, so the event loop stays free while a PDF is processed.
+
+Children come from a fork server with the PDF libraries already imported, so each file costs a fork (milliseconds)
+instead of booting a fresh interpreter and re-importing everything (most of a second, several on a small container).
+Every file still gets its own process with its own limits; nothing is shared between files. `prewarm()` starts the
+fork server at boot so the first upload is fast too.
 """
 
 from __future__ import annotations
@@ -21,6 +26,36 @@ from app.core.config import settings
 
 class IsolationError(Exception):
     pass
+
+
+_PRELOAD = ["app.workers.isolation", "app.integrations.pdf.tools"]
+_ctx: Any = None
+
+
+def _context() -> Any:
+    """Fork server where the platform has one (Linux, macOS), else spawn. Created once per process."""
+    global _ctx
+    if _ctx is None:
+        if "forkserver" in mp.get_all_start_methods():
+            _ctx = mp.get_context("forkserver")
+            _ctx.set_forkserver_preload(_PRELOAD)
+        else:  # pragma: no cover - Windows
+            _ctx = mp.get_context("spawn")
+    return _ctx
+
+
+def _noop() -> bool:
+    return True
+
+
+def prewarm() -> None:
+    """Start the fork server now (blocking; call from a thread) so the first real upload does not pay for it."""
+    if getattr(settings, "PDF_ISOLATION", "process") == "inline":
+        return
+    try:
+        _run_in_child(_noop, (), 30, 256, 5)
+    except Exception:  # noqa: BLE001, S110 - a failed warm-up only means the first upload starts it instead
+        pass
 
 
 def _child(conn: Any, fn: Callable[..., Any], args: tuple, mem_mb: int, cpu_seconds: int) -> None:  # pragma: no cover
@@ -54,7 +89,7 @@ async def run_isolated(fn: Callable[..., Any], *args: Any, timeout: int = 120, m
 
 def _run_in_child(fn: Callable[..., Any], args: tuple, timeout: int, mem_mb: int, cpu_seconds: int) -> Any:
     """Blocking: spawn the limited child and wait for its answer (called from a worker thread)."""
-    ctx = mp.get_context("spawn")
+    ctx = _context()
     parent, child = ctx.Pipe(duplex=False)
     proc = ctx.Process(target=_child, args=(child, fn, args, mem_mb, cpu_seconds), daemon=True)
     proc.start()
