@@ -197,6 +197,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: drill-secret-key
       BACKUP_S3_BUCKET: drill
       BACKUP_ENVIRONMENT: ci
+      AWS_DEFAULT_REGION: us-east-1
     steps:
       - uses: actions/checkout@v4
       - name: Build backup and backend images
@@ -207,14 +208,19 @@ jobs:
         run: |
           docker network create pz
           docker run -d --name db --network pz -e POSTGRES_USER=pz -e POSTGRES_PASSWORD=pz -e POSTGRES_DB=pz postgres:18-alpine
-          docker run -d --name s3 --network pz -e MINIO_ROOT_USER=drill -e MINIO_ROOT_PASSWORD=drill-secret-key \
-            minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          # S3-compatible stand-in for the off-site bucket (accepts any credentials; path-style on port 9090).
+          docker run -d --name s3 --network pz -e COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS=drill \
+            -e initialBuckets=drill adobe/s3mock:5.2.3
           for i in $(seq 1 30); do docker exec db pg_isready -U pz && break; sleep 2; done
           docker exec db createdb -U pz scratch
           ./infra/ci/staging-like-env.sh > "$RUNNER_TEMP/ci.env"
           docker run --rm --network pz --env-file "$RUNNER_TEMP/ci.env" -e SERVICE_ROLE=migrate prepzendra-backend:ci
-          docker run --rm --network pz --entrypoint sh minio/mc:RELEASE.2025-04-16T18-13-26Z -c \
-            "until mc alias set s3 http://s3:9000 drill drill-secret-key; do sleep 1; done; mc mb s3/drill"
+          for i in $(seq 1 60); do
+            docker run --rm --network pz -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION=us-east-1 \
+              prepzendra-db-backup:ci sh -c "aws --endpoint-url http://s3:9090 s3 ls s3://drill || aws --endpoint-url http://s3:9090 s3 mb s3://drill" \
+              && break
+            sleep 2
+          done
       - name: Throwaway encryption key pair (production uses a key whose private half stays offline)
         run: |
           export GNUPGHOME="$(mktemp -d)"
@@ -223,11 +229,11 @@ jobs:
           { echo 'BACKUP_GPG_PRIVATE_KEY<<EOF'; gpg --armor --export-secret-keys; echo EOF; } >> "$GITHUB_ENV"
       - name: Off-site backup (the nightly cron job)
         run: |
-          docker run --rm --network pz -e DATABASE_URL=postgresql://pz:pz@db:5432/pz -e BACKUP_S3_ENDPOINT=http://s3:9000 \
-            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e BACKUP_S3_BUCKET -e BACKUP_ENVIRONMENT -e BACKUP_GPG_PUBLIC_KEY \
+          docker run --rm --network pz -e DATABASE_URL=postgresql://pz:pz@db:5432/pz -e BACKUP_S3_ENDPOINT=http://s3:9090 \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION -e BACKUP_S3_BUCKET -e BACKUP_ENVIRONMENT -e BACKUP_GPG_PUBLIC_KEY \
             prepzendra-db-backup:ci
       - name: Restore the latest backup into the scratch database and verify integrity
         run: |
-          docker run --rm --network pz -e SCRATCH_DATABASE_URL=postgresql://pz:pz@db:5432/scratch -e BACKUP_S3_ENDPOINT=http://s3:9000 \
-            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e BACKUP_S3_BUCKET -e BACKUP_ENVIRONMENT -e BACKUP_GPG_PRIVATE_KEY \
+          docker run --rm --network pz -e SCRATCH_DATABASE_URL=postgresql://pz:pz@db:5432/scratch -e BACKUP_S3_ENDPOINT=http://s3:9090 \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION -e BACKUP_S3_BUCKET -e BACKUP_ENVIRONMENT -e BACKUP_GPG_PRIVATE_KEY \
             -e BACKUP_ALLOW_EMPTY=1 prepzendra-db-backup:ci /opt/backup/verify_offsite.sh

@@ -5,12 +5,13 @@
 useDefault = true
 
 [allowlist]
-description = "Fake key shapes used by redaction tests and the agent security evaluation"
+description = "Fake key shapes used by redaction tests and the agent security evaluation, and throwaway passwords in account tests"
 paths = [
   '''backend/evals/agents/security_v1\.json''',
   '''backend/tests/integration/test_agents\.py''',
   '''backend/tests/unit/test_ai_gateway\.py''',
   '''backend/tests/unit/test_web_research\.py''',
+  '''backend/tests/integration/test_staff_accounts\.py''',  # throwaway test passwords for invite/temporary-password flows
 ]
 regexes = [
   '''sk_test_x{20,}''',  # .env.example placeholder

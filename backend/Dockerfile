@@ -17,7 +17,9 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     && groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --home /app --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=build /wheels /wheels
-RUN pip install --no-index --find-links=/wheels /wheels/* && rm -rf /wheels
+# pip is only needed to install the locked wheels; remove it so the runtime carries no installer (or its CVEs).
+RUN pip install --no-index --find-links=/wheels /wheels/* && rm -rf /wheels \
+    && python -m pip uninstall -y pip && rm -rf /usr/local/lib/python3.12/ensurepip
 COPY --chown=app:app alembic.ini ./
 COPY --chown=app:app alembic ./alembic
 COPY --chown=app:app app ./app
