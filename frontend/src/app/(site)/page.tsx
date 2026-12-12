@@ -1,6 +1,8 @@
 import {
   ArrowRight,
+  Award,
   BadgeCheck,
+  BrainCircuit,
   Briefcase,
   Building2,
   CheckCircle2,
@@ -8,10 +10,9 @@ import {
   Download,
   Eye,
   FileCheck2,
-  FileText,
   GraduationCap,
-  Landmark,
   LayoutGrid,
+  Landmark,
   Library,
   LockKeyhole,
   MessageCircle,
@@ -28,8 +29,9 @@ import { SectionHeading } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Accordion } from "@/components/ui/overlays";
 import { Container } from "@/components/ui/primitives";
-import { listCategories, listEmployers, listInstitutions, listProducts } from "@/features/catalogue/api";
+import { getPublicStats, listCategories, listEmployers, listInstitutions, listProducts } from "@/features/catalogue/api";
 import { ProductGrid } from "@/features/catalogue/components/product-card";
+import { LogoSlider, type SlideLogo } from "@/components/shared/logo-slider";
 import { FAQ_ITEMS } from "@/features/content/faq";
 import { listJobs } from "@/features/jobs/api";
 import { JobCard } from "@/features/jobs/components/job-card";
@@ -37,14 +39,14 @@ import type { Page } from "@/lib/api/types";
 import { config } from "@/lib/config";
 import { whatsappLink } from "@/lib/support";
 
-export const revalidate = 300;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
   openGraph: { type: "website", siteName: "PrepZentra", locale: "en_NG", url: "/",
                images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "PrepZentra — exam preparation for Nigerian candidates" }],
                title: "PrepZentra — Exam preparation materials and recruitment updates",
-               description: "School of Nursing entrance and job aptitude-test packs with free previews, plus free recruitment updates." },
+               description: "Aptitude tests, School of Nursing entrance, JAMB, civil service exams and scholarships: prep packs with free previews, plus free verified updates." },
 };
 
 /** Organization + WebSite (site search) + FAQPage structured data for search engines. */
@@ -93,11 +95,42 @@ const initials = (name: string) =>
 /* -------------------------------------------------------------------------- static content */
 
 const POPULAR = [
-  { label: "Nursing entrance", href: "/nursing" },
   { label: "Aptitude tests", href: "/aptitude-tests" },
-  { label: "Civil service", href: "/materials?category=civil-service" },
-  { label: "Job updates", href: "/blog?category=job-updates" },
+  { label: "School of Nursing", href: "/nursing" },
+  { label: "JAMB free tests", href: "/jamb" },
+  { label: "Civil service", href: "/civil-service" },
+  { label: "Scholarships", href: "/scholarships" },
 ];
+
+/**
+ * Logos of the employers, schools, test publishers and exam bodies each exam tile prepares for, shown one at a time
+ * in a sliding loop. Served from our own origin (sources in docs/exam-body-logos.md); the section states that
+ * PrepZentra is independent and not affiliated with any of them.
+ */
+const EXAM_BODIES: Record<string, SlideLogo[]> = {
+  aptitude: [{ src: "/exam-bodies/dragnet.webp", name: "Dragnet" }, { src: "/exam-bodies/testgorilla.webp", name: "TestGorilla" }, { src: "/exam-bodies/saville.webp", name: "Saville Assessment" }, { src: "/exam-bodies/kenexa.webp", name: "Kenexa" }],
+  scholarships: [{ src: "/exam-bodies/chevening.webp", name: "Chevening" }, { src: "/exam-bodies/shell.webp", name: "Shell" }, { src: "/exam-bodies/chevron.webp", name: "Chevron" }, { src: "/exam-bodies/nnpc.webp", name: "NNPC" }],
+  nursing: [{ src: "/exam-bodies/luth.webp", name: "Lagos University Teaching Hospital" }, { src: "/exam-bodies/lasuth.webp", name: "Lagos State University Teaching Hospital" }],
+  civil: [{ src: "/exam-bodies/fcsc.webp", name: "Federal Civil Service Commission" }, { src: "/exam-bodies/fcc.webp", name: "Federal Character Commission" }, { src: "/exam-bodies/nis.webp", name: "Nigeria Immigration Service" }, { src: "/exam-bodies/ncs.webp", name: "Nigeria Customs Service" }, { src: "/exam-bodies/cbn.webp", name: "Central Bank of Nigeria" }, { src: "/exam-bodies/npf.webp", name: "Nigeria Police Force" }],
+  jamb: [{ src: "/exam-bodies/jamb.webp", name: "JAMB" }, { src: "/exam-bodies/waec.webp", name: "WAEC" }],
+  updates: [{ src: "/exam-bodies/mtn.webp", name: "MTN" }, { src: "/exam-bodies/access.webp", name: "Access Bank" }, { src: "/exam-bodies/gtco.webp", name: "GTCO" }, { src: "/exam-bodies/nestle.webp", name: "Nestlé" }, { src: "/exam-bodies/unilever.webp", name: "Unilever" }],
+};
+
+/**
+ * Each exam tile has its own colour, used for the top bar, the icon chip, the arrow and the hover outline. Deep,
+ * muted shades so the row reads as one professional set; full class names so Tailwind keeps them.
+ */
+const TILE_TONES = {
+  indigo: { bar: "bg-indigo-700", chip: "bg-indigo-50 text-indigo-700", arrow: "text-indigo-700", hover: "hover:border-indigo-300" },
+  amber: { bar: "bg-amber-500", chip: "bg-amber-50 text-amber-700", arrow: "text-amber-700", hover: "hover:border-amber-300" },
+  teal: { bar: "bg-teal-600", chip: "bg-teal-50 text-teal-700", arrow: "text-teal-700", hover: "hover:border-teal-300" },
+  green: { bar: "bg-green-700", chip: "bg-green-50 text-green-800", arrow: "text-green-700", hover: "hover:border-green-300" },
+  sky: { bar: "bg-sky-700", chip: "bg-sky-50 text-sky-700", arrow: "text-sky-700", hover: "hover:border-sky-300" },
+  rose: { bar: "bg-rose-700", chip: "bg-rose-50 text-rose-700", arrow: "text-rose-700", hover: "hover:border-rose-300" },
+} as const;
+
+/** Stats are real; each is shown only once it is large enough to be meaningful (never a lonely "2"). */
+const STAT_FLOORS = { learners: 100, studying_now: 10, downloads: 100, materials: 10 } as const;
 
 const HERO_POINTS = ["Free preview pages on every pack", "Secure Paystack checkout", "Instant download to your library"];
 
@@ -121,8 +154,9 @@ const WHY: { icon: LucideIcon; title: string; body: string }[] = [
 ];
 
 const CLOSING_LINKS = [
+  { label: "Aptitude test packs", href: "/aptitude-tests" },
   { label: "School of Nursing past questions", href: "/nursing" },
-  { label: "Job aptitude test packs", href: "/aptitude-tests" },
+  { label: "JAMB free tests", href: "/jamb" },
   { label: "Latest recruitment updates", href: "/blog" },
   { label: "Browse every material", href: "/materials" },
 ];
@@ -130,7 +164,7 @@ const CLOSING_LINKS = [
 /* -------------------------------------------------------------------------- page */
 
 export default async function HomePage() {
-  const [latest, jobs, categories, employers, institutions, nursingCount, aptitudeCount] = await Promise.all([
+  const [latest, jobs, categories, employers, institutions, nursingCount, aptitudeCount, jambCount, civilCount, scholarshipPosts, live] = await Promise.all([
     safe(listProducts({ sort: "-published_at", page_size: 8 }), EMPTY_PAGE),
     safe(listJobs({ page_size: 3 }), EMPTY_PAGE),
     safe(listCategories(), []),
@@ -138,25 +172,24 @@ export default async function HomePage() {
     safe(listInstitutions(), []),
     total({ category: "school-of-nursing" }),
     total({ category: "job-aptitude-tests" }),
+    total({ category: "jamb-waec" }),
+    total({ category: "civil-service" }),
+    safe(listJobs({ category: "admissions-scholarships", page_size: 1 }), EMPTY_PAGE).then((r) => r.total),
+    safe(getPublicStats(), null),
   ]);
 
-  // Exam tiles: the two core paths first, then any other published category, then "all".
-  const extraCategories = categories
-    .filter((c) => !c.parent_id && !["school-of-nursing", "job-aptitude-tests"].includes(c.slug))
-    .slice(0, 5);
-  const extraCounts = await Promise.all(extraCategories.map((c) => total({ category: c.slug })));
-  const tiles: { href: string; label: string; icon: LucideIcon; meta: string; tone: "navy" | "emerald" }[] = [
-    { href: "/nursing", label: "School of Nursing", icon: Stethoscope, meta: materialsLabel(nursingCount), tone: "emerald" },
-    { href: "/aptitude-tests", label: "Job aptitude tests", icon: GraduationCap, meta: materialsLabel(aptitudeCount), tone: "navy" },
-    ...extraCategories.map((c, i) => ({
-      href: `/materials?category=${encodeURIComponent(c.slug)}`,
-      label: c.name,
-      icon: FileText,
-      meta: materialsLabel(extraCounts[i] ?? 0),
-      tone: (i % 2 ? "emerald" : "navy") as "navy" | "emerald",
-    })),
-    { href: "/blog", label: "Recruitment updates", icon: Briefcase, meta: jobs.total ? `${jobs.total} open update${jobs.total === 1 ? "" : "s"}` : "Updates posted as they open", tone: "navy" },
+  // Exam tiles follow the main menu order; each carries the exam bodies it prepares for as a background.
+  type Tile = { href: string; label: string; icon: LucideIcon; meta: string; tone: keyof typeof TILE_TONES; bodies: SlideLogo[] };
+  const updatesMeta = (n: number, none: string) => (n ? `${n} update${n === 1 ? "" : "s"}` : none);
+  const tiles: Tile[] = [
+    { href: "/aptitude-tests", label: "Aptitude tests", icon: BrainCircuit, meta: materialsLabel(aptitudeCount), tone: "indigo", bodies: EXAM_BODIES.aptitude! },
+    { href: "/scholarships", label: "Scholarships", icon: Award, meta: updatesMeta(scholarshipPosts, "Updates posted as they open"), tone: "amber", bodies: EXAM_BODIES.scholarships! },
+    { href: "/nursing", label: "School of Nursing", icon: Stethoscope, meta: materialsLabel(nursingCount), tone: "teal", bodies: EXAM_BODIES.nursing! },
+    { href: "/civil-service", label: "Civil service", icon: Landmark, meta: materialsLabel(civilCount), tone: "green", bodies: EXAM_BODIES.civil! },
+    { href: "/jamb", label: "JAMB free tests", icon: GraduationCap, meta: jambCount ? `${materialsLabel(jambCount)} · free previews` : "Free previews on every pack", tone: "sky", bodies: EXAM_BODIES.jamb! },
+    { href: "/blog", label: "Recruitment updates", icon: Briefcase, meta: jobs.total ? `${jobs.total} open update${jobs.total === 1 ? "" : "s"}` : "Updates posted as they open", tone: "rose", bodies: EXAM_BODIES.updates! },
   ];
+  void categories;
 
   // "Most prepared-for": employers and institutions that actually have published materials.
   const owners = [
@@ -170,12 +203,14 @@ export default async function HomePage() {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
     .slice(0, 8);
 
-  const stats = [
-    { value: latest.total, label: "Study materials", sub: "Published and ready to download" },
-    { value: jobs.total, label: "Recruitment updates", sub: "Free to read, linked to official portals" },
-    { value: employers.length + institutions.length, label: "Schools & employers", sub: "Covered across the catalogue" },
-    { value: categories.length, label: "Exam categories", sub: "From nursing entrance to aptitude CBTs" },
-  ].filter((s) => s.value > 0);
+  const stats = live
+    ? [
+        { value: live.learners, floor: STAT_FLOORS.learners, label: "Learners", sub: "Registered and preparing on PrepZentra" },
+        { value: live.studying_now, floor: STAT_FLOORS.studying_now, label: "Studying right now", sub: "Active in the last 15 minutes" },
+        { value: live.downloads, floor: STAT_FLOORS.downloads, label: "Downloads", sub: "Study packs downloaded by learners" },
+        { value: live.materials, floor: STAT_FLOORS.materials, label: "Study materials", sub: "Published and ready to download" },
+      ].filter((x) => x.value >= x.floor)
+    : [];
 
   return (
     <>
@@ -201,8 +236,8 @@ export default async function HomePage() {
               <span className="text-sun-300">Walk in ready.</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-navy-200">
-              School of Nursing entrance and job aptitude-test packs you can check before you pay — plus free
-              recruitment updates, all in one place.
+              Aptitude tests, School of Nursing entrance, JAMB UTME and civil service exams: prep packs you can check
+              before you pay, plus free scholarship and recruitment updates, all in one place.
             </p>
 
             <form action="/search" role="search" className="mt-8 max-w-xl">
@@ -273,7 +308,7 @@ export default async function HomePage() {
           <SectionHeading
             id="exams"
             title="Prepare for the exams that decide your next step"
-            description="Past questions with worked answers for nursing entrance, recruitment CBTs and more."
+            description="Aptitude CBTs from SHL, Dragnet, Workforce and TestGorilla, School of Nursing entrance, JAMB UTME, civil service exams and scholarships."
             action={
               <Link href="/materials" className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-800 hover:underline underline-offset-4">
                 View all categories <ArrowRight className="size-4" aria-hidden />
@@ -281,29 +316,33 @@ export default async function HomePage() {
             }
           />
           <ul className="mt-8 grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {tiles.map(({ href, label, icon: Icon, meta, tone }) => (
+            {tiles.map(({ href, label, icon: Icon, meta, tone, bodies }, i) => {
+              const t = TILE_TONES[tone];
+              return (
               <li key={href}>
                 <Link
                   href={href}
-                  className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-white transition hover:-translate-y-0.5 hover:shadow-raised"
+                  className={`group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-white transition hover:-translate-y-0.5 hover:shadow-raised ${t.hover}`}
                 >
-                  <span
-                    className={`relative flex h-28 items-center justify-center ${tone === "emerald" ? "bg-emerald-900" : "bg-navy-900"}`}
-                    aria-hidden
-                  >
-                    <Icon className="size-10 text-white" strokeWidth={1.5} />
-                    <FileText className="absolute -bottom-4 -right-3 size-20 text-white/[0.07]" />
+                  {/* The employers, schools and exam bodies this category prepares for, one logo at a time. */}
+                  <span className={`block h-1.5 ${t.bar}`} aria-hidden />
+                  <span aria-hidden className="block border-b border-border">
+                    <LogoSlider logos={bodies} delay={i * 450} className="h-32" />
                   </span>
-                  <span className="flex flex-1 items-center justify-between gap-2 p-4">
-                    <span>
-                      <span className="line-clamp-1 block font-semibold text-navy-950">{label}</span>
-                      <span className="mt-0.5 block text-sm text-slate-600">{meta}</span>
+                  <span className="flex flex-1 items-center justify-between gap-2 p-3 sm:gap-3 sm:p-4">
+                    <span className={`hidden size-10 shrink-0 items-center justify-center rounded-full sm:flex ${t.chip}`} aria-hidden>
+                      <Icon className="size-5" strokeWidth={1.75} />
                     </span>
-                    <ArrowRight className="size-4 shrink-0 text-emerald-700 transition-transform group-hover:translate-x-0.5" aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold leading-snug text-navy-950 sm:text-base">{label}</span>
+                      <span className="mt-0.5 block text-xs text-slate-600 sm:text-sm">{meta}</span>
+                    </span>
+                    <ArrowRight className={`size-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${t.arrow}`} aria-hidden />
                   </span>
                 </Link>
               </li>
-            ))}
+              );
+            })}
             <li>
               <Link
                 href="/materials"
@@ -315,6 +354,9 @@ export default async function HomePage() {
               </Link>
             </li>
           </ul>
+          <p className="mt-4 text-xs text-slate-500">
+            Test publishers and exam bodies are named only to show what each pack prepares for. PrepZentra is independent and not affiliated with any of them.
+          </p>
         </Container>
       </section>
 
@@ -609,7 +651,7 @@ function HeroVisual({ materials }: { materials: number }) {
       {/* floating chips */}
       <Chip className="-left-10 top-10" icon={Eye} title="Free preview" sub="Sample pages, no account" />
       <Chip className="-right-6 top-[13rem]" icon={Download} title="Instant delivery" sub="PDF in your library" />
-      <Chip className="-left-4 bottom-[-1.5rem]" icon={Library} title={materials ? `${materials} materials` : "New packs"} sub="Nursing & aptitude" />
+      <Chip className="-left-4 bottom-[-1.5rem]" icon={Library} title={materials ? `${materials} materials` : "New packs"} sub="Across every exam" />
     </div>
   );
 }

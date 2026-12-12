@@ -18,7 +18,7 @@ type Props = { params: Promise<{ slug: string }> };
  * Incremental static regeneration: each job page is rendered on its first visit, then served from the cache
  * for everyone and refreshed in the background at most every 5 minutes (no per-request rendering under load).
  */
-export const revalidate = 300;
+export const revalidate = 60;
 
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []; // nothing at build time; pages are generated on demand and cached

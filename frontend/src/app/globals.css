@@ -260,3 +260,85 @@ html.theme-adminlte a.text-emerald-700:hover {
 
 /* Logo accent on the blue sidebar is pastel pink rather than the public site's green. */
 html.theme-adminlte .text-emerald-300 { color: var(--admin-blush); }
+
+/* ------------------------------------------------------------------ 3D book cover (material cards, product page)
+   A printed-book mockup: the cover turned slightly to the right with the spine visible on the left, a page block
+   and a soft floor shadow. Pure CSS, no JS; respects reduced motion. */
+.book3d {
+  position: relative;
+  perspective: 1100px;
+  padding: 3% 6% 8% 13%;
+}
+.book3d__body {
+  position: relative;
+  aspect-ratio: 5 / 7;
+  transform-style: preserve-3d;
+  transform: rotateY(28deg);
+  transition: transform 0.35s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .book3d__body { transition: none; }
+}
+.book3d__front {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 0 4px 4px 0;
+  background: #f1f5f9;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.15);
+}
+/* hinge shading and a soft gloss across the cover */
+.book3d__front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.28) 0%, rgb(255 255 255 / 0.22) 3.5%, rgb(255 255 255 / 0) 12%,
+    rgb(255 255 255 / 0.08) 55%, rgb(0 0 0 / 0.06) 100%);
+}
+.book3d__spine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 15%;
+  overflow: hidden;
+  transform-origin: left center;
+  transform: rotateY(-90deg);
+  background: #0f172a;
+}
+.book3d__spine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.15) 60%, rgb(255 255 255 / 0.12));
+}
+.book3d__pages {
+  position: absolute;
+  top: 1.5%;
+  bottom: 1.5%;
+  right: 0;
+  width: 10%;
+  transform-origin: right center;
+  transform: rotateY(90deg);
+  background: repeating-linear-gradient(90deg, #fff 0 2px, #e2e8f0 2px 3px);
+}
+.book3d__shadow {
+  position: absolute;
+  left: 16%;
+  right: 2%;
+  bottom: 3%;
+  height: 7%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgb(15 23 42 / 0.38), transparent 70%);
+  filter: blur(4px);
+}
+
+/* Material tiles: one uniform, compact tile width everywhere; as many per row as fit, with even spacing. */
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.75rem, 1fr));
+  column-gap: 2rem;
+  row-gap: 3rem;
+}
+@media (min-width: 640px) {
+  .product-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); column-gap: 3.5rem; row-gap: 4rem; }
+}

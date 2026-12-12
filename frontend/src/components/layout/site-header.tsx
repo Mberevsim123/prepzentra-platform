@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  Award,
   BookOpen,
+  BrainCircuit,
   Bot,
   GraduationCap,
   HeartHandshake,
+  Landmark,
   LayoutDashboard,
   Library,
   LogOut,
@@ -42,10 +45,11 @@ import { cn } from "@/lib/utils";
 
 /** Main navigation: the desktop bar under the search and the mobile menu. FAQ and support live in the footer. */
 export const NAV = [
-  { href: "/about", label: "About", icon: HeartHandshake },
-  { href: "/nursing", label: "Nursing exams", icon: Stethoscope },
-  { href: "/aptitude-tests", label: "Aptitude tests", icon: GraduationCap },
-  { href: "/materials", label: "All materials", icon: BookOpen },
+  { href: "/aptitude-tests", label: "Aptitude Tests", icon: BrainCircuit },
+  { href: "/scholarships", label: "Scholarships", icon: Award },
+  { href: "/nursing", label: "School of Nursing", icon: Stethoscope },
+  { href: "/civil-service", label: "Civil Service", icon: Landmark },
+  { href: "/jamb", label: "JAMB Free Tests", icon: GraduationCap },
   { href: "/blog", label: "Blog", icon: Newspaper },
 ] as const;
 

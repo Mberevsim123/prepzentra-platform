@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ProductDetailSection } from "@/features/admin/sections/catalogue";
+import { StudyPackEditor } from "@/features/admin/sections/study-pack-editor";
 
-export const metadata: Metadata = { title: "Material" };
+export const metadata: Metadata = { title: "Edit study pack" };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <ProductDetailSection id={(await params).id} />;
+  return <StudyPackEditor id={(await params).id} />;
 }

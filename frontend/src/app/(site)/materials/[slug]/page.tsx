@@ -1,5 +1,6 @@
 import {
   CalendarClock,
+  CheckCircle2,
   Download,
   Eye,
   FileText,
@@ -27,7 +28,7 @@ type Props = { params: Promise<{ slug: string }> };
  * Incremental static regeneration: each product page is rendered on its first visit, then served from the cache
  * for everyone and refreshed in the background at most every 5 minutes (no per-request rendering under load).
  */
-export const revalidate = 300;
+export const revalidate = 60;
 
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []; // nothing at build time; pages are generated on demand and cached
@@ -36,11 +37,16 @@ export async function generateStaticParams(): Promise<{ slug: string }[]> {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = await getProduct((await params).slug);
   if (!product) return { title: "Material not found" };
+  const title = product.seo_title || product.title;
+  const description = product.meta_description || product.summary || undefined;
   return {
-    title: product.title,
-    description: product.summary ?? undefined,
-    alternates: { canonical: `/materials/${product.slug}` },
-    openGraph: { title: product.title, description: product.summary ?? undefined, type: "website" },
+    // An SEO title already names the brand; the layout template adds it otherwise.
+    title: product.seo_title ? { absolute: product.seo_title } : product.title,
+    description,
+    keywords: [product.focus_keyword, ...(product.tags ?? [])].filter((k): k is string => !!k),
+    alternates: { canonical: product.canonical_url || `/materials/${product.slug}` },
+    robots: product.noindex ? { index: false, follow: true } : undefined,
+    openGraph: { title, description, type: "website" },
   };
 }
 
@@ -60,11 +66,22 @@ export default async function ProductPage({ params }: Props) {
     { icon: Download, label: "Downloads", value: "Up to 5 downloads, any device" },
   ];
 
+  const highlights = product.highlights ?? [];
+  const overview = product.exam_overview ?? {};
+  const faqs = product.faqs ?? [];
+  const faqLd = faqs.length
+    ? {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: faqs.map((f) => ({ "@type": "Question", name: f.question, acceptedAnswer: { "@type": "Answer", text: f.answer } })),
+      }
+    : null;
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.title,
-    description: product.summary,
+    description: product.meta_description || product.summary,
     sku: product.id,
     brand: { "@type": "Brand", name: config.siteName },
     offers: {
@@ -83,6 +100,9 @@ export default async function ProductPage({ params }: Props) {
         // Structured data built from our own catalogue fields; `<` is escaped so it cannot close the tag.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
+      {faqLd ? (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd).replace(/</g, "\\u003c") }} />
+      ) : null}
       <Container className="py-6 lg:py-8">
         <Breadcrumbs
           items={[
@@ -108,9 +128,25 @@ export default async function ProductPage({ params }: Props) {
                 {product.institution?.name ?? product.employer?.name ?? product.category?.name}
               </span>
               {product.exam_year ? ` · ${product.exam_year} edition` : ""}
+              {product.job_level ? ` · ${product.job_level}` : ""}
             </p>
+            {product.requirements ? <p className="mt-1 text-sm text-slate-600"><span className="font-medium text-navy-900">Requires:</span> {product.requirements}</p> : null}
 
-            <div className="mt-6 max-w-xl lg:hidden">
+            {highlights.length ? (
+              <section aria-labelledby="highlights" className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50/60 p-5">
+                <h2 id="highlights" className="text-base font-semibold text-navy-950">What you get</h2>
+                <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {highlights.map((h) => (
+                    <li key={h} className="flex gap-2 text-sm text-slate-700">
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+                      {h}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            <div className="mt-6 max-w-[15rem] lg:hidden">
               <ProductCover product={product} />
             </div>
 
@@ -168,11 +204,52 @@ export default async function ProductPage({ params }: Props) {
                 <div className="prose-content max-w-3xl" dangerouslySetInnerHTML={{ __html: product.description }} />
               </section>
             ) : null}
+
+            {overview.intro || overview.stats?.length || overview.question_types?.length ? (
+              <section aria-labelledby="exam-overview" className="mt-10">
+                <h2 id="exam-overview" className="text-lg font-semibold text-navy-950">About the exam</h2>
+                {overview.intro ? <p className="mt-2 max-w-3xl whitespace-pre-line text-sm leading-relaxed text-slate-700">{overview.intro}</p> : null}
+                {overview.stats?.length ? (
+                  <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {overview.stats.map((st) => (
+                      <div key={st.label} className="rounded-lg border border-border bg-white p-3">
+                        <dt className="text-xs text-slate-500">{st.label}</dt>
+                        <dd className="mt-0.5 text-base font-semibold text-navy-950">{st.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+                {overview.question_types?.length ? (
+                  <div className="mt-4">
+                    <h3 className="text-sm font-semibold text-navy-950">Question types covered</h3>
+                    <ul className="mt-2 flex flex-wrap gap-2">
+                      {overview.question_types.map((q) => <li key={q}><Badge tone="navy">{q}</Badge></li>)}
+                    </ul>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
+            {faqs.length ? (
+              <section aria-labelledby="faq" className="mt-10">
+                <h2 id="faq" className="text-lg font-semibold text-navy-950">Frequently asked questions</h2>
+                <div className="mt-3 divide-y divide-border rounded-lg border border-border bg-white">
+                  {faqs.map((f) => (
+                    <details key={f.question} className="group px-4 py-3">
+                      <summary className="cursor-pointer list-none text-sm font-medium text-navy-950 marker:hidden">
+                        <span className="flex items-center justify-between gap-3">{f.question}<span className="text-slate-400 transition group-open:rotate-45" aria-hidden>+</span></span>
+                      </summary>
+                      <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">{f.answer}</p>
+                    </details>
+                  ))}
+                </div>
+              </section>
+            ) : null}
           </article>
 
           <aside aria-label="Purchase" className="lg:row-start-1 lg:col-start-2">
             <div className="lg:sticky lg:top-24 space-y-4">
-              <div className="hidden lg:block">
+              <div className="mx-auto hidden max-w-[16rem] lg:block">
                 <ProductCover product={product} />
               </div>
               <Card className="p-5">

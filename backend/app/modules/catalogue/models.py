@@ -5,6 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Computed,
     ForeignKey,
@@ -15,7 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, Timestamps, UUIDPk, check_in
@@ -57,6 +58,7 @@ SCAN_STATUSES = (ScanStatus.PENDING, ScanStatus.CLEAN, ScanStatus.INFECTED, Scan
 RIGHTS_STATUSES = (RightsStatus.PENDING, RightsStatus.APPROVED, RightsStatus.REJECTED, RightsStatus.REVOKED)
 LICENCE_TYPES = ("OWNED", "LICENSED", "PUBLIC_DOMAIN", "AUTHOR_CONSENT")
 IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp")
+PRODUCT_TYPES = ("study_pack", "past_questions", "practice_test", "study_guide", "bundle")
 
 
 class Category(UUIDPk, Timestamps, Base):
@@ -115,6 +117,8 @@ class Product(UUIDPk, Timestamps, Base):
         Index("ix_products_public", "status", "published_at"),
         Index("ix_products_created_at", "created_at"),
         Index("ix_products_exam_type_lower", text("lower(exam_type)")),
+        CheckConstraint(check_in("product_type", PRODUCT_TYPES), name="product_type_valid"),
+        Index("ix_products_also_category_ids", "also_category_ids", postgresql_using="gin"),
     )
 
     category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), index=True)
@@ -130,6 +134,24 @@ class Product(UUIDPk, Timestamps, Base):
     currency: Mapped[str] = mapped_column(String(3), default="NGN", nullable=False)
     status: Mapped[str] = mapped_column(String(16), default=ProductStatus.DRAFT, nullable=False)
     download_limit: Mapped[int | None] = mapped_column(Integer)
+    # Study-pack content (edited in the admin editor, shown on the public product page)
+    product_type: Mapped[str] = mapped_column(String(24), default="study_pack", server_default="study_pack",
+                                              nullable=False)
+    highlights: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False)
+    exam_overview: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"),
+                                                nullable=False)
+    faqs: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False)
+    tags: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False)
+    also_category_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), default=list, server_default=text("'{}'::uuid[]"), nullable=False)
+    job_level: Mapped[str | None] = mapped_column(String(40))
+    requirements: Mapped[str | None] = mapped_column(String(300))
+    # SEO
+    seo_title: Mapped[str | None] = mapped_column(String(70))
+    meta_description: Mapped[str | None] = mapped_column(String(170))
+    focus_keyword: Mapped[str | None] = mapped_column(String(80))
+    canonical_url: Mapped[str | None] = mapped_column(String(500))
+    noindex: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
     # Cover image (private storage, served through /products/{slug}/image after server-side validation)
     image_object_key: Mapped[str | None] = mapped_column(String(400))
     image_content_type: Mapped[str | None] = mapped_column(String(32))

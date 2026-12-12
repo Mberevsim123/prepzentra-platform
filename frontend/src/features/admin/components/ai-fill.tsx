@@ -12,7 +12,13 @@ import * as api from "../api";
  * from the material's uploaded PDF); the values are written into the open form for the admin to review and edit.
  * Nothing is saved until the admin submits the form, and the price is only filled when the brief states it.
  */
-export function AiFillBar({ productId }: { productId?: string }) {
+export function AiFillBar({ productId, getCurrent, onFill }: {
+  productId?: string;
+  /** Controlled forms: read the current values instead of the surrounding <form>. */
+  getCurrent?: () => Record<string, string>;
+  /** Controlled forms: apply the drafted values and return the names of the fields that changed. */
+  onFill?: (fields: Record<string, string | number>) => string[];
+}) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [brief, setBrief] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -21,15 +27,15 @@ export function AiFillBar({ productId }: { productId?: string }) {
 
   async function fill() {
     const form = ref.current?.closest("form");
-    if (!form) return;
-    const current: Record<string, string> = {};
-    new FormData(form).forEach((v, k) => { if (typeof v === "string" && v.trim()) current[k] = v; });
+    if (!form && !getCurrent) return;
+    const current: Record<string, string> = getCurrent ? getCurrent() : {};
+    if (!getCurrent && form) new FormData(form).forEach((v, k) => { if (typeof v === "string" && v.trim()) current[k] = v; });
     setBusy(true);
     try {
       const d = await api.assistMaterial({ brief, current, product_id: productId ?? null });
-      const changed: string[] = [];
-      for (const [name, value] of Object.entries(d.fields)) {
-        const el = form.elements.namedItem(name);
+      const changed: string[] = onFill ? onFill(d.fields as Record<string, string | number>) : [];
+      for (const [name, value] of onFill || !form ? [] : Object.entries(d.fields)) {
+        const el = form?.elements.namedItem(name);
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
           if (el instanceof HTMLSelectElement && ![...el.options].some((o) => o.value === String(value))) continue;
           el.value = String(value);

@@ -70,7 +70,7 @@ export async function CatalogueBrowser({
 
   return (
     <Container className="py-8 lg:py-10">
-      <div className="grid gap-8 lg:grid-cols-[17rem_1fr]">
+      <div className="grid gap-8 lg:grid-cols-[15rem_1fr]">
         <Suspense>
           <CatalogueFilters {...filterProps} />
         </Suspense>
@@ -127,14 +127,14 @@ export function CatalogueSkeleton() {
   return (
     <Container className="py-8 lg:py-10" aria-busy>
       <span className="sr-only">Loading materials…</span>
-      <div className="grid gap-8 lg:grid-cols-[17rem_1fr]">
+      <div className="grid gap-8 lg:grid-cols-[15rem_1fr]">
         <div className="hidden h-96 animate-pulse rounded-lg bg-slate-100 lg:block" />
         <div>
           <div className="h-5 w-40 animate-pulse rounded bg-slate-200" />
-          <ul className="mt-6 grid auto-rows-fr gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <ul className="product-grid mt-6">
             {Array.from({ length: 8 }, (_, i) => (
-              <li key={i} className="rounded-lg border border-border p-3">
-                <div className="aspect-[4/3] animate-pulse rounded-md bg-slate-200" />
+              <li key={i}>
+                <div className="aspect-[5/7] animate-pulse rounded-md bg-slate-200" />
                 <div className="mt-4 h-4 w-3/4 animate-pulse rounded bg-slate-200" />
                 <div className="mt-2 h-4 w-1/2 animate-pulse rounded bg-slate-200" />
                 <div className="mt-6 h-6 w-20 animate-pulse rounded bg-slate-200" />

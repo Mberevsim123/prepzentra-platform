@@ -80,7 +80,9 @@ class ProductRepository(SluggedRepository):
                     exam_type: str | None, min_price: int | None, max_price: int | None) -> Select:
         stmt = select(Product).where(Product.status == ProductStatus.PUBLISHED)
         if category_ids is not None:
-            stmt = stmt.where(Product.category_id.in_(category_ids))
+            # Primary category, or any of the "Also listed in" categories
+            stmt = stmt.where(or_(Product.category_id.in_(category_ids),
+                                  Product.also_category_ids.overlap(list(category_ids))))
         if institution:
             stmt = stmt.join(Institution, Institution.id == Product.institution_id).where(Institution.slug == institution)
         if employer:

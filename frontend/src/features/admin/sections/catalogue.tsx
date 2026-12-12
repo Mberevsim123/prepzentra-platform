@@ -1,6 +1,6 @@
 "use client";
 
-import { Wand2, Archive, ArrowLeft, Check, CheckCircle2, Circle, Download, Loader2, Rocket, ShieldCheck, XCircle, FileUp, ImagePlus, Pencil, Plus, RefreshCw, RotateCcw, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Check, CheckCircle2, Circle, Download, Loader2, Rocket, ShieldCheck, XCircle, FileUp, ImagePlus, Plus, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -10,13 +10,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overla
 import { Alert, Card } from "@/components/ui/primitives";
 import { useSession } from "@/features/auth/session-provider";
 import type { AdminProduct, Category, Employer, Institution } from "@/lib/api/types";
-import { formatAmount, formatDate, formatDateTime, formatNaira } from "@/lib/utils";
+import { formatAmount, formatDate } from "@/lib/utils";
 import { productImageUrl } from "@/features/catalogue/api";
-import { ApiError } from "@/lib/api/client";
+import { ProductCover } from "@/features/catalogue/components/product-card";
 import * as api from "../api";
-import { AiFillBar } from "../components/ai-fill";
 import {
-  AdminHeader, DataTable, DeleteButton, FilterSelect, type FieldSpec, FormDialog, type FormValues, imageProblem, pdfProblem, JsonBlock, KeyValues, Mono, nairaToKobo, Pager,
+  AdminHeader, DataTable, DeleteButton, FilterSelect, type FieldSpec, FormDialog, type FormValues, imageProblem, pdfProblem, Mono, Pager,
   SearchBox, SecurityNote, StatusPill, Toolbar, useAction, useDialog, useList, useLoad,
 } from "../components/kit";
 
@@ -32,44 +31,6 @@ export function useTaxonomy() {
     ]);
     return { categories, institutions, employers };
   }, []);
-}
-
-function productFields(t: ReturnType<typeof useTaxonomy>["data"], p?: AdminProduct): FieldSpec[] {
-  return [
-    { name: "title", label: "Title", required: true, minLength: 3, maxLength: 200, defaultValue: p?.title },
-    { name: "summary", label: "Summary", type: "textarea", maxLength: 500, defaultValue: p?.summary },
-    { name: "description", label: "Description (shown on the product page)", type: "textarea", maxLength: 50000, defaultValue: htmlToText(p?.description),
-      hint: "Plain text: separate paragraphs with a blank line; start list lines with “• ”. Formatting is applied automatically." },
-    { name: "category_id", label: "Category", type: "select", options: t?.categories.map((c) => ({ value: c.id, label: c.name })), defaultValue: p?.category?.id },
-    { name: "institution_id", label: "School / institution", type: "select", options: t?.institutions.map((c) => ({ value: c.id, label: c.name })), defaultValue: p?.institution?.id },
-    { name: "employer_id", label: "Employer", type: "select", options: t?.employers.map((c) => ({ value: c.id, label: c.name })), defaultValue: p?.employer?.id },
-    { name: "exam_type", label: "Exam type", maxLength: 40, defaultValue: p?.exam_type },
-    { name: "exam_year", label: "Edition year", type: "number", defaultValue: p?.exam_year },
-    { name: "price", label: "Price in naira", type: "money", required: true, defaultValue: p ? (p.price_kobo / 100).toFixed(2) : undefined },
-    { name: "download_limit", label: "Downloads per purchase", type: "number", defaultValue: p?.download_limit ?? 5 },
-  ];
-}
-
-/** Stored descriptions are HTML; the form edits them as readable plain text (the server converts back on save). */
-function htmlToText(html: string | null | undefined): string | undefined {
-  if (!html) return undefined;
-  const text = html
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "\n• ")
-    .replace(/<\/(p|div|ul|ol|h[1-6])>/gi, "\n\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-  return text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-}
-
-export function productInput(v: FormValues) {
-  const n = (x: unknown) => (x === "" || x == null ? null : Number(x));
-  return {
-    title: String(v.title), summary: String(v.summary) || null, description: String(v.description ?? "") || null,
-    category_id: String(v.category_id) || null,
-    institution_id: String(v.institution_id) || null, employer_id: String(v.employer_id) || null, exam_type: String(v.exam_type) || null,
-    exam_year: n(v.exam_year), price_kobo: nairaToKobo(String(v.price)), download_limit: n(v.download_limit),
-  };
 }
 
 // ================================================================================================ list
@@ -113,7 +74,7 @@ export function ProductsSection() {
 interface Suggestions { tags?: string[]; exam_type?: string | null; summary?: string | null; fallback?: boolean }
 
 /** "Suggest tags" result as readable chips and fields, each with an Apply button. Nothing changes until applied. */
-function AiSuggestions({ product, result, canEdit, onApplied, onDismiss }: {
+export function AiSuggestions({ product, result, canEdit, onApplied, onDismiss }: {
   product: AdminProduct; result: Record<string, unknown>; canEdit: boolean; onApplied: () => void; onDismiss: () => void;
 }) {
   const { exec, busy } = useAction();
@@ -167,99 +128,6 @@ function AiSuggestions({ product, result, canEdit, onApplied, onDismiss }: {
   );
 }
 
-// ================================================================================================ detail
-export function ProductDetailSection({ id }: { id: string }) {
-  const { can, user } = useSession();
-  const router = useRouter();
-  const product = useLoad(() => api.getAdminProduct(id), [id]);
-  const taxonomy = useTaxonomy();
-  const { exec, busy } = useAction();
-  const edit = useDialog();
-  const [ai, setAi] = React.useState<Record<string, unknown> | null>(null);
-  const [tab, setTab] = React.useState("details");
-  const p = product.data;
-
-  if (product.loading && !p) return <p className="text-sm text-slate-600">Loading…</p>;
-  if (!p) return <Alert tone="danger">Couldn't load this material.</Alert>;
-
-  const lifecycle = async (action: "publish" | "archive" | "restore") => {
-    const fn = { publish: api.publishProduct, archive: api.archiveProduct, restore: api.restoreProduct }[action];
-    if (await exec(action, () => fn(p.id), { publish: "Published.", archive: "Archived.", restore: "Restored to draft." }[action])) product.reload();
-  };
-
-  return (
-    <>
-      <Link href="/admin/products" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-600 hover:text-navy-950"><ArrowLeft className="size-4" aria-hidden /> All materials</Link>
-      <AdminHeader
-        title={p.title}
-        description={`/${p.slug} · created ${formatDate(p.created_at)} · updated ${formatDateTime(p.updated_at)}`}
-        actions={
-          <>
-            <StatusPill status={p.status} />
-            {can("products.update") ? <Button variant="outline" size="sm" onClick={() => edit.open(true)}><Pencil /> Edit</Button> : null}
-            {can("products.update") ? <Button variant="outline" size="sm" onClick={() => edit.open(true)}><Wand2 /> Improve with AI</Button> : null}
-            {can("ai.use") ? <Button variant="outline" size="sm" loading={busy === "ai"} onClick={async () => setAi((await exec("ai", () => api.classifyProduct(p.id))) ?? null)}><Sparkles /> Suggest tags</Button> : null}
-            {can("products.publish") && p.status === "DRAFT" ? <Button size="sm" loading={busy === "publish"} onClick={() => lifecycle("publish")}><Send /> Publish</Button> : null}
-            {can("products.publish") && p.status === "PUBLISHED" ? <Button size="sm" variant="outline" loading={busy === "archive"} onClick={() => lifecycle("archive")}><Archive /> Archive</Button> : null}
-            {can("products.publish") && p.status === "ARCHIVED" ? <Button size="sm" variant="outline" loading={busy === "restore"} onClick={() => lifecycle("restore")}><RotateCcw /> Restore</Button> : null}
-            {can("products.publish") ? (
-              <DeleteButton
-                what="material" name={p.title} label="Delete" variant="outline"
-                onDelete={() => api.deleteProduct(p.id)} onDone={() => router.push("/admin/products")}
-                note="Its files, previews and rights records are deleted too. A material that has ever been ordered can't be deleted: archive it instead, so customers keep their receipts and downloads."
-              />
-            ) : null}
-          </>
-        }
-      />
-      {ai ? <AiSuggestions product={p} result={ai} canEdit={can("products.update")} onApplied={product.reload} onDismiss={() => setAi(null)} /> : null}
-      {p.status === "DRAFT" && isSuperAdmin(user) && can("products.publish") ? (
-        <QuickPublish product={p} onPublished={product.reload} />
-      ) : p.status === "DRAFT" ? (
-        <PublishChecklist product={p} onGo={setTab} />
-      ) : null}
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="files">Files</TabsTrigger>
-          <TabsTrigger value="rights">Rights</TabsTrigger>
-          <TabsTrigger value="previews">Previews</TabsTrigger>
-        </TabsList>
-        <TabsContent value="details" className="mt-6">
-          <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-            <Card className="p-5">
-              <KeyValues items={[
-                ["Price", formatNaira(p.price_kobo, { exact: true })], ["Downloads per purchase", p.download_limit ?? "Default"], ["Category", p.category?.name],
-                ["Institution", p.institution?.name], ["Employer", p.employer?.name], ["Exam", [p.exam_type, p.exam_year].filter(Boolean).join(" · ") || "—"],
-                ["Pages", p.page_count], ["Published", p.published_at ? formatDateTime(p.published_at) : "Not yet"], ["Summary", p.summary],
-              ]} />
-            </Card>
-            <CoverImage product={p} onChanged={product.reload} />
-          </div>
-        </TabsContent>
-        <TabsContent value="files" className="mt-6"><FilesPanel product={p} onChanged={product.reload} /></TabsContent>
-        <TabsContent value="rights" className="mt-6"><RightsPanel productId={p.id} onChanged={product.reload} /></TabsContent>
-        <TabsContent value="previews" className="mt-6"><PreviewsPanel productId={p.id} /></TabsContent>
-      </Tabs>
-      <FormDialog
-        {...edit.props}
-        title="Edit material"
-        warning={<>
-          {p.status === "PUBLISHED" ? <Alert tone="warning">Price changes apply to new checkouts only; existing orders keep their price.</Alert> : null}
-          {can("products.update") ? <AiFillBar productId={p.id} /> : null}
-        </>}
-        fields={productFields(taxonomy.data, p)}
-        submitLabel="Save changes"
-        onSubmit={async (v) => {
-          const r = await exec("edit", () => api.updateProduct(p.id, productInput(v)), "Saved.");
-          if (r) product.reload();
-          return !!r;
-        }}
-      />
-    </>
-  );
-}
-
 export const isSuperAdmin = (user: { roles: string[] } | null | undefined) => !!user?.roles.includes("super_admin");
 
 type Phase = "none" | "uploading" | "scanning" | "stalled" | "clean" | "failed" | "publishing";
@@ -271,7 +139,7 @@ const SCAN_STALL_MS = 45_000;
  * Super admin one-step publishing: attach the PDF and publish. The server still virus-scans and sanitises every
  * upload (a few seconds); rights are self-certified and audited server-side, so there is nothing else to approve.
  */
-function QuickPublish({ product, onPublished }: { product: AdminProduct; onPublished: () => void }) {
+export function QuickPublish({ product, onPublished }: { product: AdminProduct; onPublished: () => void }) {
   const router = useRouter();
   const params = useSearchParams();
   const files = useLoad(() => api.productFiles(product.id), [product.id]);
@@ -398,7 +266,7 @@ function QuickPublish({ product, onPublished }: { product: AdminProduct; onPubli
 }
 
 /** What still stands between this draft and publication, mirroring the server's publish checks. */
-function PublishChecklist({ product, onGo }: { product: AdminProduct; onGo: (tab: string) => void }) {
+export function PublishChecklist({ product, onGo }: { product: AdminProduct; onGo: (tab: string) => void }) {
   const { user } = useSession();
   const data = useLoad(() => Promise.all([api.productFiles(product.id), api.listRights(product.id)]), [product]);
   if (!data.data) return null;
@@ -490,7 +358,7 @@ function PublishChecklist({ product, onGo }: { product: AdminProduct; onGo: (tab
   );
 }
 
-function CoverImage({ product, onChanged }: { product: AdminProduct; onChanged: () => void }) {
+export function CoverImage({ product, onChanged }: { product: AdminProduct; onChanged: () => void }) {
   const { can } = useSession();
   const { exec, busy } = useAction();
   const input = React.useRef<HTMLInputElement>(null);
@@ -498,9 +366,9 @@ function CoverImage({ product, onChanged }: { product: AdminProduct; onChanged: 
     <Card className="p-5">
       <h3 className="text-sm font-semibold text-navy-950">Cover image</h3>
       <p className="mt-1 text-xs text-slate-600">JPEG, PNG or WebP. Re-encoded and stripped of metadata by the server.</p>
-      <div className="mt-3 flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md border border-dashed border-slate-300 bg-slate-50 text-sm text-slate-500">
-        {productImageUrl(product) ? <img src={productImageUrl(product)!} alt="" className="size-full object-cover" /> : "No image — a branded cover is shown"}
-      </div>
+      {/* Exactly how the cover looks on the website */}
+      <div className="mx-auto mt-3 max-w-[15rem]"><ProductCover product={{ ...product, previews: [] }} /></div>
+      {!productImageUrl(product) ? <p className="mt-2 text-center text-xs text-slate-500">No image yet: the branded cover above is shown.</p> : null}
       {can("products.update") ? (
         <div className="mt-3 flex gap-2">
           <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Upload cover image" onChange={async (e) => {
@@ -519,7 +387,7 @@ function CoverImage({ product, onChanged }: { product: AdminProduct; onChanged: 
   );
 }
 
-function FilesPanel({ product, onChanged }: { product: AdminProduct; onChanged: () => void }) {
+export function FilesPanel({ product, onChanged }: { product: AdminProduct; onChanged: () => void }) {
   const { can } = useSession();
   const files = useLoad(() => api.productFiles(product.id), [product.id]);
   const { exec, busy } = useAction();
@@ -574,7 +442,7 @@ function FilesPanel({ product, onChanged }: { product: AdminProduct; onChanged: 
   );
 }
 
-function RightsPanel({ productId, onChanged }: { productId: string; onChanged: () => void }) {
+export function RightsPanel({ productId, onChanged }: { productId: string; onChanged: () => void }) {
   const { can } = useSession();
   const rights = useLoad(() => api.listRights(productId), [productId]);
   const { exec } = useAction();
@@ -644,7 +512,7 @@ function RightsPanel({ productId, onChanged }: { productId: string; onChanged: (
   );
 }
 
-function PreviewsPanel({ productId }: { productId: string }) {
+export function PreviewsPanel({ productId }: { productId: string }) {
   const { can } = useSession();
   const previews = useLoad(() => api.listPreviews(productId), [productId]);
   const { exec, busy } = useAction();

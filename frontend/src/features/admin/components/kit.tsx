@@ -423,7 +423,7 @@ function ImageField({ id, value, onChange, maxBytes }: { id: string; value: File
         {preview ? <img src={preview} alt="Selected cover preview" className="size-full object-cover" /> : <ImagePlus className="size-7" aria-hidden />}
       </div>
       <div className="min-w-0 flex-1 space-y-2">
-        <p className="truncate text-sm text-slate-700">{value ? value.name : "JPG, PNG or WebP, up to 2 MB. Square images look best."}</p>
+        <p className="truncate text-sm text-slate-700">{value ? value.name : "JPG, PNG or WebP, up to 2 MB. Book-shaped portrait (5:7, e.g. 1000×1400 px) looks best."}</p>
         <div className="flex gap-2">
           <input
             ref={input}

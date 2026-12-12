@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { MaterialEditor } from "@/features/admin/sections/material-editor";
+import { StudyPackEditor } from "@/features/admin/sections/study-pack-editor";
 
-export const metadata: Metadata = { title: "Add new material" };
+export const metadata: Metadata = { title: "New study pack" };
 
 export default function Page() {
-  return <MaterialEditor />;
+  return <StudyPackEditor />;
 }

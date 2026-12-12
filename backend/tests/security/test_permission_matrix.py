@@ -18,6 +18,7 @@ PUBLIC = {
     ("GET", f"{API}/products/{{slug}}/image"),  # cover image of a PUBLISHED product only
     ("GET", f"{API}/jobs"), ("GET", f"{API}/jobs/{{slug}}"), ("GET", f"{API}/job-categories"),
     ("GET", f"{API}/pages/{{slug}}"), ("GET", f"{API}/search"),
+    ("GET", f"{API}/stats"),  # site-wide totals only (no per-user data)
     ("POST", f"{API}/auth/register"), ("POST", f"{API}/auth/login"), ("POST", f"{API}/auth/verify-email"),
     ("POST", f"{API}/auth/verify-email/resend"), ("POST", f"{API}/auth/password/reset-request"),
     ("POST", f"{API}/auth/password/reset"),

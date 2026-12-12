@@ -191,7 +191,8 @@ def image_url(p: Product) -> str | None:
 async def products_out(db: AsyncSession, products: Sequence[Product], admin: bool = False) -> list[Any]:
     """Serialise a page of products with a fixed number of queries (no per-row lookups)."""
     files = await ProductFileRepository(db).get_many(p.current_file_id for p in products)
-    cats = await CategoryRepository(db).get_many(p.category_id for p in products)
+    cats = await CategoryRepository(db).get_many(
+        [p.category_id for p in products] + [c for p in products for c in (p.also_category_ids or [])])
     insts = await InstitutionRepository(db).get_many(p.institution_id for p in products)
     emps = await EmployerRepository(db).get_many(p.employer_id for p in products)
     previews = await PreviewRepository(db).for_products((p.id for p in products), approved_only=not admin)
@@ -208,6 +209,12 @@ async def products_out(db: AsyncSession, products: Sequence[Product], admin: boo
             previews=[PreviewOut(id=v.id, title=v.title, excerpt=v.excerpt, page_from=v.page_from, page_to=v.page_to,
                                  has_file=v.object_key is not None, status=v.status) for v in previews.get(p.id, [])],
             image_url=image_url(p), published_at=p.published_at,
+            product_type=p.product_type, highlights=list(p.highlights or []),
+            exam_overview=dict(p.exam_overview or {}), faqs=list(p.faqs or []), tags=list(p.tags or []),
+            also_categories=[r for r in (_ref(cats.get(c)) for c in (p.also_category_ids or [])) if r],
+            job_level=p.job_level, requirements=p.requirements, seo_title=p.seo_title,
+            meta_description=p.meta_description, focus_keyword=p.focus_keyword, canonical_url=p.canonical_url,
+            noindex=p.noindex,
         )
         out.append(ProductAdminOut(**base, status=p.status, current_file_id=p.current_file_id,
                                    download_limit=p.download_limit, rights_status=rights.get(p.id),
@@ -288,23 +295,72 @@ async def _validate_refs(db: AsyncSession, data: dict[str, Any]) -> None:
                         ("employer_id", EmployerRepository)):
         if data.get(field) and await repo(db).get(data[field]) is None:
             raise NotFound(f"{field.replace('_id', '').title()} not found.", code="REFERENCE_NOT_FOUND")
+    extra = data.get("also_category_ids") or []
+    if extra:
+        found = await CategoryRepository(db).get_many(extra)
+        if len(found) != len(set(extra)):
+            raise NotFound("One of the extra categories was not found.", code="REFERENCE_NOT_FOUND")
 
 
-def _clean_product(data: dict[str, Any]) -> dict[str, Any]:
-    out = dict(data)
+# Columns that are NOT NULL: a None in the request means "leave as it is", never "clear".
+_NOT_NULL_CONTENT = ("slug", "product_type", "highlights", "exam_overview", "faqs", "tags", "also_category_ids",
+                     "noindex")
+_PLAIN_FIELDS = ("title", "summary", "exam_type", "job_level", "requirements", "seo_title", "meta_description",
+                 "focus_keyword")
+
+
+def _plain_list(items: list[str] | None, *, lower: bool = False) -> list[str]:
+    seen: dict[str, str] = {}
+    for raw in items or []:
+        v = (plain_text(raw) or "").strip()
+        if lower:
+            v = v.lower()
+        if v and v.lower() not in seen:
+            seen[v.lower()] = v
+    return list(seen.values())
+
+
+def _clean_product(data: dict[str, Any], primary_category: uuid.UUID | None = None) -> dict[str, Any]:
+    out = {k: v for k, v in data.items() if not (k in _NOT_NULL_CONTENT and v is None)}
     if "description" in out:
         out["description"] = sanitize_html(text_to_html(out["description"]))  # plain text or HTML
-    for k in ("title", "summary", "exam_type"):
-        if k in out:
-            out[k] = plain_text(out[k])
+    for k in _PLAIN_FIELDS:
+        if k in out and out[k] is not None:
+            out[k] = plain_text(out[k]) or None
+    if "highlights" in out:
+        out["highlights"] = _plain_list(out["highlights"])
+    if "tags" in out:
+        out["tags"] = _plain_list(out["tags"], lower=True)
+    if "faqs" in out:
+        out["faqs"] = [{"question": plain_text(f["question"]), "answer": plain_text(f["answer"])}
+                       for f in out["faqs"] if plain_text(f["question"]) and plain_text(f["answer"])]
+    if "exam_overview" in out:
+        ov = out["exam_overview"]
+        out["exam_overview"] = {
+            "intro": plain_text(ov.get("intro")) or None,
+            "stats": [{"label": plain_text(s["label"]), "value": plain_text(s["value"])} for s in ov.get("stats", [])
+                      if plain_text(s["label"]) and plain_text(s["value"])],
+            "question_types": _plain_list(ov.get("question_types")),
+        }
+    if "also_category_ids" in out:
+        primary = out.get("category_id", primary_category)
+        out["also_category_ids"] = list(dict.fromkeys(c for c in out["also_category_ids"] if c != primary))
     return out
+
+
+async def _claim_slug(repo: ProductRepository, slug: str, current: str | None = None) -> str:
+    if slug != current and await repo.slug_taken(slug):
+        raise Conflict("Another material already uses this URL slug. Choose a different one.", code="SLUG_TAKEN")
+    return slug
 
 
 async def create_product(db: AsyncSession, actor_id: uuid.UUID, data: dict[str, Any]) -> Product:
     await _validate_refs(db, data)
     data = _clean_product(data)
     repo = ProductRepository(db)
-    p = await repo.add_and_flush(Product(**data, slug=await unique_slug(data["title"], repo.slug_taken), status=ProductStatus.DRAFT,
+    slug = data.pop("slug", None)
+    slug = await _claim_slug(repo, slug) if slug else await unique_slug(data["title"], repo.slug_taken)
+    p = await repo.add_and_flush(Product(**data, slug=slug, status=ProductStatus.DRAFT,
                                    currency=settings.CURRENCY, created_by=actor_id, updated_by=actor_id))
     audit.record(db, action="catalogue.product_created", actor_id=actor_id, resource_type="product", resource_id=p.id,
                  details={"price_kobo": p.price_kobo})
@@ -324,7 +380,10 @@ async def update_product(db: AsyncSession, actor_id: uuid.UUID, perms: frozenset
         raise ValidationFailed("Published products must cost at least ₦50.", code="PRICE_TOO_LOW")
     await _validate_refs(db, data)
     old_price = p.price_kobo
-    for k, v in _clean_product(data).items():
+    cleaned = _clean_product(data, primary_category=p.category_id)
+    if "slug" in cleaned:
+        cleaned["slug"] = await _claim_slug(ProductRepository(db), cleaned["slug"], current=p.slug)
+    for k, v in cleaned.items():
         setattr(p, k, v)
     p.updated_by = actor_id
     if "price_kobo" in data and data["price_kobo"] != old_price:
@@ -868,3 +927,22 @@ async def employer_exists(db: AsyncSession, employer_id: uuid.UUID) -> bool:
 async def employer_id_by_slug(db: AsyncSession, slug: str) -> uuid.UUID | None:
     e = await EmployerRepository(db).by_slug(slug)
     return e.id if e else None
+
+
+async def public_stats(db: AsyncSession) -> dict[str, int]:
+    """Live counts for the homepage, straight from the database (never estimated or inflated)."""
+    from sqlalchemy import text
+
+    row = (await db.execute(text("""
+        SELECT
+          (SELECT count(*) FROM products WHERE status = 'PUBLISHED') AS materials,
+          (SELECT count(DISTINCT u.id) FROM users u JOIN user_roles ur ON ur.user_id = u.id
+             JOIN roles r ON r.id = ur.role_id
+            WHERE r.name = 'customer' AND u.status IN ('ACTIVE', 'PENDING_VERIFICATION')
+              AND NOT EXISTS (SELECT 1 FROM user_roles x JOIN roles y ON y.id = x.role_id
+                              WHERE x.user_id = u.id AND y.name <> 'customer')) AS learners,
+          (SELECT count(DISTINCT s.user_id) FROM sessions s
+            WHERE s.revoked_at IS NULL AND s.expires_at > now() AND s.last_seen_at > now() - interval '15 minutes') AS studying_now,
+          (SELECT coalesce(sum(used_count), 0) FROM entitlements) AS downloads
+    """))).mappings().one()
+    return {k: int(v or 0) for k, v in row.items()}

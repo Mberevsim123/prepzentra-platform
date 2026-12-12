@@ -21,7 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
   return [
     ...fixed,
-    ...products.items.map((p) => ({ url: `${base}/materials/${p.slug}`, lastModified: p.published_at ?? undefined })),
+    ...products.items.filter((p) => !p.noindex && !p.canonical_url).map((p) => ({ url: `${base}/materials/${p.slug}`, lastModified: p.published_at ?? undefined })),
     ...jobs.items.map((j) => ({ url: `${base}/jobs/${j.slug}`, lastModified: j.published_at ?? undefined })),
     ...LEGAL_DOCS.map((d) => ({ url: `${base}/legal/${d.slug}`, lastModified: d.updated })),
   ];

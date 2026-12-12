@@ -74,7 +74,25 @@ export interface Product {
   institution: Ref | null;
   employer: Ref | null;
   previews: Preview[];
+  product_type?: ProductType;
+  highlights?: string[];
+  exam_overview?: ExamOverview;
+  faqs?: FaqItem[];
+  tags?: string[];
+  also_categories?: Ref[];
+  job_level?: string | null;
+  requirements?: string | null;
+  seo_title?: string | null;
+  meta_description?: string | null;
+  focus_keyword?: string | null;
+  canonical_url?: string | null;
+  noindex?: boolean;
 }
+
+export type ProductType = "study_pack" | "past_questions" | "practice_test" | "study_guide" | "bundle";
+export interface KeyStat { label: string; value: string }
+export interface ExamOverview { intro?: string | null; stats?: KeyStat[]; question_types?: string[] }
+export interface FaqItem { question: string; answer: string }
 
 export type ProductSort = "-published_at" | "published_at" | "price_kobo" | "-price_kobo" | "title" | "-title" | "relevance";
 
@@ -495,6 +513,20 @@ export interface ProductInput {
   exam_year?: number | null;
   price_kobo: number;
   download_limit?: number | null;
+  slug?: string | null;
+  product_type?: ProductType;
+  highlights?: string[];
+  exam_overview?: ExamOverview;
+  faqs?: FaqItem[];
+  tags?: string[];
+  also_category_ids?: UUID[];
+  job_level?: string | null;
+  requirements?: string | null;
+  seo_title?: string | null;
+  meta_description?: string | null;
+  focus_keyword?: string | null;
+  canonical_url?: string | null;
+  noindex?: boolean;
 }
 
 export interface ProductFile {

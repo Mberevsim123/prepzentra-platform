@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, HttpUrl, field_validator
 
@@ -86,7 +86,46 @@ class EmployerOut(ResponseModel):
     description: str | None
 
 
-class ProductIn(StrictModel):
+ProductType = Literal["study_pack", "past_questions", "practice_test", "study_guide", "bundle"]
+Short = Annotated[str, Field(min_length=1, max_length=120)]
+SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+
+
+class KeyStat(StrictModel):
+    label: str = Field(min_length=1, max_length=40)
+    value: str = Field(min_length=1, max_length=40)
+
+
+class ExamOverview(StrictModel):
+    intro: str | None = Field(default=None, max_length=3000)
+    stats: list[KeyStat] = Field(default_factory=list, max_length=6)
+    question_types: list[Short] = Field(default_factory=list, max_length=12)
+
+
+class FaqItem(StrictModel):
+    question: str = Field(min_length=3, max_length=200)
+    answer: str = Field(min_length=1, max_length=2000)
+
+
+class ProductContent(StrictModel):
+    """Optional study-pack fields shared by create and update (None = leave unchanged on update)."""
+    slug: str | None = Field(default=None, min_length=3, max_length=120, pattern=SLUG_PATTERN)
+    product_type: ProductType | None = None
+    highlights: list[Short] | None = Field(default=None, max_length=8)
+    exam_overview: ExamOverview | None = None
+    faqs: list[FaqItem] | None = Field(default=None, max_length=15)
+    tags: list[Annotated[str, Field(min_length=1, max_length=40)]] | None = Field(default=None, max_length=15)
+    also_category_ids: list[uuid.UUID] | None = Field(default=None, max_length=5)
+    job_level: str | None = Field(default=None, max_length=40)
+    requirements: str | None = Field(default=None, max_length=300)
+    seo_title: str | None = Field(default=None, max_length=70)
+    meta_description: str | None = Field(default=None, max_length=170)
+    focus_keyword: str | None = Field(default=None, max_length=80)
+    canonical_url: str | None = Field(default=None, max_length=500, pattern=r"^https://\S+$")
+    noindex: bool | None = None
+
+
+class ProductIn(ProductContent):
     title: str = Field(min_length=3, max_length=200)
     category_id: uuid.UUID | None = None
     institution_id: uuid.UUID | None = None
@@ -99,7 +138,7 @@ class ProductIn(StrictModel):
     download_limit: int | None = Field(default=None, ge=1, le=100)
 
 
-class ProductUpdate(StrictModel):
+class ProductUpdate(ProductContent):
     title: str | None = Field(default=None, min_length=3, max_length=200)
     category_id: uuid.UUID | None = None
     institution_id: uuid.UUID | None = None
@@ -145,6 +184,19 @@ class ProductPublicOut(ResponseModel):
     previews: list[PreviewOut] = []
     image_url: str | None = Field(default=None, description="Cover image; null when the product has none")
     published_at: datetime | None
+    product_type: str = "study_pack"
+    highlights: list[str] = []
+    exam_overview: dict = {}
+    faqs: list[dict] = []
+    tags: list[str] = []
+    also_categories: list[RefOut] = []
+    job_level: str | None = None
+    requirements: str | None = None
+    seo_title: str | None = None
+    meta_description: str | None = None
+    focus_keyword: str | None = None
+    canonical_url: str | None = None
+    noindex: bool = False
 
 
 class ProductAdminOut(ProductPublicOut):

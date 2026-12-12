@@ -16,7 +16,7 @@ export default function Loading() {
           </div>
         </div>
         <div className="space-y-4">
-          <Skeleton className="aspect-[4/3]" />
+          <Skeleton className="aspect-[5/7]" />
           <Skeleton className="h-72" />
         </div>
       </div>

@@ -48,6 +48,12 @@ Slug = Path(max_length=220, pattern=r"^[a-z0-9-]+$")
 
 
 # ============================================================================ public
+@router.get("/stats")
+async def public_stats(db: AsyncSession = Depends(get_db)) -> dict[str, int]:
+    """Real, aggregate-only platform figures for the homepage. No personal data; the site decides what to show."""
+    return await service.public_stats(db)
+
+
 @router.get("/categories", response_model=list[CategoryOut])
 async def list_categories(db: AsyncSession = Depends(get_db)):
     return await service.list_active_categories(db)
