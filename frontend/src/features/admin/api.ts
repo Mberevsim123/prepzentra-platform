@@ -297,3 +297,8 @@ export const deletePage = (id: string) => del<void>(`/admin/pages/${id}`);
 export const deleteDiscount = (id: string) => del<void>(`/admin/discounts/${id}`); // unused codes only
 export const deleteResearchSource = (id: string) => del<void>(`/admin/agents/research/sources/${id}`);
 export const deleteAgent = (slug: string) => del<void>(`/admin/agents/registry/${slug}`); // custom, never-run agents only
+
+// ------------------------------------------------------------------------------------------------ staff accounts (roles.assign)
+export interface StaffCreateInput { email: string; full_name: string; roles: StaffRole[]; temporary_password?: string | null }
+export interface StaffCreateResult { user: User; created: boolean; invite_sent: boolean }
+export const createStaff = (b: StaffCreateInput) => post<StaffCreateResult>("/admin/staff", b);

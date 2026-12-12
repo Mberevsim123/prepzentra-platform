@@ -39,6 +39,16 @@ async def on_reset_requested(db: AsyncSession, p: dict[str, Any], ev: OutboxEven
                context={"name": user.full_name, "token": decrypt_field(p["token_enc"], _TOKEN_CONTEXT)})
 
 
+@handles("user.staff_invited")
+async def on_staff_invited(db: AsyncSession, p: dict[str, Any], ev: OutboxEvent) -> None:
+    user = await _user(db, p["user_id"])
+    if user is None:
+        return
+    await send_email(db, template="staff_invite", recipient=user.email, user_id=user.user_id, dedupe_key=f"invite:{ev.id}",
+               context={"name": user.full_name, "invited_by": p.get("invited_by"),
+                        "token": decrypt_field(p["token_enc"], _TOKEN_CONTEXT)})
+
+
 @handles("user.password_changed")
 async def on_password_changed(db: AsyncSession, p: dict[str, Any], ev: OutboxEvent) -> None:
     user = await _user(db, p["user_id"])

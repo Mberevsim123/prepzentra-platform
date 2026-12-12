@@ -18,14 +18,14 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { can } = useSession();
   return (
-    <nav aria-label="Admin" className="space-y-6 px-3.5 py-5">
+    <nav aria-label="Admin" className="space-y-5 px-2.5 py-4">
       {ADMIN_NAV.map((group) => {
         const items = group.items.filter((i) => i.anyOf.some(can));
         if (!items.length) return null;
         return (
           <div key={group.group}>
-            <p className="px-3.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--admin-blush)]/75">{group.group}</p>
-            <ul className="mt-2 space-y-1">
+            <p className="px-3 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--admin-blush)]/75">{group.group}</p>
+            <ul className="mt-1.5 space-y-0.5">
               {items.map(({ href, label, icon: Icon }) => {
                 const active = href === "/admin" ? pathname === href : pathname.startsWith(href);
                 return (
@@ -35,14 +35,14 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group relative flex h-11 items-center gap-3 rounded-md px-3.5 text-[15px] transition-colors",
+                        "group relative flex h-9 items-center gap-2.5 rounded-md px-3 text-sm transition-colors",
                         active
                           ? "bg-[var(--admin-blush)] font-semibold text-[var(--admin-ink)] shadow-[0_2px_8px_rgba(214,69,127,0.25)]"
                           : "text-[var(--admin-sidebar-text)] hover:bg-white/10 hover:text-white",
                       )}
                     >
                       <Icon
-                        className={cn("size-5 shrink-0", active ? "text-[var(--admin-ink)]" : "text-[var(--admin-sidebar-text)] group-hover:text-[var(--admin-blush)]")}
+                        className={cn("size-[18px] shrink-0", active ? "text-[var(--admin-ink)]" : "text-[var(--admin-sidebar-text)] group-hover:text-[var(--admin-blush)]")}
                         strokeWidth={1.75}
                         aria-hidden
                       />
@@ -101,10 +101,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <StepUpProvider>
       <div className="flex min-h-dvh bg-slate-50">
         <aside
-          className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col overflow-y-auto bg-linear-to-b from-sidebar to-sidebar-2 shadow-[0_14px_28px_rgba(0,0,0,0.25),0_10px_10px_rgba(0,0,0,0.22)] lg:flex"
+          className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto bg-linear-to-b from-sidebar to-sidebar-2 shadow-[0_14px_28px_rgba(0,0,0,0.25),0_10px_10px_rgba(0,0,0,0.22)] lg:flex"
           aria-label="Admin sidebar"
         >
-          <Link href="/admin" className="flex h-16 items-center gap-2.5 border-b border-[#4b545c] px-6" aria-label="Admin dashboard">
+          <Link href="/admin" className="flex h-16 items-center gap-2 border-b border-[#4b545c] px-4" aria-label="Admin dashboard">
             <Logo inverted />
             <span className="rounded bg-[var(--admin-blush)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--admin-ink)]">Admin</span>
           </Link>

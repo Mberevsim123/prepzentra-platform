@@ -7,12 +7,13 @@ from __future__ import annotations
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import Principal, require_permission, require_step_up
 from app.core.exceptions import NotFound
+from app.core.rate_limit import client_ip
 from app.core.schemas import Message, Page, PageParams
 from app.events import outbox
 from app.events.schemas import OutboxOut
@@ -21,7 +22,14 @@ from app.modules.administration.schemas import CustomerOverviewOut, DashboardOut
 from app.modules.audit import service as audit
 from app.modules.audit.schemas import AuditOut
 from app.modules.identity import service as identity
-from app.modules.identity.schemas import RoleChangeIn, RoleOut, StatusChangeIn, UserOut
+from app.modules.identity.schemas import (
+    RoleChangeIn,
+    RoleOut,
+    StaffCreateIn,
+    StaffCreateOut,
+    StatusChangeIn,
+    UserOut,
+)
 from app.modules.operations import service as operations
 from app.modules.operations.schemas import (
     DataExportOut,
@@ -62,6 +70,16 @@ async def change_roles(user_id: uuid.UUID, body: RoleChangeIn,
     user = await identity.assign_role(db, actor=principal.user, user_id=user_id, role_name=body.role,
                                 remove=body.action == "remove")
     return await identity.user_out(db, user)
+
+
+@router.post("/staff", response_model=StaffCreateOut, status_code=201)
+async def create_staff(body: StaffCreateIn, request: Request,
+                 principal: Principal = Depends(require_permission("roles.assign")),
+                 _: Principal = Depends(require_step_up), db: AsyncSession = Depends(get_db)) -> StaffCreateOut:
+    user, created, invite_sent = await identity.create_staff_account(
+        db, actor=principal.user, email=body.email, full_name=body.full_name, roles=list(body.roles),
+        temporary_password=body.temporary_password, ip=client_ip(request))
+    return StaffCreateOut(user=await identity.user_out(db, user), created=created, invite_sent=invite_sent)
 
 
 @router.post("/users/{user_id}/status", response_model=UserOut)

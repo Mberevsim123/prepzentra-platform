@@ -113,6 +113,24 @@ class RoleChangeIn(StrictModel):
     action: Literal["assign", "remove"] = "assign"
 
 
+StaffRoleName = Literal["editor", "publisher", "finance_officer", "support_officer", "administrator", "audit_reader"]
+
+
+class StaffCreateIn(StrictModel):
+    """New staff account from the admin console. Without a temporary password the person sets their own from the
+    emailed link; with one, they can sign in straight away and should change it."""
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=120)
+    roles: list[StaffRoleName] = Field(min_length=1, max_length=6)
+    temporary_password: str | None = Field(None, min_length=10, max_length=128)
+
+
+class StaffCreateOut(ResponseModel):
+    user: UserOut
+    created: bool
+    invite_sent: bool
+
+
 class StatusChangeIn(StrictModel):
     status: Literal["ACTIVE", "SUSPENDED"]
     reason: str = Field(min_length=3, max_length=500)

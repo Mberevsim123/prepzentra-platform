@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     # Tokens
     VERIFICATION_TOKEN_HOURS: int = 48
     RESET_TOKEN_MINUTES: int = 30
+    STAFF_INVITE_HOURS: int = 72
     PASSWORD_MIN_LENGTH: int = 10
     PASSWORD_MAX_LENGTH: int = 128
 

@@ -109,6 +109,64 @@ export function ProductsSection() {
   );
 }
 
+// ================================================================================================ AI suggestions
+interface Suggestions { tags?: string[]; exam_type?: string | null; summary?: string | null; fallback?: boolean }
+
+/** "Suggest tags" result as readable chips and fields, each with an Apply button. Nothing changes until applied. */
+function AiSuggestions({ product, result, canEdit, onApplied, onDismiss }: {
+  product: AdminProduct; result: Record<string, unknown>; canEdit: boolean; onApplied: () => void; onDismiss: () => void;
+}) {
+  const { exec, busy } = useAction();
+  const s = (result.suggestions ?? {}) as Suggestions;
+  const tags = (s.tags ?? []).filter(Boolean);
+  const apply = async (key: "exam_type" | "summary", value: string) => {
+    if (await exec(key, () => api.updateProduct(product.id, { [key]: value }), key === "summary" ? "Summary updated." : "Exam type updated.")) onApplied();
+  };
+  const copyTags = async () => {
+    await navigator.clipboard.writeText(tags.join(", "));
+    toast.success("Tags copied.");
+  };
+  const Row = ({ label, value, field, current }: { label: string; value: string; field: "exam_type" | "summary"; current?: string | null }) => (
+    <div className="grid gap-2 border-t border-border py-3 sm:grid-cols-[8rem_1fr_auto] sm:items-start">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <div className="min-w-0">
+        <p className="text-sm text-navy-950">{value}</p>
+        {current && current !== value ? <p className="mt-1 text-xs text-slate-500">Current: {current}</p> : null}
+      </div>
+      {canEdit ? (
+        current === value
+          ? <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><Check className="size-3.5" aria-hidden /> In use</span>
+          : <Button size="sm" variant="outline" loading={busy === field} onClick={() => void apply(field, value)}>Apply</Button>
+      ) : null}
+    </div>
+  );
+  return (
+    <Card className="mb-6 p-4" aria-label="AI suggestions">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-navy-950"><Sparkles className="size-4 text-sun-700" aria-hidden /> AI suggestions</h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {s.fallback ? "Drafted by the basic keyword helper because the AI service was unavailable. " : ""}Nothing has changed: apply what you want to keep.
+          </p>
+        </div>
+        <Button size="icon" variant="ghost" aria-label="Dismiss suggestions" onClick={onDismiss}><X /></Button>
+      </div>
+      {tags.length ? (
+        <div className="mt-3 grid gap-2 border-t border-border py-3 sm:grid-cols-[8rem_1fr_auto] sm:items-start">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tags</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {tags.map((t) => <li key={t} className="rounded-full border border-border bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-navy-950">{t}</li>)}
+          </ul>
+          <Button size="sm" variant="ghost" onClick={() => void copyTags()}>Copy</Button>
+        </div>
+      ) : null}
+      {s.exam_type ? <Row label="Exam type" value={s.exam_type} field="exam_type" current={product.exam_type} /> : null}
+      {s.summary ? <Row label="Summary" value={s.summary} field="summary" current={product.summary} /> : null}
+      {!tags.length && !s.exam_type && !s.summary ? <p className="mt-3 text-sm text-slate-600">No suggestions this time. Add a description or upload the PDF, then try again.</p> : null}
+    </Card>
+  );
+}
+
 // ================================================================================================ detail
 export function ProductDetailSection({ id }: { id: string }) {
   const { can, user } = useSession();
@@ -154,12 +212,7 @@ export function ProductDetailSection({ id }: { id: string }) {
           </>
         }
       />
-      {ai ? (
-        <Alert tone="info" icon={<Sparkles aria-hidden />} title="AI suggestions (nothing was changed)" className="mb-6">
-          <JsonBlock value={ai} />
-          <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAi(null)}>Dismiss</Button>
-        </Alert>
-      ) : null}
+      {ai ? <AiSuggestions product={p} result={ai} canEdit={can("products.update")} onApplied={product.reload} onDismiss={() => setAi(null)} /> : null}
       {p.status === "DRAFT" && isSuperAdmin(user) && can("products.publish") ? (
         <QuickPublish product={p} onPublished={product.reload} />
       ) : p.status === "DRAFT" ? (

@@ -4,7 +4,7 @@ import { Ban, Download, KeyRound, LockOpen, LogOut, MailCheck, RefreshCw, Shield
 import * as React from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlays";
+import { Modal, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlays";
 import { Alert, Badge } from "@/components/ui/primitives";
 import { useSession } from "@/features/auth/session-provider";
 import type { AdminEntitlement, StaffRole, SupportAdmin, User } from "@/lib/api/types";
@@ -28,11 +28,28 @@ function downloadJson(data: unknown, name: string) {
 }
 
 // ================================================================================================ users
+const ROLE_HINTS: Partial<Record<RoleName, string>> = {
+  editor: "Creates and edits materials, posts and pages",
+  publisher: "Approves rights and publishes materials",
+  finance_officer: "Payments, refunds and reconciliation",
+  support_officer: "Customer requests and downloads",
+  administrator: "Users, roles and operations",
+  audit_reader: "Read-only access to the audit log",
+};
+
 export function UsersSection() {
+  const { can } = useSession();
+  const [adding, setAdding] = React.useState(false);
+  const [version, setVersion] = React.useState(0);
   return (
     <>
-      <AdminHeader title="Users" description="Customer and staff accounts. Every action is recorded in the audit log." />
-      <Tabs defaultValue="customers">
+      <AdminHeader
+        title="Users"
+        description="Customer and staff accounts. Every action is recorded in the audit log."
+        actions={can("roles.assign") ? <Button onClick={() => setAdding(true)}><UserPlus /> Add staff member</Button> : null}
+      />
+      <AddStaffDialog open={adding} onOpenChange={setAdding} onCreated={() => setVersion((v) => v + 1)} />
+      <Tabs defaultValue="customers" key={version}>
         <TabsList>
           <TabsTrigger value="customers">Customers</TabsTrigger>
           <TabsTrigger value="all">All accounts & staff</TabsTrigger>
@@ -41,6 +58,86 @@ export function UsersSection() {
         <TabsContent value="all" className="mt-6"><UserList kind="all" /></TabsContent>
       </Tabs>
     </>
+  );
+}
+
+function AddStaffDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: () => void }) {
+  const { exec, busy } = useAction();
+  const [roles, setRoles] = React.useState<StaffRole[]>([]);
+  const [usePassword, setUsePassword] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => { if (open) { setRoles([]); setUsePassword(false); setError(null); } }, [open]);
+  const toggle = (r: StaffRole) => setRoles((cur) => (cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r]));
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const email = String(f.get("email") ?? "").trim();
+    const name = String(f.get("full_name") ?? "").trim();
+    const password = usePassword ? String(f.get("temporary_password") ?? "") : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError("Enter a valid email address.");
+    if (name.length < 2) return setError("Enter the person's full name.");
+    if (!roles.length) return setError("Choose at least one role.");
+    if (usePassword && password.length < 10) return setError("The temporary password needs at least 10 characters.");
+    setError(null);
+    const r = await exec("staff", () => api.createStaff({ email, full_name: name, roles, temporary_password: password || null }));
+    if (!r) return;
+    toast.success(
+      r.created
+        ? `${name} added. ${password ? "Share the temporary password securely; an" : "An"} invitation to set a password was emailed.`
+        : `${email} already had an account; the roles were added.`,
+    );
+    onCreated();
+    onOpenChange(false);
+  }
+
+  return (
+    <Modal open={open} onOpenChange={onOpenChange} title="Add staff member" description="They get an email to set their password, then must turn on two-step verification before the console opens.">
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-navy-950">Full name</span>
+            <input name="full_name" autoComplete="off" maxLength={120} className="h-10 w-full rounded-md border border-input px-3 text-sm" />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-navy-950">Work email</span>
+            <input name="email" type="email" autoComplete="off" className="h-10 w-full rounded-md border border-input px-3 text-sm" />
+          </label>
+        </div>
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-medium text-navy-950">Roles</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {ASSIGNABLE.map((r) => {
+              const on = roles.includes(r as StaffRole);
+              return (
+                <label key={r} className={`flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 text-sm transition-colors ${on ? "border-primary bg-primary/5" : "border-border hover:bg-slate-50"}`}>
+                  <input type="checkbox" checked={on} onChange={() => toggle(r as StaffRole)} className="mt-0.5 size-4 accent-blue-600" />
+                  <span>
+                    <span className="block font-medium text-navy-950">{ROLE_LABELS[r]}</span>
+                    <span className="block text-xs text-slate-500">{ROLE_HINTS[r]}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+        <div className="rounded-md border border-border p-3">
+          <label className="flex items-center gap-2 text-sm text-navy-950">
+            <input type="checkbox" checked={usePassword} onChange={(e) => setUsePassword(e.target.checked)} className="size-4" />
+            Also set a temporary password (if email may not arrive)
+          </label>
+          {usePassword ? (
+            <input name="temporary_password" type="text" autoComplete="new-password" minLength={10} maxLength={128} placeholder="At least 10 characters, not containing their email name"
+              className="mt-2 h-10 w-full rounded-md border border-input px-3 font-mono text-sm" />
+          ) : null}
+        </div>
+        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button type="submit" loading={busy === "staff"}><UserPlus /> Add staff member</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

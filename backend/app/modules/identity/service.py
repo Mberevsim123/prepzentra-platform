@@ -360,12 +360,18 @@ async def request_password_reset(db: AsyncSession, email: str, ip: str | None) -
     await db.commit()
 
 
-async def _issue_reset(db: AsyncSession, user: User) -> None:
+async def _issue_reset(db: AsyncSession, user: User, *, invite_by: str | None = None) -> None:
+    """Password-set link. A staff invitation uses the same one-time token with a longer life and its own email."""
     tokens = OneTimeTokenRepository(db, ResetToken)
     await tokens.invalidate_open(user.id, utcnow())
     token = generate_token()
-    tokens.add(user.id, hash_token(token), utcnow() + timedelta(minutes=settings.RESET_TOKEN_MINUTES))
-    await emit(db, "user.password_reset_requested", {"user_id": user.id, "token_enc": encrypt_field(token, "outbox.token")})
+    ttl = timedelta(hours=settings.STAFF_INVITE_HOURS) if invite_by else timedelta(minutes=settings.RESET_TOKEN_MINUTES)
+    tokens.add(user.id, hash_token(token), utcnow() + ttl)
+    payload = {"user_id": user.id, "token_enc": encrypt_field(token, "outbox.token")}
+    if invite_by:
+        await emit(db, "user.staff_invited", {**payload, "invited_by": invite_by})
+    else:
+        await emit(db, "user.password_reset_requested", payload)
 
 
 async def reset_password(db: AsyncSession, token: str, new_password: str, ip: str | None) -> None:
@@ -545,6 +551,64 @@ async def assign_role(db: AsyncSession, *, actor: User, user_id: uuid.UUID, role
     await db.commit()
     await db.refresh(user)
     return user
+
+
+async def create_staff_account(db: AsyncSession, *, actor: User, email: str, full_name: str, roles: list[str],
+                               temporary_password: str | None, ip: str | None) -> tuple[User, bool, bool]:
+    """Create a staff member (or promote an existing account) with the given roles.
+
+    New accounts get either the temporary password the admin chose or an unusable random one, and a set-your-password
+    link by email either way, which also proves the address belongs to them. Staff must still enrol MFA before the
+    console opens for them. Returns (user, created, invite_sent)."""
+    roles = sorted(set(roles))
+    if not roles or any(r in (SUPER_ADMIN, "customer") for r in roles):
+        raise BadRequest("Choose at least one staff role.", code="INVALID_ROLES")
+    email = normalise_email(email)
+    users = UserRepository(db)
+    existing = await users.by_email(email)
+    if existing is not None:
+        if existing.id == actor.id:
+            raise Forbidden("You cannot change your own roles.", code="SELF_ROLE_CHANGE")
+        _guard_super_admin(actor, existing)
+        if existing.status == UserStatus.DELETED:
+            raise Conflict("That account was erased and cannot be reused.", code="ACCOUNT_ERASED")
+        user, created = existing, False
+    else:
+        if temporary_password:
+            problems = password_problems(temporary_password, email)
+            if problems:
+                raise ValidationFailed("Password does not meet requirements.", code="WEAK_PASSWORD", details=problems)
+        password = temporary_password or secrets.token_urlsafe(32)
+        user = User(email=email, password_hash=await hash_password_async(password), full_name=full_name.strip(),
+                    status=UserStatus.ACTIVE, verified_at=utcnow(), password_changed_at=utcnow())
+        try:
+            await users.add_and_flush(user)
+        except IntegrityError as exc:
+            await db.rollback()
+            raise Conflict("An account with that email was just created. Try again.", code="EMAIL_TAKEN") from exc
+        created = True
+    role_repo = RoleRepository(db)
+    names = ["customer", *roles] if created else roles
+    added: list[str] = []
+    for name in names:
+        role = await _role(db, name)
+        if await role_repo.link(user.id, role.id) is None:
+            role_repo.add_link(user.id, role.id, assigned_by=actor.id)
+            if name != "customer":
+                added.append(name)
+    invite_sent = False
+    if created:
+        await _issue_reset(db, user, invite_by=actor.full_name or "An administrator")
+        invite_sent = True
+    elif added:
+        await revoke_all_sessions(db, user.id, "privilege_change")
+        await emit(db, "user.security_alert", {"user_id": user.id, "reason": "roles_changed"})
+    audit.record(db, action="identity.staff_created" if created else "identity.role_assigned", actor_id=actor.id,
+                 resource_type="user", resource_id=user.id, ip_address=ip,
+                 details={"roles": added, "temporary_password": bool(temporary_password) if created else None})
+    await db.commit()
+    await db.refresh(user)
+    return user, created, invite_sent
 
 
 async def set_account_status(db: AsyncSession, *, actor: User, user_id: uuid.UUID, status: str, reason: str | None) -> User:

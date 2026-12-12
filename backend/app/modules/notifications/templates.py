@@ -71,6 +71,13 @@ def render(template: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
             f"Hi {name}, use the link below to choose a new password. It expires in {settings.RESET_TOKEN_MINUTES} minutes.",
             "If you did not request this, you can ignore this email; your password will not change."],
             ("Reset password", f"{fe}/reset-password?token={ctx['token']}"))
+    elif template == "staff_invite":
+        subject = "You have been added to the PrepZentra team"
+        text, html = _wrap("Welcome to the team", [
+            f"Hi {name}, {ctx.get('invited_by') or 'an administrator'} has given you a staff account on PrepZentra.",
+            f"Choose your password with the link below. It expires in {settings.STAFF_INVITE_HOURS} hours.",
+            "After signing in you will be asked to set up two-step verification before the admin console opens."],
+            ("Set your password", f"{fe}/reset-password?token={ctx['token']}"))
     elif template == "password_changed":
         subject = "Your PrepZendra password was changed"
         text, html = _wrap("Password changed", [f"Hi {name}, your password was just changed. If this was not you, reset "
