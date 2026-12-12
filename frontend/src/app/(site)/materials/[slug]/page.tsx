@@ -274,7 +274,7 @@ export default async function ProductPage({ params }: Props) {
               <Card className="space-y-3 p-5 text-sm text-slate-700">
                 <p className="flex gap-3">
                   <Lock className="mt-0.5 size-4 shrink-0 text-navy-700" aria-hidden />
-                  Secure payment by card, bank transfer or USSD through Paystack.
+                  Secure payment with Paystack.
                 </p>
                 <p className="flex gap-3">
                   <RotateCcw className="mt-0.5 size-4 shrink-0 text-navy-700" aria-hidden />

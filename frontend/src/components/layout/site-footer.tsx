@@ -106,13 +106,10 @@ export function SiteFooter() {
           </p>
           <div className="mt-6 flex flex-col gap-3 border-t border-navy-800 pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p>© {new Date().getFullYear()} PrepZentra. All rights reserved.</p>
-            <ul className="flex flex-wrap items-center gap-2" aria-label="Accepted payment methods">
-              {["Card", "Bank transfer", "USSD", "Paystack"].map((m) => (
-                <li key={m} className="rounded border border-navy-700 bg-navy-900 px-2 py-1 text-[11px] font-semibold text-navy-100">
-                  {m}
-                </li>
-              ))}
-            </ul>
+            <p className="flex items-center gap-2">
+              <span>Payments secured by</span>
+              <span className="rounded border border-navy-700 bg-navy-900 px-2 py-1 text-[11px] font-semibold text-navy-100">Paystack</span>
+            </p>
           </div>
         </div>
       </Container>

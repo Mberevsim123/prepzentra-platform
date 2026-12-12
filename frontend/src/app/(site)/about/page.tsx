@@ -98,7 +98,7 @@ const TRUST: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: LockKeyhole,
     title: "Secure payments",
-    body: "Payments are processed by Paystack by card, bank transfer or USSD. Your card details are never stored or seen by PrepZentra.",
+    body: "Payments are processed securely by Paystack. Your payment details are never stored or seen by PrepZentra.",
   },
   {
     icon: ShieldCheck,

@@ -142,7 +142,7 @@ const FEATURE_STRIP: { icon: LucideIcon; title: string; body: string }[] = [
 
 const PREVIEW_POINTS: { icon: LucideIcon; title: string; body: string }[] = [
   { icon: Eye, title: "Open sample pages", body: "Read real questions and answers from the pack, free, with no account." },
-  { icon: LockKeyhole, title: "Pay once, securely", body: "Card, bank transfer or USSD through Paystack, with an instant receipt." },
+  { icon: LockKeyhole, title: "Pay once, securely", body: "Pay securely with Paystack and get an instant receipt." },
   { icon: Download, title: "Download any time", body: "Your PDF lands in your library and stays there for every device." },
 ];
 

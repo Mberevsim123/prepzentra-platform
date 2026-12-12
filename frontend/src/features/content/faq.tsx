@@ -15,14 +15,14 @@ export const FAQ_ITEMS: { q: string; a: React.ReactNode; group: "Buying" | "Acce
   {
     group: "Payments",
     q: "Which payment methods can I use?",
-    a: "Debit and credit cards, bank transfer and USSD, all processed securely by Paystack. PrepZentra never sees or stores your card details.",
+    a: "We accept payment through Paystack only. Payments are processed securely by Paystack, and PrepZentra never sees or stores your payment details.",
   },
   {
     group: "Payments",
     q: "I was debited but my order still says pending. What should I do?",
     a: (
       <>
-        Don't pay again. Some bank transfers take a few minutes to confirm, and we re-check every pending payment with
+        Don't pay again. Some Paystack payments take a few minutes to confirm, and we re-check every pending payment with
         Paystack automatically. If it is still pending after 30 minutes, <Link href="/contact" className="font-medium text-emerald-800 underline underline-offset-4">contact support</Link> with your order reference.
       </>
     ),
