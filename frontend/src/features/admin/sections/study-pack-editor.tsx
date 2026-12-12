@@ -4,6 +4,8 @@ import {
   Archive, ArrowDown, ArrowLeft, ArrowUp, Bold, CheckCircle2, Circle, ExternalLink, FileText, Heading2, Heading3,
   ImagePlus, Italic, Link2, List, ListOrdered, Loader2, Plus, Quote, Redo2, RemoveFormatting, RotateCcw, Save, Send,
   Sparkles, Trash2, Underline, Undo2, Wand2, X,
+  BadgeCheck, Banknote, Building2, CircleHelp, FileStack, FolderTree, Gauge, Image as ImageIcon, LayoutDashboard,
+  ListChecks, Search, Settings2, ShieldAlert, SlidersHorizontal, Type, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -155,19 +157,25 @@ const control =
   "h-9 w-full rounded-md border border-input bg-white px-2.5 text-sm text-navy-950 placeholder:text-slate-400 " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
-function Section({ title, description, children, actions, className }: {
+function Section({ title, description, children, actions, className, icon: Icon }: {
   title: string; description?: string; children: React.ReactNode; actions?: React.ReactNode; className?: string;
+  icon?: LucideIcon;
 }) {
   return (
-    <section className={cn("rounded-lg border border-border bg-white", className)} aria-label={title}>
-      <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
+    <section className={cn("overflow-hidden rounded-xl border border-border bg-white shadow-sm", className)} aria-label={title}>
+      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-slate-50/70 px-5 py-3">
+        {Icon ? (
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white text-primary ring-1 ring-border" aria-hidden>
+            <Icon className="size-4" />
+          </span>
+        ) : null}
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-navy-950">{title}</h2>
           {description ? <p className="text-xs text-slate-500">{description}</p> : null}
         </div>
-        {actions}
+        {actions ? <div className="flex shrink-0 basis-full justify-end sm:basis-auto [&:has(.w-full)]:basis-full">{actions}</div> : null}
       </header>
-      <div className="space-y-3 p-4">{children}</div>
+      <div className="space-y-4 p-5">{children}</div>
     </section>
   );
 }
@@ -376,7 +384,7 @@ function Readiness({ checks, onGo }: { checks: Check[]; onGo: (tab: string) => v
   const done = checks.filter((c) => c.done).length;
   const pct = Math.round((done / checks.length) * 100);
   return (
-    <Section title="Content readiness" description="A complete page sells better and ranks higher in search."
+    <Section icon={Gauge} title="Content readiness" description="A complete page sells better and ranks higher in search."
       actions={<span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", pct === 100 ? "bg-emerald-100 text-emerald-800" : pct >= 60 ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-900")}>{pct}% complete</span>}>
       <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Content readiness">
         <div className={cn("h-full rounded-full transition-all", pct === 100 ? "bg-emerald-500" : "bg-primary")} style={{ width: `${pct}%` }} />
@@ -617,56 +625,79 @@ export function StudyPackEditor({ id }: { id?: string }) {
 
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); void save(false); }} className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-wrap items-start gap-3">
-        <Button asChild variant="ghost" size="sm" className="mt-0.5"><Link href="/admin/products"><ArrowLeft /> Study packs</Link></Button>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold text-navy-950">{isNew ? "New Study Pack" : "Edit Study Pack"}</h1>
-            {p ? <StatusPill status={p.status} /> : null}
-            {dirty ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">Unsaved changes</span> : null}
+      {/* Header: stays in view so Save and Publish are always one click away */}
+      <div className="sticky top-16 z-20 -mx-4 border-b border-border bg-white/95 px-4 py-3 shadow-sm backdrop-blur sm:-mx-6 sm:px-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button asChild variant="ghost" size="sm"><Link href="/admin/products"><ArrowLeft /> Study packs</Link></Button>
+          <span className="hidden h-6 w-px bg-border sm:block" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg font-semibold text-navy-950">{isNew ? "New Study Pack" : "Edit Study Pack"}</h1>
+              {p ? <StatusPill status={p.status} /> : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">Not saved</span>}
+              {dirty ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">Unsaved changes</span> : null}
+            </div>
+            <p className="truncate text-xs text-slate-500">{d.title || "Untitled"}{d.slug ? ` · /materials/${d.slug}` : ""}</p>
           </div>
-          <p className="truncate text-sm text-slate-500">{d.title || "Untitled"}{d.slug ? ` · /materials/${d.slug}` : ""}</p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          {p?.status === "PUBLISHED" ? (
-            <Button asChild variant="outline" size="sm"><a href={`/materials/${p.slug}`} target="_blank" rel="noreferrer"><ExternalLink /> View Live Page</a></Button>
-          ) : null}
-          {p && can("ai.use") ? (
-            <Button type="button" variant="outline" size="sm" loading={busy === "ai"} onClick={async () => setAi((await exec("ai", () => api.classifyProduct(p.id))) ?? null)}><Wand2 /> Suggest tags</Button>
-          ) : null}
-          {canEdit ? <Button type="submit" variant={isNew && owner ? "outline" : "primary"} loading={saving === "save"} disabled={!!saving}><Save /> {isNew ? "Save draft" : "Save"}</Button> : null}
-          {isNew && owner ? <Button type="button" onClick={() => void save(true)} loading={saving === "publish"} disabled={!!saving}><Send /> Publish</Button> : null}
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {p?.status === "PUBLISHED" ? (
+              <Button asChild variant="outline" size="sm"><a href={`/materials/${p.slug}`} target="_blank" rel="noreferrer"><ExternalLink /> View Live Page</a></Button>
+            ) : null}
+            {p && can("ai.use") ? (
+              <Button type="button" variant="outline" size="sm" loading={busy === "ai"} onClick={async () => setAi((await exec("ai", () => api.classifyProduct(p.id))) ?? null)}><Wand2 /> Suggest tags</Button>
+            ) : null}
+            {canEdit ? <Button type="submit" variant={isNew && owner ? "outline" : "primary"} loading={saving === "save"} disabled={!!saving}><Save /> {isNew ? "Save draft" : "Save"}</Button> : null}
+            {isNew && owner ? <Button type="button" onClick={() => void save(true)} loading={saving === "publish"} disabled={!!saving}><Send /> Publish</Button> : null}
+          </div>
         </div>
       </div>
 
-      {/* Product details strip */}
-      <div className="flex flex-wrap items-end gap-4 rounded-lg border border-border bg-white px-4 py-3">
-        <div className="w-full sm:w-64">
+      {/* Product type and key facts */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))]">
+        <div className="col-span-2 rounded-xl border border-border bg-white p-4 shadow-sm lg:col-span-1">
           <Field id="f-product_type" label="Product type">
             <select {...fieldProps("product_type")} value={d.product_type} onChange={(e) => set("product_type", e.target.value as ProductType)} className={control}>
               {PRODUCT_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </Field>
         </div>
-        <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <div><dt className="text-xs text-slate-500">Price</dt><dd className="font-semibold text-navy-950">{/^\d+(\.\d{1,2})?$/.test(d.price) ? formatNaira(nairaToKobo(d.price), { exact: true }) : "—"}</dd></div>
-          <div><dt className="text-xs text-slate-500">Category</dt><dd className="font-medium text-navy-950">{t?.categories.find((c) => c.id === d.category_id)?.name ?? "—"}</dd></div>
-          <div><dt className="text-xs text-slate-500">Pages</dt><dd className="font-medium text-navy-950">{p?.page_count ?? "—"}</dd></div>
-          <div><dt className="text-xs text-slate-500">Readiness</dt><dd className="font-medium text-navy-950">{checks.filter((c) => c.done).length}/{checks.length}</dd></div>
-        </dl>
+        {([
+          { label: "Price", icon: Banknote, value: /^\d+(\.\d{1,2})?$/.test(d.price) ? formatNaira(nairaToKobo(d.price), { exact: true }) : "Not set" },
+          { label: "Category", icon: FolderTree, value: t?.categories.find((c) => c.id === d.category_id)?.name ?? "Not set" },
+          { label: "Pages", icon: FileText, value: p?.page_count ? String(p.page_count) : "After upload" },
+        ] as const).map(({ label, icon: Icon, value }) => (
+          <div key={label} className="flex items-center gap-3 rounded-xl border border-border bg-white p-3 shadow-sm sm:p-4">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden><Icon className="size-4" /></span>
+            <div className="min-w-0">
+              <p className="text-xs text-slate-500">{label}</p>
+              <p className={cn("truncate text-sm font-semibold", value === "Not set" || value === "After upload" ? "text-slate-400" : "text-navy-950")}>{value}</p>
+            </div>
+          </div>
+        ))}
+        {(() => {
+          const done = checks.filter((c) => c.done).length;
+          const pct = Math.round((done / checks.length) * 100);
+          return (
+            <button type="button" onClick={() => setTab("overview")} className="rounded-xl border border-border bg-white p-3 text-left shadow-sm transition hover:border-primary/40 sm:p-4">
+              <p className="flex items-center justify-between text-xs text-slate-500">Readiness <span className="font-semibold tabular-nums text-navy-950">{done}/{checks.length}</span></p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                <div className={cn("h-full rounded-full", pct === 100 ? "bg-emerald-500" : "bg-primary")} style={{ width: `${pct}%` }} />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">{pct}% complete</p>
+            </button>
+          );
+        })()}
       </div>
 
       {p && ai ? <AiSuggestions product={p} result={ai} canEdit={can("products.update")} onApplied={product.reload} onDismiss={() => setAi(null)} /> : null}
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="flex w-full justify-start overflow-x-auto">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="details">Details{tabBadge("details")}</TabsTrigger>
-          <TabsTrigger value="cover">Cover</TabsTrigger>
-          <TabsTrigger value="materials">Materials{tabBadge("materials")}</TabsTrigger>
-          <TabsTrigger value="pricing">Pricing{tabBadge("pricing")}</TabsTrigger>
-          <TabsTrigger value="settings">Settings</TabsTrigger>
+        <TabsList className="flex w-full justify-start overflow-x-auto rounded-t-xl bg-white px-2 shadow-sm">
+          <TabsTrigger value="overview" className="inline-flex items-center gap-2"><LayoutDashboard className="size-4" aria-hidden />Overview</TabsTrigger>
+          <TabsTrigger value="details" className="inline-flex items-center gap-2"><Type className="size-4" aria-hidden />Details{tabBadge("details")}</TabsTrigger>
+          <TabsTrigger value="cover" className="inline-flex items-center gap-2"><ImageIcon className="size-4" aria-hidden />Cover</TabsTrigger>
+          <TabsTrigger value="materials" className="inline-flex items-center gap-2"><FileText className="size-4" aria-hidden />Materials{tabBadge("materials")}</TabsTrigger>
+          <TabsTrigger value="pricing" className="inline-flex items-center gap-2"><Banknote className="size-4" aria-hidden />Pricing{tabBadge("pricing")}</TabsTrigger>
+          <TabsTrigger value="settings" className="inline-flex items-center gap-2"><Settings2 className="size-4" aria-hidden />Settings</TabsTrigger>
         </TabsList>
 
         {/* ---------------- Overview */}
@@ -683,7 +714,7 @@ export function StudyPackEditor({ id }: { id?: string }) {
         <TabsContent value="details" className="mt-4">
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
             <div className="min-w-0 space-y-4">
-              <Section title="Basics">
+              <Section icon={Type} title="Basics" description="The name, web address and description buyers see first.">
                 <Field id="f-title" label="Title" error={errors.title} count={[d.title.length, 200]}>
                   <input {...fieldProps("title")} value={d.title} maxLength={200} onChange={(e) => set("title", e.target.value)}
                     placeholder="e.g. Access Bank Aptitude Test: Past Questions & Answers" className={cn(control, "h-10 text-base font-medium")} />
@@ -714,12 +745,12 @@ export function StudyPackEditor({ id }: { id?: string }) {
                 </div>
               </Section>
 
-              <Section title="Highlights" description="Short selling points shown as a checklist near the price.">
+              <Section icon={ListChecks} title="Highlights" description="Short selling points shown as a checklist near the price.">
                 <LineList id="f-highlights" values={d.highlights} onChange={(v) => set("highlights", v)} max={8}
                   placeholder="e.g. 500+ questions in the real exam format" addLabel="Add highlight" />
               </Section>
 
-              <Section title="Exam overview" description="Help candidates understand the test before they buy.">
+              <Section icon={FileStack} title="Exam overview" description="Help candidates understand the test before they buy.">
                 <Field id="f-intro" label="Introduction" optional count={[d.intro.length, 3000]}>
                   <textarea {...fieldProps("intro")} value={d.intro} rows={3} maxLength={3000} onChange={(e) => set("intro", e.target.value)}
                     placeholder="Who sets the test, how it is taken and what it measures." className={cn(control, "h-auto resize-y py-2")} />
@@ -746,7 +777,7 @@ export function StudyPackEditor({ id }: { id?: string }) {
                 </div>
               </Section>
 
-              <Section title="FAQ" description="Answer the questions buyers ask before paying."
+              <Section icon={CircleHelp} title="FAQ" description="Answer the questions buyers ask before paying."
                 actions={<Button type="button" variant="outline" size="sm" disabled={d.faqs.length >= 15 || !canEdit} onClick={() => set("faqs", [...d.faqs, { question: "", answer: "" }])}><Plus /> Add question</Button>}>
                 {d.faqs.length ? d.faqs.map((f, i) => (
                   <div key={i} className="rounded-md border border-border p-3">
@@ -766,7 +797,7 @@ export function StudyPackEditor({ id }: { id?: string }) {
             </div>
 
             <div className="min-w-0 space-y-4">
-              <Section title="Organisation & category">
+              <Section icon={Building2} title="Organisation & category" description="Where this pack appears on the site.">
                 <Field id="f-organisation" label="Organisation" optional hint="The employer or school this pack prepares for.">
                   <select {...fieldProps("organisation")} value={d.organisation} onChange={(e) => set("organisation", e.target.value)} className={control}>
                     <option value="">None</option>
@@ -817,8 +848,8 @@ export function StudyPackEditor({ id }: { id?: string }) {
                 </div>
               </Section>
 
-              <Section title="SEO" description="How this page appears in Google."
-                actions={<Button type="button" variant="outline" size="sm" disabled={!canEdit || !d.title.trim()} onClick={() => {
+              <Section icon={Search} title="SEO" description="How it appears in Google."
+                actions={<Button type="button" variant="outline" size="sm" className="w-full" disabled={!canEdit || !d.title.trim()} onClick={() => {
                   const s = autoSeo(d, orgName);
                   (Object.keys(s) as (keyof Draft)[]).forEach((k) => set(k, s[k] as never));
                   toast.success("SEO fields drafted. Review before saving.");
@@ -853,7 +884,7 @@ export function StudyPackEditor({ id }: { id?: string }) {
         {/* ---------------- Cover */}
         <TabsContent value="cover" className="mt-4">
           <div className="mx-auto max-w-xl">
-            {p ? <CoverImage product={p} onChanged={product.reload} /> : <Section title="Cover image"><PendingFile kind="image" value={cover} onChange={(f) => { setCover(f); setDirty(true); }} /></Section>}
+            {p ? <CoverImage product={p} onChanged={product.reload} /> : <Section icon={ImageIcon} title="Cover image"><PendingFile kind="image" value={cover} onChange={(f) => { setCover(f); setDirty(true); }} /></Section>}
           </div>
         </TabsContent>
 
@@ -865,7 +896,7 @@ export function StudyPackEditor({ id }: { id?: string }) {
               <PreviewsPanel productId={p.id} />
             </>
           ) : (
-            <Section title="Study material (PDF)" description="Free preview pages can be added after the first save.">
+            <Section icon={FileText} title="Study material (PDF)" description="Free preview pages can be added after the first save.">
               <PendingFile kind="pdf" value={pdf} onChange={(f) => { setPdf(f); setDirty(true); setErrors(({ pdf: _x, ...r }) => r); }} />
               {errors.pdf ? <p className="text-xs text-red-700">{errors.pdf}</p> : null}
             </Section>
@@ -875,13 +906,13 @@ export function StudyPackEditor({ id }: { id?: string }) {
         {/* ---------------- Pricing */}
         <TabsContent value="pricing" className="mt-4">
           <div className="grid max-w-3xl gap-4 md:grid-cols-2">
-            <Section title="Price">
+            <Section icon={Banknote} title="Price">
               <Field id="f-price" label="Price (₦)" error={errors.price} hint="Minimum ₦50 to publish. Changes apply to new checkouts only.">
                 <input {...fieldProps("price")} inputMode="decimal" value={d.price} placeholder="3500" onChange={(e) => set("price", e.target.value)} className={cn(control, "h-10 text-base font-semibold")} />
               </Field>
               <p className="text-sm text-slate-600">Shown on the site as <strong className="text-navy-950">{/^\d+(\.\d{1,2})?$/.test(d.price) ? formatNaira(nairaToKobo(d.price), { exact: true }) : "—"}</strong></p>
             </Section>
-            <Section title="Access">
+            <Section icon={SlidersHorizontal} title="Access">
               <Field id="f-download_limit" label="Downloads per purchase" error={errors.download_limit} hint="Leave empty to use the site default.">
                 <input {...fieldProps("download_limit")} type="number" min={1} max={100} value={d.download_limit} onChange={(e) => set("download_limit", e.target.value)} className={control} />
               </Field>
@@ -893,7 +924,7 @@ export function StudyPackEditor({ id }: { id?: string }) {
         <TabsContent value="settings" className="mt-4 space-y-4">
           {p ? (
             <>
-              <Section title="Status" description="Archived materials are hidden from the site; buyers keep their downloads.">
+              <Section icon={BadgeCheck} title="Status" description="Archived materials are hidden from the site; buyers keep their downloads.">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusPill status={p.status} />
                   {can("products.publish") && p.status === "DRAFT" ? <Button type="button" size="sm" loading={busy === "publish"} onClick={() => lifecycle("publish")}><Send /> Publish</Button> : null}
@@ -903,7 +934,7 @@ export function StudyPackEditor({ id }: { id?: string }) {
               </Section>
               <RightsPanel productId={p.id} onChanged={product.reload} />
               {can("products.publish") ? (
-                <Section title="Danger zone">
+                <Section icon={ShieldAlert} title="Danger zone">
                   <DeleteButton what="material" name={p.title} label="Delete material" variant="outline"
                     onDelete={() => api.deleteProduct(p.id)} onDone={() => router.push("/admin/products")}
                     note="Its files, previews and rights records are deleted too. A material that has ever been ordered can't be deleted: archive it instead, so customers keep their receipts and downloads." />

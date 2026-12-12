@@ -40,6 +40,14 @@ export const ADMIN_NAV: { group: string; items: NavItem[] }[] = [
     items: [{ href: "/admin/agents", label: "AI agents", icon: Bot, anyOf: ["agents.run", "agents.approve", "agents.read"] }],
   },
   {
+    group: "Catalogue",
+    items: [
+      { href: "/admin/products", label: "Materials", icon: LibraryBig, anyOf: ["products.read"] },
+      { href: "/admin/review-queue", label: "Review queue", icon: ClipboardCheck, anyOf: ["products.read"] },
+      { href: "/admin/taxonomy", label: "Categories & partners", icon: FolderTree, anyOf: ["catalogue.manage", "jobs.create"] },
+    ],
+  },
+  {
     group: "Sales & finance",
     items: [
       { href: "/admin/orders", label: "Orders", icon: ShoppingBag, anyOf: ["orders.read_all"] },
@@ -49,14 +57,6 @@ export const ADMIN_NAV: { group: string; items: NavItem[] }[] = [
       { href: "/admin/webhooks", label: "Webhook events", icon: Webhook, anyOf: ["payments.reconcile"] },
       { href: "/admin/discounts", label: "Discount codes", icon: BadgePercent, anyOf: ["discounts.manage"] },
       { href: "/admin/receipts", label: "Receipts", icon: ReceiptText, anyOf: ["receipts.read_all"] },
-    ],
-  },
-  {
-    group: "Catalogue",
-    items: [
-      { href: "/admin/products", label: "Materials", icon: LibraryBig, anyOf: ["products.read"] },
-      { href: "/admin/review-queue", label: "Review queue", icon: ClipboardCheck, anyOf: ["products.read"] },
-      { href: "/admin/taxonomy", label: "Categories & partners", icon: FolderTree, anyOf: ["catalogue.manage", "jobs.create"] },
     ],
   },
   {
