@@ -14,7 +14,7 @@ PUBLIC = {
     ("GET", "/health/live"), ("GET", "/health/ready"),
     ("GET", f"{API}/categories"), ("GET", f"{API}/institutions"), ("GET", f"{API}/employers"),
     ("GET", f"{API}/products"), ("GET", f"{API}/products/{{slug}}"),
-    ("GET", f"{API}/products/{{slug}}/previews/{{preview_id}}/file"),
+    ("GET", f"{API}/products/{{slug}}/previews/{{preview_id}}/pages/{{page}}"),  # approved preview pages as images
     ("GET", f"{API}/products/{{slug}}/image"),  # cover image of a PUBLISHED product only
     ("GET", f"{API}/jobs"), ("GET", f"{API}/jobs/{{slug}}"), ("GET", f"{API}/job-categories"),
     ("GET", f"{API}/pages/{{slug}}"), ("GET", f"{API}/search"),

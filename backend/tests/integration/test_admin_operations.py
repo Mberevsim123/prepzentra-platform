@@ -58,9 +58,9 @@ def test_materials_review_workflow(client):
     assert r.status_code == 201, r.text
     pv = r.json()["id"]
     publisher.post(f"/admin/previews/{pv}/approve")
-    assert client.get(API + f"/products/{product['slug']}/previews/{pv}/file").status_code == 200
+    assert client.get(API + f"/products/{product['slug']}/previews/{pv}/pages/1").status_code == 200
     assert publisher.post(f"/admin/previews/{pv}/withdraw").json()["status"] == "DRAFT"
-    assert client.get(API + f"/products/{product['slug']}/previews/{pv}/file").status_code == 404
+    assert client.get(API + f"/products/{product['slug']}/previews/{pv}/pages/1").status_code == 404
     assert [p["id"] for p in editor.get(f"/admin/products/{product['id']}/previews").json()] == [pv]
 
 

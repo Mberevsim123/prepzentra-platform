@@ -109,11 +109,16 @@ async def get_product_image(request: Request, slug: str = Slug, w: int | None = 
     return StreamingResponse(await get_storage().stream(img.object_key), media_type=img.content_type, headers=headers)
 
 
-@router.get("/products/{slug}/previews/{preview_id}/file", dependencies=[Depends(rate_limit("preview", 60, 60))])
-async def get_preview_file(preview_id: uuid.UUID, slug: str = Slug, db: AsyncSession = Depends(get_db)) -> StreamingResponse:
-    key = await service.public_preview_key(db, slug, preview_id)
-    return StreamingResponse(await get_storage().stream(key), media_type="application/pdf",
-                             headers={"Content-Disposition": f'inline; filename="{slug}-preview.pdf"'})
+@router.get("/products/{slug}/previews/{preview_id}/pages/{page}", dependencies=[Depends(rate_limit("preview", 120, 60))])
+async def get_preview_page(request: Request, preview_id: uuid.UUID, page: int = Path(ge=1, le=50), slug: str = Slug,
+                           db: AsyncSession = Depends(get_db)) -> Response:
+    """A free-preview page as an image. The preview PDF itself is never served publicly (view, don't download)."""
+    img = await service.preview_page_image(db, slug, preview_id, page)
+    headers = {"Cache-Control": "public, max-age=86400", "Content-Security-Policy": "default-src 'none'",
+               "Content-Disposition": "inline", "ETag": f'"{img.sha256}"'}
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    return StreamingResponse(await get_storage().stream(img.object_key), media_type=img.content_type, headers=headers)
 
 
 # ============================================================================ admin taxonomy
@@ -241,6 +246,14 @@ async def delete_product_image(product_id: uuid.UUID, principal: Principal = Dep
                          db: AsyncSession = Depends(get_db)):
     p = await service.remove_image(db, principal.user.id, principal.permissions, product_id)
     return await service.product_out(db, p, admin=True)
+
+
+@admin_router.get("/previews/{preview_id}/file")
+async def admin_preview_file(preview_id: uuid.UUID, principal: Principal = Depends(require_permission("products.read")),
+                             db: AsyncSession = Depends(get_db)) -> StreamingResponse:
+    key = await service.admin_preview_key(db, preview_id)
+    return StreamingResponse(await get_storage().stream(key), media_type="application/pdf",
+                             headers={"Content-Disposition": "inline", "Cache-Control": "private, no-store"})
 
 
 @admin_router.get("/products/{product_id}/files", response_model=list[FileOut])

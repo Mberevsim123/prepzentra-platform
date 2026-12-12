@@ -82,7 +82,7 @@ const total = (q: Parameters<typeof listProducts>[0]) =>
   safe(listProducts({ ...q, page_size: 1 }), EMPTY_PAGE).then((r) => r.total);
 
 /** Never advertise an empty shelf as "0 materials". */
-const materialsLabel = (n: number) => (n ? `${n} material${n === 1 ? "" : "s"}` : "New packs coming soon");
+const materialsLabel = (n: number) => (n ? `${n} material${n === 1 ? "" : "s"}` : "Explore");
 
 const initials = (name: string) =>
   name

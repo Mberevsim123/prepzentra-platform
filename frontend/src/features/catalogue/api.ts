@@ -31,9 +31,9 @@ export async function listEmployers(): Promise<Employer[]> {
   return apiRequest<Employer[]>("/employers", { next: { revalidate: 300 } });
 }
 
-/** Public URL of a preview PDF (served by the backend). */
-export function previewFileUrl(productSlug: string, previewId: string): string {
-  return `${config.apiBaseUrl}/products/${encodeURIComponent(productSlug)}/previews/${previewId}/file`;
+/** One free-preview page as an image (1-based). Previews are view-only: the preview PDF is never served publicly. */
+export function previewPageUrl(productSlug: string, previewId: string, page: number): string {
+  return `${config.apiBaseUrl}/products/${encodeURIComponent(productSlug)}/previews/${previewId}/pages/${page}`;
 }
 
 /** Cover image served by the backend (`image_url` is set only when the product has one). */

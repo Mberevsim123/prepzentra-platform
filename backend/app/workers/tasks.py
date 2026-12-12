@@ -114,11 +114,19 @@ async def expire_research_findings() -> int:
         return await expire_findings(db)
 
 
+async def ensure_previews() -> int:
+    from app.modules.catalogue.service import ensure_auto_previews
+
+    async with SessionLocal() as db:
+        return await ensure_auto_previews(db)
+
+
 SCHEDULE: dict[str, tuple[float, Job]] = {
     "dispatch-outbox": (1.0, dispatch_outbox),  # an idle tick is one cheap query; keeps deferred scans quick
     "reconcile-payments": (300.0, reconcile_payments),
     "publish-scheduled-content": (60.0, publish_scheduled_content),
     "expire-jobs": (900.0, expire_jobs),
+    "auto-previews": (30.0, ensure_previews),  # live materials with a PDF but no preview get one within moments
     "expire-orders": (300.0, expire_orders),
     "release-expired-grants": (600.0, release_expired_grants),
     "purge-idempotency": (86400.0, purge_idempotency),

@@ -210,3 +210,44 @@ def render_receipt(snapshot: dict[str, Any]) -> bytes:
 
 def page_count(data: bytes) -> int:
     return len(PdfReader(io.BytesIO(data), strict=False).pages)
+
+
+_FONT_BOLD = Path(__file__).parent / "fonts" / "DejaVuSans-Bold.ttf"
+
+
+def render_preview_page(data: bytes, index: int, width: int = 1000) -> bytes:
+    """One page of a preview PDF as a WebP image marked "PREVIEW", for viewing on the site without a download.
+
+    `index` is 0-based. Runs in the isolated child process (pdfium parses the document).
+    """
+    import pypdfium2 as pdfium
+    from PIL import Image, ImageDraw, ImageFont
+
+    doc = pdfium.PdfDocument(data)
+    try:
+        if not 0 <= index < len(doc):
+            raise PdfRejected("page out of range")
+        page = doc[index]
+        scale = max(0.5, min(3.0, width / max(page.get_width(), 1)))
+        image = page.render(scale=scale).to_pil().convert("RGB")
+        page.close()
+    finally:
+        doc.close()
+
+    # A light diagonal watermark: clearly a sample, still readable.
+    w, h = image.size
+    mark = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    font = ImageFont.truetype(str(_FONT_BOLD), max(24, w // 14))
+    text = "PREVIEW · PrepZentra"
+    draw = ImageDraw.Draw(mark)
+    tw = draw.textlength(text, font=font)
+    band = Image.new("RGBA", (int(tw) + 40, font.size + 30), (0, 0, 0, 0))
+    ImageDraw.Draw(band).text((20, 10), text, font=font, fill=(15, 23, 42, 30))
+    band = band.rotate(32, expand=True)
+    if band.width > w:  # keep the whole mark on the page
+        band = band.resize((w, round(band.height * w / band.width)))
+    mark.alpha_composite(band, ((w - band.width) // 2, (h - band.height) // 2))
+    image = Image.alpha_composite(image.convert("RGBA"), mark).convert("RGB")
+    out = io.BytesIO()
+    image.save(out, "WEBP", quality=80, method=4)
+    return out.getvalue()

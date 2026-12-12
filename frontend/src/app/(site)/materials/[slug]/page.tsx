@@ -7,6 +7,7 @@ import {
   Layers,
   Library,
   Lock,
+  MessageCircle,
   RotateCcw,
   ShieldCheck,
 } from "lucide-react";
@@ -16,10 +17,12 @@ import { notFound } from "next/navigation";
 import { Breadcrumbs, Price, SectionHeading } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Container } from "@/components/ui/primitives";
-import { getProduct, listProducts, previewFileUrl } from "@/features/catalogue/api";
+import { getProduct, listProducts } from "@/features/catalogue/api";
+import { PreviewViewer } from "@/features/catalogue/components/preview-viewer";
 import { isRecentlyUpdated, ProductCover, ProductGrid } from "@/features/catalogue/components/product-card";
 import { AddToCartButton } from "@/features/commerce/components/add-to-cart";
 import { config } from "@/lib/config";
+import { whatsappLink } from "@/lib/support";
 import { formatDate } from "@/lib/utils";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -65,6 +68,18 @@ export default async function ProductPage({ params }: Props) {
   const related = (
     await listProducts({ category: product.category?.slug, page_size: 5, sort: "-published_at" })
   ).items.filter((p) => p.id !== product.id).slice(0, 4);
+
+  // Buy (or, before the PDF is attached, order personally on WhatsApp): never a dead end.
+  const buyButton =
+    product.available === false ? (
+      <Button asChild size="lg" className="w-full">
+        <a href={whatsappLink(`Hello PrepZentra, I'd like to order "${product.title}".`)} target="_blank" rel="noopener noreferrer">
+          <MessageCircle /> Order on WhatsApp
+        </a>
+      </Button>
+    ) : (
+      <AddToCartButton productId={product.id} title={product.title} size="lg" className="w-full" />
+    );
 
   const facts = [
     { icon: FileText, label: "Format", value: "Personalised PDF" },
@@ -158,50 +173,46 @@ export default async function ProductPage({ params }: Props) {
               <ProductCover product={product} />
             </div>
 
-            <section aria-labelledby="previews" className="mt-10">
-              <h2 id="previews" className="text-lg font-semibold text-navy-950">
-                Free previews
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">See real pages before you buy — no sign-in needed.</p>
-              {product.previews.length ? (
+            {product.previews.some((pv) => pv.has_file) ? (
+              <section aria-labelledby="previews" className="mt-10">
+                <h2 id="previews" className="text-lg font-semibold text-navy-950">
+                  Free preview
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">Read real pages before you buy — no sign-in needed.</p>
                 <ul className="mt-4 grid auto-rows-fr gap-3 sm:grid-cols-2">
-                  {product.previews.map((pv) => {
-                    const url = pv.has_file ? previewFileUrl(product.slug, pv.id) : null;
-                    return (
-                      <li key={pv.id}>
-                        <Card className="flex h-full flex-col p-4">
-                          <div className="flex items-start gap-3">
-                            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-navy-50 text-navy-700">
-                              <Eye className="size-5" aria-hidden />
-                            </span>
-                            <div>
-                              <h3 className="font-semibold text-navy-950">{pv.title}</h3>
-                              <p className="text-sm text-slate-600">
-                                {pv.page_from && pv.page_to ? `Pages ${pv.page_from}–${pv.page_to}` : "Excerpt"}
-                              </p>
-                            </div>
+                  {product.previews.filter((pv) => pv.has_file).map((pv) => (
+                    <li key={pv.id}>
+                      <Card className="flex h-full flex-col p-4">
+                        <div className="flex items-start gap-3">
+                          <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-navy-50 text-navy-700">
+                            <Eye className="size-5" aria-hidden />
+                          </span>
+                          <div>
+                            <h3 className="font-semibold text-navy-950">{pv.title}</h3>
+                            <p className="text-sm text-slate-600">
+                              {pv.page_from && pv.page_to ? `Pages ${pv.page_from}–${pv.page_to}` : "Sample"}
+                              {product.page_count ? ` of ${product.page_count}` : ""}
+                            </p>
                           </div>
-                          {pv.excerpt ? <p className="mt-3 text-sm leading-relaxed text-slate-700">{pv.excerpt}</p> : null}
-                          <div className="mt-auto pt-4">
-                            {url ? (
-                              <Button asChild variant="outline" size="sm">
-                                <a href={url} target="_blank" rel="noopener">
-                                  Open preview (PDF)
-                                </a>
-                              </Button>
-                            ) : (
-                              <p className="text-xs text-slate-500">Preview files open here once the live catalogue is connected.</p>
-                            )}
-                          </div>
-                        </Card>
-                      </li>
-                    );
-                  })}
+                        </div>
+                        {pv.excerpt ? <p className="mt-3 text-sm leading-relaxed text-slate-700">{pv.excerpt}</p> : null}
+                        <div className="mt-auto pt-4">
+                          <PreviewViewer
+                            slug={product.slug}
+                            previewId={pv.id}
+                            title={product.title}
+                            pages={pv.page_from && pv.page_to ? pv.page_to - pv.page_from + 1 : 1}
+                            firstPage={pv.page_from ?? 1}
+                            totalPages={product.page_count}
+                            buy={buyButton}
+                          />
+                        </div>
+                      </Card>
+                    </li>
+                  ))}
                 </ul>
-              ) : (
-                <p className="mt-4 text-sm text-slate-600">A preview for this material is being prepared.</p>
-              )}
-            </section>
+              </section>
+            ) : null}
 
             {product.description ? (
               <section aria-labelledby="about" className="mt-10">
@@ -265,14 +276,7 @@ export default async function ProductPage({ params }: Props) {
                 <Price kobo={product.price_kobo} className="mt-0.5 block text-3xl" />
                 <p className="mt-1 text-xs text-slate-500">One-time payment · no subscription</p>
                 <div className="mt-5 grid gap-2">
-                  {product.available === false ? (
-                    <div className="rounded-lg border border-sun-300 bg-sun-50 p-3 text-center">
-                      <p className="font-semibold text-navy-950">PDF coming soon</p>
-                      <p className="mt-0.5 text-xs text-slate-600">This pack is being finalised. Check back shortly to buy it.</p>
-                    </div>
-                  ) : (
-                    <AddToCartButton productId={product.id} title={product.title} size="lg" className="w-full" />
-                  )}
+                  {buyButton}
                 </div>
                 <dl className="mt-6 space-y-3 border-t border-border pt-5">
                   {facts.map(({ icon: Icon, label, value }) => (

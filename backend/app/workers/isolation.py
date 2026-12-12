@@ -28,7 +28,7 @@ class IsolationError(Exception):
     pass
 
 
-_PRELOAD = ["app.workers.isolation", "app.integrations.pdf.tools"]
+_PRELOAD = ["app.workers.isolation", "app.integrations.pdf.tools", "pypdfium2", "PIL.Image"]
 _ctx: Any = None
 
 

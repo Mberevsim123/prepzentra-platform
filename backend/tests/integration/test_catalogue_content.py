@@ -132,11 +132,17 @@ def test_preview_pages(client):
                        {"title": "Sample", "page_from": 1, "page_to": 9}).status_code == 422
     v = editor.post(f"/admin/products/{product['id']}/previews", {"title": "Sample pages", "page_from": 1, "page_to": 2})
     assert v.status_code == 201 and v.json()["has_file"]
-    url = API + f"/products/{product['slug']}/previews/{v.json()['id']}/file"
+    pv = v.json()["id"]
+    url = API + f"/products/{product['slug']}/previews/{pv}/pages/1"
     assert client.get(url).status_code == 404  # not approved yet
-    pub.post(f"/admin/previews/{v.json()['id']}/approve")
+    pub.post(f"/admin/previews/{pv}/approve")
     r = client.get(url)
-    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    # shown as a watermarked image; the preview PDF itself is never served publicly
+    assert r.status_code == 200 and r.headers["content-type"] == "image/webp" and r.content[:4] == b"RIFF"
+    assert client.get(API + f"/products/{product['slug']}/previews/{pv}/pages/2").status_code == 200
+    assert client.get(API + f"/products/{product['slug']}/previews/{pv}/pages/3").status_code == 404  # outside the preview
+    assert client.get(API + f"/products/{product['slug']}/previews/{pv}/file").status_code == 404
+    assert pub.get(f"/admin/previews/{pv}/file").content.startswith(b"%PDF")  # staff can still open it
     assert client.get(API + f"/products/{product['slug']}").json()["previews"][0]["title"] == "Sample pages"
 
 

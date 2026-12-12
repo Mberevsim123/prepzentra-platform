@@ -517,6 +517,7 @@ async def delete_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uuid
     previews = list(await db.scalars(select(Preview).where(Preview.product_id == p.id)))
     keys = [k for f in files for k in (f.object_key, f.clean_object_key) if k]
     keys += [pv.object_key for pv in previews if pv.object_key]
+    keys += [f"{pv.object_key}.p{n}.webp" for pv in previews if pv.object_key for n in range(1, preview_page_total(pv) + 1)]
     if p.image_object_key:
         keys.append(p.image_object_key)
         keys += [f"{p.image_object_key}.w{w}.webp" for w in IMAGE_WIDTHS]  # resized copies served to the site
@@ -964,10 +965,91 @@ async def withdraw_preview(db: AsyncSession, actor_id: uuid.UUID, preview_id: uu
     return v
 
 
-async def public_preview_key(db: AsyncSession, slug: str, preview_id: uuid.UUID) -> str:
+def _pdf_page_count(data: bytes) -> int:
+    from pypdf import PdfReader
+
+    return len(PdfReader(io.BytesIO(data)).pages)
+
+
+def auto_preview_pages(total: int) -> int:
+    """How many opening pages the automatic free preview shows: enough to judge the style, never the content."""
+    return 3 if total >= 10 else 2 if total >= 4 else 1
+
+
+async def ensure_auto_previews(db: AsyncSession, limit: int = 20) -> int:
+    """Give every live material with a clean PDF and no preview an approved preview of its opening pages.
+
+    Runs on a short schedule, so a preview appears within moments of a PDF going live, and existing materials are
+    backfilled. Admins can still add, withdraw or replace previews; a material that has any preview is left alone.
+    """
+    has_preview = select(Preview.id).where(Preview.product_id == Product.id).exists()
+    rows = list(await db.scalars(
+        select(Product).where(Product.status == ProductStatus.PUBLISHED, Product.current_file_id.is_not(None), ~has_preview)
+        .limit(limit)))
+    made = 0
+    for p in rows:
+        f = await ProductFileRepository(db).get(p.current_file_id)
+        if f is None or not f.clean_object_key or f.scan_status != ScanStatus.CLEAN:
+            continue
+        try:
+            source = await get_storage().get(f.clean_object_key)
+            total = f.page_count or await to_thread.run_sync(_pdf_page_count, source)
+            last = auto_preview_pages(total)
+            excerpt = await to_thread.run_sync(_extract_pages, source, 1, last)
+        except Exception:  # noqa: BLE001 - one unreadable file must not stop the others
+            _log.warning("auto_preview_failed", product_id=str(p.id))
+            continue
+        if excerpt is None:
+            continue
+        key = f"previews/{p.id}/{uuid.uuid4()}.pdf"
+        await get_storage().put(key, excerpt, "application/pdf")
+        v = await PreviewRepository(db).add_and_flush(Preview(
+            product_id=p.id, title="Free sample pages", page_from=1, page_to=last, object_key=key, status="APPROVED",
+            excerpt=f"The first {'page' if last == 1 else f'{last} pages'} of this pack, so you can check the question "
+                    "style and explanations before you buy."))
+        audit.record(db, action="catalogue.preview_auto_created", actor_id=None, resource_type="preview", resource_id=v.id,
+                     details={"product_id": str(p.id), "pages": last})
+        made += 1
+    if made:
+        await db.commit()
+    return made
+
+
+async def public_preview(db: AsyncSession, slug: str, preview_id: uuid.UUID) -> Preview:
     p = await ProductRepository(db).published_by_slug(slug)
     v = await PreviewRepository(db).get(preview_id)
     if p is None or v is None or v.product_id != p.id or v.status != "APPROVED" or not v.object_key:
+        raise NotFound("Preview not found.")
+    return v
+
+
+def preview_page_total(v: Preview) -> int:
+    return (v.page_to - v.page_from + 1) if v.page_from and v.page_to else 1
+
+
+async def preview_page_image(db: AsyncSession, slug: str, preview_id: uuid.UUID, page: int) -> ImageContent:
+    """Page `page` (1-based) of a public preview as a watermarked WebP image, rendered once and stored.
+
+    Previews are shown as images, never sent as a PDF, so visitors can read the sample pages but not download them.
+    """
+    from app.integrations.pdf.tools import render_preview_page
+    from app.workers.isolation import run_isolated
+
+    v = await public_preview(db, slug, preview_id)
+    if not 1 <= page <= preview_page_total(v):
+        raise NotFound("Preview page not found.")
+    storage = get_storage()
+    key = f"{v.object_key}.p{page}.webp"
+    if not await storage.exists(key):
+        source = await storage.get(v.object_key)
+        image = await run_isolated(render_preview_page, source, page - 1, 1000, timeout=30)
+        await storage.put(key, image, "image/webp")
+    return ImageContent(key, "image/webp", f"{v.id}-p{page}")
+
+
+async def admin_preview_key(db: AsyncSession, preview_id: uuid.UUID) -> str:
+    v = await PreviewRepository(db).get(preview_id)
+    if v is None or not v.object_key:
         raise NotFound("Preview not found.")
     return v.object_key
 
@@ -1032,12 +1114,11 @@ async def media_library(db: AsyncSession, params: PageParams, *, kind: str | Non
         p = products.get(v.product_id)
         if p is not None:
             pages = f" (pages {v.page_from}–{v.page_to})" if v.page_from and v.page_to else ""
-            public = v.object_key and v.status == "APPROVED" and p.status == ProductStatus.PUBLISHED
             items.append(dict(
                 id=f"preview:{v.id}", kind="preview", name=f"{v.title}{pages}",
                 content_type="application/pdf" if v.object_key else "text/plain", status=v.status, product=p,
                 created_at=v.created_at,
-                url=f"{settings.API_PREFIX}/products/{p.slug}/previews/{v.id}/file" if public else None))
+                url=f"{settings.API_PREFIX}/admin/previews/{v.id}/file" if v.object_key else None))
     summary = {f"{k}s": sum(1 for i in items if i["kind"] == k) for k in MEDIA_KINDS}
     if kind:
         items = [i for i in items if i["kind"] == kind]
