@@ -20,7 +20,7 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${apiOrigin()}`,
+  `img-src 'self' data: blob: https://images.pexels.com ${apiOrigin()}`,
   "font-src 'self'",
   `connect-src 'self' ${apiOrigin()}${isDev ? " ws:" : ""}`,
   "frame-src 'none'",

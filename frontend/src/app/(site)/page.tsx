@@ -209,9 +209,16 @@ export default async function HomePage() {
       />
       {/* ================================================================== hero */}
       <section className="relative overflow-hidden bg-navy-950 text-white">
+        {/* Decorative study scenes: examination, nursing training and independent study. */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 flex overflow-hidden">
+          <div className="w-1/3 bg-cover bg-center" style={{ backgroundImage: "url('https://images.pexels.com/photos/37456293/pexels-photo-37456293.jpeg?auto=compress&cs=tinysrgb&w=1000')" }} />
+          <div className="w-1/3 bg-cover bg-center" style={{ backgroundImage: "url('https://images.pexels.com/photos/32213307/pexels-photo-32213307.jpeg?auto=compress&cs=tinysrgb&w=1000')" }} />
+          <div className="w-1/3 bg-cover bg-center" style={{ backgroundImage: "url('https://images.pexels.com/photos/6281030/pexels-photo-6281030.jpeg?auto=compress&cs=tinysrgb&w=1000')" }} />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#18231c]/65 via-[#18231c]/45 to-[#18231c]/25" />
+        </div>
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_30rem_at_85%_-10%,rgb(16_185_129/0.18),transparent),radial-gradient(40rem_24rem_at_0%_110%,rgb(61_90_138/0.35),transparent)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_30rem_at_85%_-10%,rgb(21_128_61/0.08),transparent)]"
         />
         <Container className="relative grid gap-12 py-14 sm:py-20 lg:grid-cols-[1.1fr_1fr] lg:items-center">
           <div>

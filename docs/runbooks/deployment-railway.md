@@ -41,6 +41,19 @@ push to main ─► ci ───────────────────
 Storage for PDFs and images: a private bucket on S3-compatible storage (Railway Buckets, Cloudflare R2 or AWS S3),
 set through `STORAGE_*`. Production refuses to start with local storage.
 
+### Fixing “Railpack could not determine how to build the app”
+
+If the build log lists `backend/` and `frontend/` together at the top level, Railway is building the repository
+root instead of a service directory. In each GitHub-connected service, open **Settings → Source → Root Directory**
+and set it to `/backend` for `api` and `worker`, or `/frontend` for `web`. The optional `db-backup` service uses
+`/infra/backup`. Save the settings and redeploy the affected service. Each directory contains its own Dockerfile;
+ensure the service uses the Dockerfile builder if a builder was explicitly configured. The API and worker also need
+their respective `SERVICE_ROLE` variables as shown above.
+
+The `start.sh not found` warning is a consequence of Railpack inspecting the wrong directory; adding a root
+`start.sh` or `.dockerignore` does not configure these separate services. GitHub Actions already uploads each
+service directory as the build root using `railway up --path-as-root`.
+
 **Pre-deploy command for `api`** (Railway → api → Settings → Deploy → Pre-deploy command):
 
 ```

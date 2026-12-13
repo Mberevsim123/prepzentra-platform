@@ -83,6 +83,57 @@
   --shadow-raised: 0 4px 16px -4px rgb(15 31 58 / 0.12);
 }
 
+/* Public palette: forest green, white, mustard yellow and dark pine charcoal.
+ * Keep these overrides off the admin theme, which has its own colour system. */
+html:not(.theme-adminlte) {
+  --color-navy-50: #f0f8f2;
+  --color-navy-100: #dcf0e1;
+  --color-navy-200: #c3e4cd;
+  --color-navy-300: #9acdaa;
+  --color-navy-400: #6eb484;
+  --color-navy-500: #40965e;
+  --color-navy-600: #267b49;
+  --color-navy-700: #1a663b;
+  --color-navy-800: #145532;
+  --color-navy-900: #15803d;
+  --color-navy-950: #14291e;
+  --color-navy-975: #0c1e15;
+
+  --color-emerald-50: #f0f8f2;
+  --color-emerald-100: #dcf0e1;
+  --color-emerald-200: #c3e4cd;
+  --color-emerald-300: #a7dfb8;
+  --color-emerald-400: #80cd98;
+  --color-emerald-500: #40965e;
+  --color-emerald-600: #15803d;
+  --color-emerald-700: #15803d;
+  --color-emerald-800: #126b33;
+  --color-emerald-900: #10552b;
+
+  --color-sun-50: #fefbed;
+  --color-sun-100: #fcf4cf;
+  --color-sun-200: #f8e89d;
+  --color-sun-300: #f2d45c;
+  --color-sun-400: #eab308;
+  --color-sun-500: #d5a207;
+  --color-sun-600: #b58806;
+  --color-sun-700: #806005;
+  --color-sun-800: #694e04;
+
+  --color-background: #ffffff;
+  --color-foreground: #14291e;
+  --color-primary: #15803d;
+  --color-accent: #eab308;
+  --color-accent-foreground: #14291e;
+  --color-cta: #eab308;
+  --color-cta-hover: #d5a207;
+  --color-cta-active: #b58806;
+  --color-cta-fg: #14291e;
+  --color-cta-ring: #15803d;
+  --color-sidebar: #15803d;
+  --color-sidebar-2: #14291e;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
@@ -315,11 +366,32 @@ html.theme-adminlte .text-emerald-300 { color: var(--admin-blush); }
   filter: blur(2px);
 }
 
-/* Material tiles: one uniform, compact tile width everywhere; as many per row as fit, with even spacing. */
+/* Keep the grid footprint while giving its covers a slightly smaller, bound-book appearance. */
+.product-grid .book3d {
+  width: 85%;
+}
+.product-grid .book3d__body {
+  --bk: 4.5cqw;
+  filter: drop-shadow(3px 5px 4px rgb(20 41 30 / 0.16));
+}
+.product-grid .book3d__front::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 0;
+  width: 5%;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.52), rgb(0 0 0 / 0.16) 45%, rgb(255 255 255 / 0.16) 75%, transparent);
+  pointer-events: none;
+}
+.product-grid .book3d__shadow {
+  background: radial-gradient(closest-side, rgb(20 41 30 / 0.25), transparent);
+}
+
+/* Two material tiles per row on mobile; fit as many as practical on wider screens. */
 .product-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.75rem, 1fr));
-  column-gap: 2rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1rem;
   row-gap: 3rem;
 }
 @media (min-width: 640px) {
