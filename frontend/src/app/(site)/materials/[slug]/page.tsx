@@ -84,7 +84,7 @@ export default async function ProductPage({ params }: Props) {
   const facts = [
     { icon: FileText, label: "Format", value: "Personalised PDF" },
     { icon: Layers, label: "Length", value: product.page_count ? `${product.page_count} pages` : "—" },
-    { icon: CalendarClock, label: "Last updated", value: formatDate(product.published_at) },
+    { icon: CalendarClock, label: "Last updated", value: formatDate(product.updated_at ?? product.published_at) },
     { icon: Library, label: "Delivery", value: "Instantly to your library after payment" },
     { icon: Download, label: "Downloads", value: "Up to 5 downloads, any device" },
   ];

@@ -63,6 +63,18 @@ def test_full_publication_flow_and_public_visibility(client):
     assert listing["total"] == 1 and listing["items"][0]["slug"] == product["slug"]
 
 
+def test_public_catalogue_sorts_recent_edits_first(client):
+    editor, pub = _team(client)
+    older = publish_product(editor, pub, title="Earlier preparation pack")
+    newer = publish_product(editor, pub, title="Later preparation pack")
+    assert pub.patch(f"/admin/products/{older['id']}", {"summary": "Revised material"}).status_code == 200
+    response = client.get(API + "/products", params={"sort": "-updated_at"})
+    assert response.status_code == 200
+    products = response.json()["items"]
+    assert [product["id"] for product in products[:2]] == [older["id"], newer["id"]]
+    assert products[0]["updated_at"] >= products[1]["updated_at"]
+
+
 def test_rights_maker_checker(client):
     editor, pub = _team(client)
     p = editor.post("/admin/products", {"title": "Post-UTME Biology", "price_kobo": 100000}).json()

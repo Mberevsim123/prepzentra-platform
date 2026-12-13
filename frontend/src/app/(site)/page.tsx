@@ -36,7 +36,7 @@ import { EXAM_BODIES } from "@/lib/exam-bodies";
 import { FAQ_ITEMS } from "@/features/content/faq";
 import { listJobs } from "@/features/jobs/api";
 import { JobCard } from "@/features/jobs/components/job-card";
-import type { Page } from "@/lib/api/types";
+import type { Page, Product } from "@/lib/api/types";
 import { config } from "@/lib/config";
 import { whatsappLink } from "@/lib/support";
 
@@ -68,6 +68,26 @@ function homeJsonLd(): Record<string, unknown>[] {
 /* -------------------------------------------------------------------------- data helpers */
 
 const EMPTY_PAGE: Page<never> = { items: [], total: 0, page: 1, page_size: 0 };
+const HOME_MATERIAL_LIMIT = 12;
+
+/** Give each category a chance before filling the remaining places with its next newest materials. */
+function selectHomeMaterials(shelves: Product[][], fallback: Product[]): Product[] {
+  const selected = new Map<string, Product>();
+  for (let index = 0; index < HOME_MATERIAL_LIMIT && selected.size < HOME_MATERIAL_LIMIT; index++) {
+    const round = shelves.map((shelf) => shelf[index]).filter((product): product is Product => !!product)
+      .sort((a, b) => Date.parse(b.updated_at ?? b.published_at ?? "") - Date.parse(a.updated_at ?? a.published_at ?? ""));
+    for (const product of round) {
+      if (selected.size >= HOME_MATERIAL_LIMIT) break;
+      selected.set(product.id, product);
+    }
+  }
+  for (const product of fallback) {
+    if (selected.size >= HOME_MATERIAL_LIMIT) break;
+    selected.set(product.id, product);
+  }
+  return [...selected.values()].sort((a, b) =>
+    Date.parse(b.updated_at ?? b.published_at ?? "") - Date.parse(a.updated_at ?? a.published_at ?? ""));
+}
 
 /** A homepage section must never take the whole page down: failed reads render as empty. */
 async function safe<T>(p: Promise<T>, fallback: T): Promise<T> {
@@ -153,7 +173,7 @@ const CLOSING_LINKS = [
 
 export default async function HomePage() {
   const [latest, jobs, categories, employers, institutions, nursingCount, aptitudeCount, jambCount, civilCount, scholarshipPosts, live] = await Promise.all([
-    safe(listProducts({ sort: "-published_at", page_size: 8 }), EMPTY_PAGE),
+    safe(listProducts({ sort: "-updated_at", page_size: HOME_MATERIAL_LIMIT }), EMPTY_PAGE),
     safe(listJobs({ page_size: 3 }), EMPTY_PAGE),
     safe(listCategories(), []),
     safe(listEmployers(), []),
@@ -166,6 +186,11 @@ export default async function HomePage() {
     safe(getPublicStats(), null),
   ]);
 
+  const categoryShelves = await Promise.all(categories.filter((category) => category.status === "ACTIVE").map((category) =>
+    safe(listProducts({ category: category.slug, sort: "-updated_at", page_size: HOME_MATERIAL_LIMIT }), EMPTY_PAGE)
+      .then((page) => page.items)));
+  const homeMaterials = selectHomeMaterials(categoryShelves, latest.items);
+
   // Exam tiles follow the main menu order; each carries the exam bodies it prepares for as a background.
   type Tile = { href: string; label: string; icon: LucideIcon; meta: string; tone: keyof typeof TILE_TONES; bodies: SlideLogo[] };
   const updatesMeta = (n: number, none: string) => (n ? `${n} update${n === 1 ? "" : "s"}` : none);
@@ -177,7 +202,6 @@ export default async function HomePage() {
     { href: "/jamb", label: "JAMB", icon: GraduationCap, meta: materialsLabel(jambCount), tone: "sky", bodies: EXAM_BODIES.jamb! },
     { href: "/blog", label: "Recruitment updates", icon: Briefcase, meta: jobs.total ? `${jobs.total} open update${jobs.total === 1 ? "" : "s"}` : "Updates posted as they open", tone: "rose", bodies: EXAM_BODIES.updates! },
   ];
-  void categories;
 
   // "Most prepared-for": employers and institutions that actually have published materials.
   const owners = [
@@ -371,8 +395,8 @@ export default async function HomePage() {
             }
           />
           <div className="mt-8">
-            {latest.items.length ? (
-              <ProductGrid products={latest.items} />
+            {homeMaterials.length ? (
+              <ProductGrid products={homeMaterials} />
             ) : (
               <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600">
                 New materials are being prepared. Check back soon.

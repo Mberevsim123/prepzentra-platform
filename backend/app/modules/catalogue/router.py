@@ -80,7 +80,7 @@ async def list_products(
     exam_type: str | None = Query(None, max_length=40),
     min_price_kobo: int | None = Query(None, ge=0),
     max_price_kobo: int | None = Query(None, ge=0),
-    sort: Literal["price_kobo", "-price_kobo", "published_at", "-published_at", "title", "-title", "relevance"] | None = None,
+    sort: Literal["price_kobo", "-price_kobo", "published_at", "-published_at", "updated_at", "-updated_at", "title", "-title", "relevance"] | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     return await service.list_public_products(db, params, q=q, category=category, institution=institution, employer=employer,

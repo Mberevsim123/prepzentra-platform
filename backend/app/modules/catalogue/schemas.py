@@ -186,6 +186,7 @@ class ProductPublicOut(ResponseModel):
     previews: list[PreviewOut] = []
     image_url: str | None = Field(default=None, description="Cover image; null when the product has none")
     published_at: datetime | None
+    updated_at: datetime
     product_type: str = "study_pack"
     highlights: list[str] = []
     exam_overview: dict = {}
@@ -207,7 +208,6 @@ class ProductAdminOut(ProductPublicOut):
     download_limit: int | None
     rights_status: str | None = None
     created_at: datetime
-    updated_at: datetime
 
 
 class FileOut(ResponseModel):

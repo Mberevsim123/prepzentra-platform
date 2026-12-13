@@ -10,7 +10,7 @@ import { COVER_WIDTHS, productImageUrl } from "../api";
 const RECENT_DAYS = 30;
 
 export function isRecentlyUpdated(p: Product): boolean {
-  return !!p.published_at && Date.now() - new Date(p.published_at).getTime() < RECENT_DAYS * 86_400_000;
+  return !!p.updated_at && Date.now() - new Date(p.updated_at).getTime() < RECENT_DAYS * 86_400_000;
 }
 
 /** Cover tile generated from the product's own data (no stock imagery, no third-party logos). */
@@ -67,9 +67,8 @@ export function ProductCover({ product, className, eager = false }: { product: P
 }
 
 export function ProductCard({ product }: { product: Product }) {
-  // Borderless bookshop tile. Only the arrow opens the material (one link, one tab stop, a clear target).
   return (
-    <article className="flex h-full w-full flex-col">
+    <article className="relative flex h-full w-full flex-col">
       <ProductCover product={product} />
       <div className="flex flex-1 flex-col pt-3">
         {/* Fixed-height rows (badges, 2-line title, 1-line meta) keep every tile in a grid identical. */}
@@ -84,7 +83,7 @@ export function ProductCard({ product }: { product: Product }) {
         <p className="mt-1.5 truncate text-xs text-slate-500">{product.category?.name ?? product.exam_type ?? "Study material"}</p>
         <h3 className="mt-0.5 line-clamp-2 min-h-[2lh] text-sm font-semibold leading-snug text-navy-950">{product.title}</h3>
         <p className="mt-1 truncate text-xs text-slate-600">
-          {product.page_count ? `${product.page_count} pages · ` : ""}Updated {formatDate(product.published_at)}
+          {product.page_count ? `${product.page_count} pages · ` : ""}Updated {formatDate(product.updated_at ?? product.published_at)}
         </p>
         <div className="mt-auto flex items-center justify-between gap-2 pt-3">
           <Price kobo={product.price_kobo} className="text-base" />
@@ -92,7 +91,7 @@ export function ProductCard({ product }: { product: Product }) {
             href={`/materials/${product.slug}`}
             aria-label={`View details: ${product.title}`}
             title="View details"
-            className="group/arrow flex size-9 shrink-0 items-center justify-center rounded-full bg-sun-400 text-navy-950 shadow-sm transition-colors hover:bg-sun-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="group/arrow flex size-9 shrink-0 items-center justify-center rounded-full bg-sun-400 text-navy-950 shadow-sm transition-colors after:absolute after:inset-0 hover:bg-sun-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <ArrowRight className="size-4 transition-transform group-hover/arrow:translate-x-0.5" strokeWidth={2.5} aria-hidden />
           </Link>

@@ -13,7 +13,7 @@ import { ProductGrid } from "./product-card";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
-const SORTS: ProductSort[] = ["-published_at", "price_kobo", "-price_kobo", "title"];
+const SORTS: ProductSort[] = ["-updated_at", "-published_at", "price_kobo", "-price_kobo", "title"];
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
 const num = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
 
@@ -26,7 +26,7 @@ export function parseProductQuery(sp: SearchParams, lockedCategory?: string): Pr
     employer: one(sp.employer),
     min_price_kobo: num(one(sp.min_price_kobo)),
     max_price_kobo: num(one(sp.max_price_kobo)),
-    sort: sort && SORTS.includes(sort) ? sort : "-published_at",
+    sort: sort && SORTS.includes(sort) ? sort : "-updated_at",
     page: Math.max(1, num(one(sp.page)) ?? 1),
     page_size: 12,
   };

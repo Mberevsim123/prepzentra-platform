@@ -60,7 +60,8 @@ from app.modules.catalogue.schemas import (
 MIN_PUBLISHED_PRICE_KOBO = 5_000  # ₦50 — Paystack minimum charge
 PDF_MAGIC = b"%PDF-"
 MAX_PREVIEW_PAGES = 5
-PRODUCT_SORTS = {"price_kobo": Product.price_kobo, "published_at": Product.published_at, "title": Product.title}
+PRODUCT_SORTS = {"price_kobo": Product.price_kobo, "published_at": Product.published_at,
+                 "updated_at": Product.updated_at, "title": Product.title}
 
 _log = get_logger(__name__)
 _SIMPLE_REPOS: dict[str, type[SluggedRepository]] = {"institution": InstitutionRepository, "employer": EmployerRepository}
@@ -212,7 +213,7 @@ async def products_out(db: AsyncSession, products: Sequence[Product], admin: boo
             employer=_ref(emps.get(p.employer_id)),
             previews=[PreviewOut(id=v.id, title=v.title, excerpt=v.excerpt, page_from=v.page_from, page_to=v.page_to,
                                  has_file=v.object_key is not None, status=v.status) for v in previews.get(p.id, [])],
-            image_url=image_url(p), published_at=p.published_at,
+            image_url=image_url(p), published_at=p.published_at, updated_at=p.updated_at,
             product_type=p.product_type, highlights=list(p.highlights or []),
             exam_overview=dict(p.exam_overview or {}), faqs=list(p.faqs or []), tags=list(p.tags or []),
             also_categories=[r for r in (_ref(cats.get(c)) for c in (p.also_category_ids or [])) if r],
@@ -222,7 +223,7 @@ async def products_out(db: AsyncSession, products: Sequence[Product], admin: boo
         )
         out.append(ProductAdminOut(**base, status=p.status, current_file_id=p.current_file_id,
                                    download_limit=p.download_limit, rights_status=rights.get(p.id),
-                                   created_at=p.created_at, updated_at=p.updated_at)
+                                   created_at=p.created_at)
                    if admin else ProductPublicOut(**base))
     return out
 
@@ -249,7 +250,7 @@ async def list_public_products(db: AsyncSession, params: PageParams, *, q: str |
         if sort in (None, "relevance"):
             stmt = stmt.order_by(func.ts_rank(Product.search_vector, tsq).desc(), Product.id)
     if not (q and sort in (None, "relevance")):
-        stmt = apply_sort(stmt, None if sort == "relevance" else sort, PRODUCT_SORTS, Product.published_at.desc())
+        stmt = apply_sort(stmt, None if sort == "relevance" else sort, PRODUCT_SORTS, Product.published_at.desc()).order_by(Product.id)
     return await repo.page(stmt, params, lambda rows: products_out(db, rows))
 
 

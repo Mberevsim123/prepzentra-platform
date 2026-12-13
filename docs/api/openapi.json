@@ -6476,11 +6476,11 @@
           "price_kobo",
           "currency",
           "published_at",
+          "updated_at",
           "status",
           "current_file_id",
           "download_limit",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "title": "ProductAdminOut",
         "type": "object"
@@ -7090,6 +7090,11 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
           }
         },
         "required": [
@@ -7102,7 +7107,8 @@
           "exam_year",
           "price_kobo",
           "currency",
-          "published_at"
+          "published_at",
+          "updated_at"
         ],
         "title": "ProductPublicOut",
         "type": "object"
@@ -20856,6 +20862,8 @@
                     "-price_kobo",
                     "published_at",
                     "-published_at",
+                    "updated_at",
+                    "-updated_at",
                     "title",
                     "-title",
                     "relevance"

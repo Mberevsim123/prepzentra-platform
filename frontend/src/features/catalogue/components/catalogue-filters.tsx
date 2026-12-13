@@ -16,7 +16,7 @@ const PRICE_BANDS = [
 ];
 
 export const SORTS = [
-  { value: "-published_at", label: "Recently updated" },
+  { value: "-updated_at", label: "Recently updated" },
   { value: "price_kobo", label: "Price: low to high" },
   { value: "-price_kobo", label: "Price: high to low" },
   { value: "title", label: "Title A–Z" },
@@ -176,7 +176,7 @@ export function SortSelect() {
       <label htmlFor="sort" className="whitespace-nowrap text-sm text-slate-600">
         Sort by
       </label>
-      <Select id="sort" className="h-9 w-44 text-sm" value={params.get("sort") ?? "-published_at"} onChange={(e) => update({ sort: e.target.value })}>
+      <Select id="sort" className="h-9 w-44 text-sm" value={params.get("sort") ?? "-updated_at"} onChange={(e) => update({ sort: e.target.value })}>
         {SORTS.map((s) => (
           <option key={s.value} value={s.value}>
             {s.label}

@@ -72,6 +72,7 @@ export interface Product {
   page_count: number | null;
   image_url: string | null;
   published_at: ISODateTime | null;
+  updated_at: ISODateTime;
   category: Ref | null;
   institution: Ref | null;
   employer: Ref | null;
@@ -96,7 +97,7 @@ export interface KeyStat { label: string; value: string }
 export interface ExamOverview { intro?: string | null; stats?: KeyStat[]; question_types?: string[] }
 export interface FaqItem { question: string; answer: string }
 
-export type ProductSort = "-published_at" | "published_at" | "price_kobo" | "-price_kobo" | "title" | "-title" | "relevance";
+export type ProductSort = "-published_at" | "published_at" | "-updated_at" | "updated_at" | "price_kobo" | "-price_kobo" | "title" | "-title" | "relevance";
 
 export interface ProductQuery {
   q?: string;
