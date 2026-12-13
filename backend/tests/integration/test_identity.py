@@ -77,7 +77,12 @@ def test_session_idle_and_absolute_expiry(client):
     c = make_customer(client)
     with SessionLocal() as db:
         s = db.scalar(select(UserSession).where(UserSession.user_id == c.user_id))
-        s.last_seen_at = utcnow() - timedelta(days=3)
+        s.last_seen_at = utcnow() - timedelta(days=6, hours=23)
+        db.commit()
+    assert c.get("/me").status_code == 200
+    with SessionLocal() as db:
+        s = db.scalar(select(UserSession).where(UserSession.user_id == c.user_id))
+        s.last_seen_at = utcnow() - timedelta(days=8)
         db.commit()
     assert c.get("/me").status_code == 401
     c2 = make_customer(client)

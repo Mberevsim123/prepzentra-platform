@@ -44,7 +44,7 @@ class Settings(BaseSettings):
 
     # Sessions
     SESSION_COOKIE_NAME: str = "pz_session"
-    SESSION_IDLE_MINUTES: int = 60 * 24
+    SESSION_IDLE_MINUTES: int = 60 * 24 * 7
     SESSION_ABSOLUTE_HOURS: int = 24 * 14
     PRIVILEGED_SESSION_IDLE_MINUTES: int = 30
     PRIVILEGED_SESSION_ABSOLUTE_HOURS: int = 12
