@@ -21,7 +21,7 @@ interface Turn { id: string; question: string; answer: AssistantAnswer | null }
  * It can only see this account's data (enforced by the server, not by this component), and it opens a support
  * ticket for anything about money or account security.
  */
-export function AssistantPanel() {
+export function AssistantPanel({ compact = false }: { compact?: boolean }) {
   const [turns, setTurns] = React.useState<Turn[]>([]);
   const [session, setSession] = React.useState<string | null>(null);
   const [text, setText] = React.useState("");
@@ -71,15 +71,15 @@ export function AssistantPanel() {
   }
 
   return (
-    <Card className="mb-8 overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-border bg-gradient-to-r from-navy-900 to-navy-800 px-5 py-4 text-white">
+    <Card className={compact ? "flex h-full flex-col overflow-hidden rounded-none border-0 shadow-none" : "mb-8 overflow-hidden"}>
+      <div className={`flex items-center gap-3 border-b border-border bg-gradient-to-r from-navy-900 to-navy-800 px-5 py-4 text-white ${compact ? "shrink-0 pr-12" : ""}`}>
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sun-400 text-navy-950"><Bot className="size-5" aria-hidden /></span>
         <div>
           <h2 className="font-semibold">Ask the PrepZentra assistant</h2>
           <p className="text-xs text-navy-200">Orders, payments, downloads and choosing materials. It only sees your own account.</p>
         </div>
       </div>
-      <div ref={scroller} className="max-h-[28rem] space-y-4 overflow-y-auto p-5" aria-live="polite" aria-busy={!!pending}>
+      <div ref={scroller} className={compact ? "min-h-0 flex-1 space-y-4 overflow-y-auto p-5" : "max-h-[28rem] space-y-4 overflow-y-auto p-5"} aria-live="polite" aria-busy={!!pending}>
         {!turns.length ? (
           <p className="flex items-center gap-2 text-sm text-slate-600"><Sparkles className="size-4 text-sun-700" aria-hidden /> Try: “Has my last payment gone through?” or “Which pack helps with the LUTH nursing exam?”</p>
         ) : null}
@@ -99,7 +99,7 @@ export function AssistantPanel() {
         ))}
       </div>
       {error ? <Alert tone="warning" className="mx-5 mb-3">{error}</Alert> : null}
-      <form onSubmit={submit} className="border-t border-border p-4">
+      <form onSubmit={submit} className="shrink-0 border-t border-border p-4">
         <ChatInput id="assistant-q" value={text} onChange={setText} onSend={() => void submit()} busy={busy}
           disabled={!!pending} placeholder="Message the assistant…" label="Your question" />
         <p className="mt-1.5 px-1 text-xs text-slate-500">Enter to send · Shift+Enter for a new line</p>

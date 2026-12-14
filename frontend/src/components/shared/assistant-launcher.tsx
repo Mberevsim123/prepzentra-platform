@@ -1,14 +1,14 @@
 "use client";
 
-import { Bot } from "lucide-react";
+import { Bot, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/overlays";
+import { Dialog } from "radix-ui";
 import { AssistantPanel } from "@/features/account/components/assistant";
 import { useSession } from "@/features/auth/session-provider";
 
 /**
- * Site-wide entry point to the PrepZentra assistant (bottom-right). Signed-in users open it in a side panel;
+ * Site-wide entry point to the PrepZentra assistant (bottom-right). Signed-in users open a compact chat;
  * visitors are sent to sign in first, because the assistant answers about their own orders and downloads.
  * Access is still decided by the server (assistant.use + the support agent being active).
  */
@@ -27,12 +27,22 @@ export function AssistantLauncher() {
   return (
     <div className="fixed bottom-4 right-4 z-40 print:hidden sm:bottom-5 sm:right-5">
       {status === "authenticated" && can("assistant.use") ? (
-        <Sheet>
-          <SheetTrigger aria-label="Open the PrepZentra assistant" className="rounded-full">{button}</SheetTrigger>
-          <SheetContent title="PrepZentra assistant" description="Ask about your orders, payments, downloads or which materials to use." className="max-w-xl sm:w-[34rem]">
-            <div className="p-4"><AssistantPanel /></div>
-          </SheetContent>
-        </Sheet>
+        <Dialog.Root modal={false}>
+          <Dialog.Trigger aria-label="Open the PrepZentra assistant" className="rounded-full">{button}</Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Content
+              className="fixed bottom-20 right-4 z-50 h-[min(32rem,calc(100dvh-6rem))] w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-white shadow-2xl focus:outline-none sm:bottom-24 sm:right-5"
+              onInteractOutside={(event) => event.preventDefault()}
+            >
+              <Dialog.Title className="sr-only">PrepZentra assistant</Dialog.Title>
+              <Dialog.Description className="sr-only">Ask about your orders, payments, downloads or which materials to use.</Dialog.Description>
+              <Dialog.Close aria-label="Close assistant" className="absolute right-3 top-3 z-10 rounded-full p-2 text-white/90 hover:bg-white/15 focus-visible:outline-white">
+                <X className="size-5" aria-hidden />
+              </Dialog.Close>
+              <AssistantPanel compact />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       ) : status === "anonymous" ? (
         <Link href="/login?next=/account/support" aria-label="Sign in to ask the PrepZentra assistant" className="rounded-full">{button}</Link>
       ) : null}
