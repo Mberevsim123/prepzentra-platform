@@ -23,7 +23,7 @@ class EntitlementOut(BaseModel):
     slug: str
     order_id: str
     order_reference: str
-    file_version: int
+    file_version: int | None
     status: str
     download_limit: int
     downloads_used: int

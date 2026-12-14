@@ -30,6 +30,7 @@ class CartItemOut(ResponseModel):
     discount_kobo: int
     saved_for_later: bool
     available: bool
+    file_ready: bool
 
 
 class CartOut(ResponseModel):
@@ -52,6 +53,7 @@ class CheckoutIn(StrictModel):
 class OrderItemOut(ResponseModel):
     id: uuid.UUID
     product_id: uuid.UUID
+    file_version_id: uuid.UUID | None
     product_title_snapshot: str
     product_slug_snapshot: str
     unit_price_kobo: int

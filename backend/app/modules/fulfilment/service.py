@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -38,16 +39,39 @@ async def _order_references(db: AsyncSession, order_ids: Any) -> dict[uuid.UUID,
 # ----------------------------------------------------------------------------------------- entitlements
 async def create_entitlements(db: AsyncSession, order: Any, items: Sequence[Any]) -> list[Entitlement]:
     """One entitlement per purchased order item, enforced by UNIQUE(order_item_id)."""
-    products = await catalogue.get_products(db, (i.product_id for i in items))
+    # Serialize with file publication so a payment and the first PDF cannot miss each other.
+    products = {p.id: p for p in await catalogue.lock_products(db, [i.product_id for i in items])}
     repo = EntitlementRepository(db)
     out = []
     for item in items:
+        if item.file_version_id is None:
+            item.file_version_id = products[item.product_id].current_file_id
         limit = products[item.product_id].download_limit or settings.DEFAULT_DOWNLOAD_LIMIT
         out.append(await repo.insert_if_absent(dict(
             id=uuid.uuid4(), order_item_id=item.id, order_id=order.id, user_id=order.user_id,
             product_id=item.product_id, file_version_id=item.file_version_id, status=EntitlementStatus.ACTIVE,
             download_limit=limit, used_count=0, watermark_status="PENDING", created_at=utcnow())))
     return out
+
+
+async def attach_published_file(db: AsyncSession, product_id: uuid.UUID, file_id: uuid.UUID) -> None:
+    """Assign the first published file to paid orders that are still waiting for one."""
+    from app.modules.commerce.models import OrderItem
+
+    pending = (await db.scalars(select(Entitlement).where(
+        Entitlement.product_id == product_id, Entitlement.file_version_id.is_(None),
+    ).order_by(Entitlement.id).with_for_update())).all()
+    if pending:
+        await db.execute(update(OrderItem).where(
+            OrderItem.id.in_([entitlement.order_item_id for entitlement in pending]),
+            OrderItem.file_version_id.is_(None),
+        ).values(file_version_id=file_id))
+    for entitlement in pending:
+        entitlement.file_version_id = file_id
+        if entitlement.status == EntitlementStatus.ACTIVE:
+            await emit(db, "entitlement.created", {"entitlement_id": entitlement.id, "order_id": entitlement.order_id,
+                                                  "user_id": entitlement.user_id},
+                       dedupe_key=f"entitlement.created:{entitlement.id}")
 
 
 async def owned_product_ids(db: AsyncSession, user_id: uuid.UUID, product_ids: Any) -> set[uuid.UUID]:
@@ -71,6 +95,9 @@ async def set_entitlement_status(db: AsyncSession, actor_id: uuid.UUID, entitlem
     e.status = status
     e.revoked_at = utcnow() if status == EntitlementStatus.REVOKED else None
     e.revoke_reason = reason[:200] if status == EntitlementStatus.REVOKED else None
+    if status == EntitlementStatus.ACTIVE and e.file_version_id and e.watermark_status == "PENDING":
+        await emit(db, "entitlement.created", {"entitlement_id": e.id, "order_id": e.order_id, "user_id": e.user_id},
+                   dedupe_key=f"entitlement.restored:{uuid.uuid4()}")
     audit.record(db, action="fulfilment.entitlement_revoked" if status == EntitlementStatus.REVOKED
                  else "fulfilment.entitlement_restored", actor_id=actor_id, resource_type="entitlement",
                  resource_id=e.id, details={"reason": reason})
@@ -85,7 +112,8 @@ async def entitlements_out(db: AsyncSession, ents: Sequence[Entitlement]) -> lis
     return [EntitlementOut(
         id=str(e.id), product_id=str(e.product_id), title=products[e.product_id].title,
         slug=products[e.product_id].slug, order_id=str(e.order_id), order_reference=refs[e.order_id],
-        file_version=files[e.file_version_id].version, status=e.status, download_limit=e.download_limit,
+        file_version=files[e.file_version_id].version if e.file_version_id in files else None,
+        status=e.status, download_limit=e.download_limit,
         downloads_used=e.used_count, downloads_remaining=max(e.download_limit - e.used_count, 0),
         ready=e.watermark_status == "READY" and e.status == EntitlementStatus.ACTIVE,
         created_at=e.created_at.isoformat()) for e in ents]
@@ -143,6 +171,8 @@ async def regenerate_watermark(db: AsyncSession, actor_id: uuid.UUID, entitlemen
         raise NotFound("Entitlement not found.")
     if e.status != EntitlementStatus.ACTIVE:
         raise Conflict("Access to this purchase is revoked.", code="ENTITLEMENT_REVOKED")
+    if e.file_version_id is None:
+        raise Conflict("The material is still being prepared.", code="FILE_NOT_READY")
     e.watermark_status = "PENDING"
     await emit(db, "entitlement.created", {"entitlement_id": e.id, "order_id": e.order_id, "user_id": e.user_id},
          dedupe_key=f"entitlement.rewatermark:{uuid.uuid4()}")
@@ -161,7 +191,7 @@ async def prepare_entitlement_file(db: AsyncSession, entitlement_id: uuid.UUID) 
     """Worker: produce the buyer's personalised, watermarked copy in private storage."""
     repo = EntitlementRepository(db)
     e = await repo.get_for_update(entitlement_id)
-    if e is None or e.watermark_status == "READY":
+    if e is None or e.watermark_status == "READY" or e.file_version_id is None or e.status != EntitlementStatus.ACTIVE:
         return
     f = (await catalogue.get_files(db, [e.file_version_id]))[e.file_version_id]
     order_reference = (await _order_references(db, [e.order_id]))[e.order_id]

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, UUIDPk, check_in
@@ -23,16 +23,18 @@ class Entitlement(UUIDPk, Base):
         CheckConstraint(check_in("status", (EntitlementStatus.ACTIVE, EntitlementStatus.REVOKED)), name="status_valid"),
         CheckConstraint(check_in("watermark_status", ("PENDING", "READY")), name="watermark_status_valid"),
         CheckConstraint("watermark_status <> 'READY' OR watermarked_object_key IS NOT NULL", name="ready_has_object"),
+        CheckConstraint("watermark_status <> 'READY' OR file_version_id IS NOT NULL", name="ready_has_file"),
         CheckConstraint("(status = 'REVOKED') = (revoked_at IS NOT NULL)", name="revocation_consistent"),
         Index("ix_entitlements_user_product", "user_id", "product_id"),
         Index("ix_entitlements_user_created", "user_id", "created_at"),
+        Index("ix_entitlements_awaiting_file", "product_id", postgresql_where=text("file_version_id IS NULL")),
     )
     order_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("order_items.id", ondelete="RESTRICT"), unique=True,
                                                      nullable=False)
     order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False, index=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), nullable=False)
-    file_version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("product_files.id", ondelete="RESTRICT"), nullable=False)
+    file_version_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("product_files.id", ondelete="RESTRICT"))
     status: Mapped[str] = mapped_column(String(16), default=EntitlementStatus.ACTIVE, nullable=False)
     download_limit: Mapped[int] = mapped_column(Integer, nullable=False)
     used_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

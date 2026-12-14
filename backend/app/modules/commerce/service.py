@@ -217,7 +217,7 @@ async def cart_out(db: AsyncSession, cart: Cart, user_id: uuid.UUID) -> CartOut:
     items = [CartItemOut(id=i.id, product_id=i.product_id, title=p.title if p else "Unavailable product",
                          slug=p.slug if p else "", unit_price_kobo=p.price_kobo if p else 0,
                          discount_kobo=per_product.get(i.product_id, 0), saved_for_later=i.saved_for_later,
-                         available=_available(p)) for i, p in rows]
+                         available=_available(p), file_ready=bool(p and p.current_file_id)) for i, p in rows]
     return CartOut(id=cart.id, items=items, discount_code=cart.discount_code, discount_error=discount_error,
                    subtotal_kobo=pricing.subtotal_kobo, discount_kobo=pricing.discount_kobo,
                    total_kobo=pricing.total_kobo, currency=settings.CURRENCY)

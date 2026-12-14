@@ -127,7 +127,7 @@ function CartLine({ item }: { item: CartItem }) {
               {item.title}
             </Link>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">
-              <span>PDF · instant access after payment</span>
+              <span>{item.file_ready ? "PDF · available after payment" : "PDF · we will prepare it after your order"}</span>
               {!item.available ? <Badge tone="danger">Unavailable</Badge> : null}
             </div>
             <div className="mt-2 flex flex-wrap gap-1">

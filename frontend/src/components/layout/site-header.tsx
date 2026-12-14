@@ -61,7 +61,7 @@ function UtilityStrip() {
       <Container className="flex h-9 items-center justify-between gap-4">
         <p className="flex items-center gap-2">
           <ShieldCheck className="size-3.5 text-emerald-300" aria-hidden />
-          Free previews · Secure Paystack checkout · Instant download
+          Free previews · Secure Paystack checkout · Downloads in your library
         </p>
         <ul className="flex items-center gap-5">
           <li>

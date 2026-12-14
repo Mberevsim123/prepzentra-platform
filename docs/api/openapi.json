@@ -754,6 +754,10 @@
             "title": "Discount Kobo",
             "type": "integer"
           },
+          "file_ready": {
+            "title": "File Ready",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -789,7 +793,8 @@
           "unit_price_kobo",
           "discount_kobo",
           "saved_for_later",
-          "available"
+          "available",
+          "file_ready"
         ],
         "title": "CartItemOut",
         "type": "object"
@@ -2283,8 +2288,15 @@
             "type": "integer"
           },
           "file_version": {
-            "title": "File Version",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Version"
           },
           "id": {
             "title": "Id",
@@ -2378,8 +2390,15 @@
             "type": "integer"
           },
           "file_version": {
-            "title": "File Version",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Version"
           },
           "id": {
             "title": "Id",
@@ -4689,6 +4708,18 @@
             "title": "Discount Kobo",
             "type": "integer"
           },
+          "file_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Version Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4715,6 +4746,7 @@
         "required": [
           "id",
           "product_id",
+          "file_version_id",
           "product_title_snapshot",
           "product_slug_snapshot",
           "unit_price_kobo",
@@ -6282,6 +6314,11 @@
             "title": "Faqs",
             "type": "array"
           },
+          "file_ready": {
+            "default": false,
+            "title": "File Ready",
+            "type": "boolean"
+          },
           "focus_keyword": {
             "anyOf": [
               {
@@ -6928,6 +6965,11 @@
             },
             "title": "Faqs",
             "type": "array"
+          },
+          "file_ready": {
+            "default": false,
+            "title": "File Ready",
+            "type": "boolean"
           },
           "focus_keyword": {
             "anyOf": [
@@ -13293,6 +13335,22 @@
                 }
               ],
               "title": "Watermark Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "awaiting_file",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Awaiting File"
             }
           },
           {

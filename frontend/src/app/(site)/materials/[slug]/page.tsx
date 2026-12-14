@@ -7,7 +7,6 @@ import {
   Layers,
   Library,
   Lock,
-  MessageCircle,
   RotateCcw,
   ShieldCheck,
 } from "lucide-react";
@@ -15,14 +14,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs, Price, SectionHeading } from "@/components/shared";
-import { Button } from "@/components/ui/button";
 import { Badge, Card, Container } from "@/components/ui/primitives";
 import { getProduct, listProducts } from "@/features/catalogue/api";
 import { PreviewViewer } from "@/features/catalogue/components/preview-viewer";
 import { isRecentlyUpdated, ProductCover, ProductGrid } from "@/features/catalogue/components/product-card";
 import { AddToCartButton } from "@/features/commerce/components/add-to-cart";
 import { config } from "@/lib/config";
-import { whatsappLink } from "@/lib/support";
 import { formatDate } from "@/lib/utils";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -69,23 +66,13 @@ export default async function ProductPage({ params }: Props) {
     await listProducts({ category: product.category?.slug, page_size: 5, sort: "-published_at" })
   ).items.filter((p) => p.id !== product.id).slice(0, 4);
 
-  // Buy (or, before the PDF is attached, order personally on WhatsApp): never a dead end.
-  const buyButton =
-    product.available === false ? (
-      <Button asChild size="lg" className="w-full">
-        <a href={whatsappLink(`Hello PrepZentra, I'd like to order "${product.title}".`)} target="_blank" rel="noopener noreferrer">
-          <MessageCircle /> Order on WhatsApp
-        </a>
-      </Button>
-    ) : (
-      <AddToCartButton productId={product.id} title={product.title} size="lg" className="w-full" />
-    );
+  const buyButton = <AddToCartButton productId={product.id} title={product.title} size="lg" className="w-full" />;
 
   const facts = [
     { icon: FileText, label: "Format", value: "Personalised PDF" },
     { icon: Layers, label: "Length", value: product.page_count ? `${product.page_count} pages` : "—" },
     { icon: CalendarClock, label: "Last updated", value: formatDate(product.updated_at ?? product.published_at) },
-    { icon: Library, label: "Delivery", value: "Instantly to your library after payment" },
+    { icon: Library, label: "Delivery", value: product.file_ready ? "To your library after payment" : "We will prepare this PDF after your order" },
     { icon: Download, label: "Downloads", value: "Up to 5 downloads, any device" },
   ];
 
@@ -111,7 +98,7 @@ export default async function ProductPage({ params }: Props) {
       "@type": "Offer",
       priceCurrency: "NGN",
       price: (product.price_kobo / 100).toFixed(2),
-      availability: "https://schema.org/InStock",
+      availability: product.file_ready ? "https://schema.org/InStock" : "https://schema.org/PreOrder",
       url: `${config.siteUrl}/materials/${product.slug}`,
     },
   };

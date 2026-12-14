@@ -600,8 +600,9 @@ async def confirm_payment(db: AsyncSession, payment_id: uuid.UUID, info: Transac
          dedupe_key=f"payment.succeeded:{p.id}")
     await emit(db, "receipt.issued", {"receipt_id": receipt.id, "user_id": order.user_id}, dedupe_key=f"receipt.issued:{receipt.id}")
     for ent in entitlements:
-        await emit(db, "entitlement.created", {"entitlement_id": ent.id, "order_id": order.id, "user_id": order.user_id},
-             dedupe_key=f"entitlement.created:{ent.id}")
+        if ent.file_version_id is not None:
+            await emit(db, "entitlement.created", {"entitlement_id": ent.id, "order_id": order.id, "user_id": order.user_id},
+                 dedupe_key=f"entitlement.created:{ent.id}")
     audit.record(db, action="payments.verified", resource_type="payment", resource_id=p.id,
                  details={"order_id": str(order.id), "amount_kobo": p.amount_kobo, "late_settlement": late})
     audit.record(db, action="receipts.issued", resource_type="receipt", resource_id=receipt.id,
@@ -922,16 +923,25 @@ async def admin_grant_order_access(db: AsyncSession, actor_id: uuid.UUID, order_
     items = await commerce.order_items(db, order.id)
     if not items:
         raise Conflict("This order has no materials.", code="ORDER_EMPTY")
+    from app.modules.catalogue.service import lock_products
     from app.modules.fulfilment.models import Entitlement, EntitlementStatus
 
-    existing = {e.order_item_id: e for e in (await db.scalars(select(Entitlement).where(Entitlement.order_id == order.id))).all()}
+    # Match file publication's product-then-entitlement lock order when restoring pending access.
+    await lock_products(db, [item.product_id for item in items])
+    existing = {e.order_item_id: e for e in (await db.scalars(
+        select(Entitlement).where(Entitlement.order_id == order.id).order_by(Entitlement.id).with_for_update()
+    )).all()}
     for e in existing.values():  # previously revoked access comes back
         if e.status == EntitlementStatus.REVOKED:
             e.status, e.revoked_at, e.revoke_reason = EntitlementStatus.ACTIVE, None, None
+            if e.file_version_id is not None and e.watermark_status == "PENDING":
+                await emit(db, "entitlement.created", {"entitlement_id": e.id, "order_id": order.id, "user_id": order.user_id},
+                           dedupe_key=f"entitlement.restored:{uuid.uuid4()}")
     created = await create_entitlements(db, order, [i for i in items if i.id not in existing])
     for ent in created:
-        await emit(db, "entitlement.created", {"entitlement_id": ent.id, "order_id": order.id, "user_id": order.user_id},
-                   dedupe_key=f"entitlement.created:{ent.id}")
+        if ent.file_version_id is not None:
+            await emit(db, "entitlement.created", {"entitlement_id": ent.id, "order_id": order.id, "user_id": order.user_id},
+                 dedupe_key=f"entitlement.created:{ent.id}")
     audit.record(db, action="orders.access_granted", actor_id=actor_id, resource_type="order", resource_id=order.id,
                  details={"items": len(items), "note": note.strip()[:300]})
     await db.commit()

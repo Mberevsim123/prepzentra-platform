@@ -140,7 +140,7 @@ const TILE_TONES = {
 /** Stats are real; each is shown only once it is large enough to be meaningful (never a lonely "2"). */
 const STAT_FLOORS = { learners: 100, studying_now: 10, downloads: 100, materials: 10 } as const;
 
-const HERO_POINTS = ["Free preview pages on every pack", "Secure Paystack checkout", "Instant download to your library"];
+const HERO_POINTS = ["Free preview pages on every pack", "Secure Paystack checkout", "Download from your library when ready"];
 
 const FEATURE_STRIP: { icon: LucideIcon; title: string; body: string }[] = [
   { icon: Eye, title: "Free previews", body: "Real sample pages before you pay" },
@@ -220,7 +220,7 @@ export default async function HomePage() {
         { value: live.learners, floor: STAT_FLOORS.learners, label: "Learners", sub: "Registered and preparing on PrepZentra" },
         { value: live.studying_now, floor: STAT_FLOORS.studying_now, label: "Studying right now", sub: "Active in the last 15 minutes" },
         { value: live.downloads, floor: STAT_FLOORS.downloads, label: "Downloads", sub: "Study packs downloaded by learners" },
-        { value: live.materials, floor: STAT_FLOORS.materials, label: "Study materials", sub: "Published and ready to download" },
+        { value: live.materials, floor: STAT_FLOORS.materials, label: "Study materials", sub: "Published and available to order" },
       ].filter((x) => x.value >= x.floor)
     : [];
 
@@ -669,7 +669,7 @@ function HeroVisual({ materials }: { materials: number }) {
       </div>
       {/* floating chips */}
       <Chip className="-left-10 top-10" icon={Eye} title="Free preview" sub="Sample pages, no account" />
-      <Chip className="-right-6 top-[13rem]" icon={Download} title="Instant delivery" sub="PDF in your library" />
+      <Chip className="-right-6 top-[13rem]" icon={Download} title="Library delivery" sub="PDF when ready" />
       <Chip className="-left-4 bottom-[-1.5rem]" icon={Library} title={materials ? `${materials} materials` : "New packs"} sub="Across every exam" />
     </div>
   );

@@ -112,8 +112,8 @@ function Checkout() {
   }
 
   const items = order
-    ? order.items.map((i) => ({ id: i.id, title: i.product_title_snapshot, price: i.unit_price_kobo }))
-    : lines.map((i) => ({ id: i.id, title: i.title, price: i.unit_price_kobo }));
+    ? order.items.map((i) => ({ id: i.id, title: i.product_title_snapshot, price: i.unit_price_kobo, fileReady: i.file_version_id !== null }))
+    : lines.map((i) => ({ id: i.id, title: i.title, price: i.unit_price_kobo, fileReady: i.file_ready }));
   const totals = order ?? cart!;
   const busy = creating || paying;
   const message = error ?? payError?.message;
@@ -137,7 +137,7 @@ function Checkout() {
             {items.map((item) => (
               <li key={item.id} className="flex items-center gap-3 px-5 py-4">
                 <FileText className="size-5 shrink-0 text-navy-700" aria-hidden />
-                <span className="flex-1 text-sm text-navy-950">{item.title}</span>
+                <span className="flex-1 text-sm text-navy-950">{item.title}{!item.fileReady ? <span className="block text-xs text-slate-600">PDF will be prepared after your order</span> : null}</span>
                 <Price kobo={item.price} className="text-sm" />
               </li>
             ))}
@@ -149,6 +149,7 @@ function Checkout() {
           <p className="mt-2 text-sm leading-relaxed text-slate-700">
             Materials are added to your library for <span className="font-medium text-navy-950">{user?.email}</span>. Each
             pack can be downloaded several times as a watermarked PDF. A receipt is issued automatically.
+            Materials still being prepared will be available in your library when their PDFs are ready.
           </p>
         </Card>
       </div>

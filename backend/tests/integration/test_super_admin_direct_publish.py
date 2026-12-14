@@ -6,6 +6,7 @@ from __future__ import annotations
 from app.core.config import settings
 from app.integrations.scanning.scanner import EICAR
 from tests.factories import make_pdf, upload
+from tests.finance import catalogue, checkout, fake, pay, send_webhook, start_payment
 from tests.helpers import API, drain, make_customer, make_staff
 
 
@@ -42,18 +43,24 @@ def test_publish_without_pdf_then_add_it_later(client):
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "PUBLISHED" and r.json()["current_file_id"] is None
     page = client.get(API + f"/products/{p['slug']}")
-    assert page.status_code == 200 and page.json()["available"] is False
-    # Live but not buyable until a clean PDF is in place.
+    assert page.status_code == 200 and page.json()["available"] is True and page.json()["file_ready"] is False
     buyer = make_customer(client)
-    r = buyer.post("/cart/items", {"product_id": p["id"]})
-    assert r.status_code == 404 and r.json()["error"]["code"] == "PRODUCT_UNAVAILABLE"
+    order, _ = pay(client, buyer, [p])
+    entitlement = buyer.get("/me/entitlements").json()["items"][0]
+    assert entitlement["file_version"] is None and entitlement["ready"] is False
+    assert buyer.post(f"/entitlements/{entitlement['id']}/grants").status_code == 409
+    waiting = owner.get("/admin/entitlements", params={"awaiting_file": "true"}).json()["items"]
+    assert [entry["order_id"] for entry in waiting] == [order["id"]]
 
     upload(owner, p["id"])  # still scanning: switched on automatically once it passes
     drain()
     q = owner.get(f"/admin/products/{p['id']}").json()
     assert q["current_file_id"] and q["status"] == "PUBLISHED"
-    assert client.get(API + f"/products/{p['slug']}").json()["available"] is True
-    assert buyer.post("/cart/items", {"product_id": p["id"]}).status_code in (200, 201)
+    assert client.get(API + f"/products/{p['slug']}").json()["file_ready"] is True
+    entitlement = buyer.get("/me/entitlements").json()["items"][0]
+    assert entitlement["file_version"] == 1 and entitlement["ready"] is True
+    assert buyer.post(f"/entitlements/{entitlement['id']}/grants").status_code == 201
+    assert owner.get("/admin/entitlements", params={"awaiting_file": "true"}).json()["total"] == 0
 
 
 def test_staff_upload_to_a_live_pack_still_needs_a_publisher(client):
@@ -65,6 +72,39 @@ def test_staff_upload_to_a_live_pack_still_needs_a_publisher(client):
     assert owner.get(f"/admin/products/{p['id']}").json()["current_file_id"] is None
 
 
+def test_file_published_between_checkout_and_payment_is_delivered(client):
+    owner = _owner(client)
+    product = _draft(owner)
+    assert owner.post(f"/admin/products/{product['id']}/publish").status_code == 200
+    buyer = make_customer(client)
+    order = checkout(buyer, [product])
+    assert order["items"][0]["file_version_id"] is None
+    assert upload(owner, product["id"]).status_code == 202
+    drain()
+    payment = start_payment(buyer, order["id"])
+    body, signature = fake().settle(payment["reference"])
+    assert send_webhook(client, body, signature).status_code == 200
+    drain()
+    entitlement = buyer.get("/me/entitlements").json()["items"][0]
+    assert entitlement["file_version"] == 1 and entitlement["ready"] is True
+
+
+def test_order_with_ready_and_pending_materials_delivers_each_when_ready(client):
+    (ready,) = catalogue(client)
+    owner = _owner(client)
+    pending = _draft(owner, "Preparation in progress")
+    assert owner.post(f"/admin/products/{pending['id']}/publish").status_code == 200
+    buyer = make_customer(client)
+    pay(client, buyer, [ready, pending])
+    entitlements = {e["product_id"]: e for e in buyer.get("/me/entitlements").json()["items"]}
+    assert entitlements[ready["id"]]["ready"] is True
+    assert entitlements[pending["id"]]["ready"] is False
+    assert upload(owner, pending["id"]).status_code == 202
+    drain()
+    entitlements = {e["product_id"]: e for e in buyer.get("/me/entitlements").json()["items"]}
+    assert entitlements[pending["id"]]["ready"] is True
+
+
 def test_direct_publish_never_skips_the_scan(client):
     data = make_pdf(extra=b"% " + EICAR)
     owner = _owner(client)
@@ -74,7 +114,7 @@ def test_direct_publish_never_skips_the_scan(client):
     r = owner.post(f"/admin/products/{p['id']}/publish")
     # The page may go live, but the infected upload never becomes the file buyers get.
     assert r.status_code == 200 and r.json()["current_file_id"] is None
-    assert client.get(API + f"/products/{p['slug']}").json()["available"] is False
+    assert client.get(API + f"/products/{p['slug']}").json()["file_ready"] is False
 
 
 def test_super_admin_may_approve_own_rights_record(client):

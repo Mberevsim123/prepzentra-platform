@@ -51,7 +51,8 @@ class EntitlementRepository(Repository[Entitlement]):
 
     async def pending_watermarks(self, order_id: uuid.UUID) -> int:
         return await self.db.scalar(select(func.count()).select_from(Entitlement).where(
-            Entitlement.order_id == order_id, Entitlement.watermark_status != "READY")) or 0
+            Entitlement.order_id == order_id, Entitlement.watermark_status != "READY",
+            Entitlement.status == EntitlementStatus.ACTIVE)) or 0
 
     def for_user_stmt(self, user_id: uuid.UUID) -> Select:
         return select(Entitlement).where(Entitlement.user_id == user_id).order_by(Entitlement.created_at.desc())
@@ -61,13 +62,16 @@ class EntitlementRepository(Repository[Entitlement]):
 
 
     def admin_stmt(self, *, user_id: uuid.UUID | None, order_id: uuid.UUID | None, product_id: uuid.UUID | None,
-                   status: str | None, watermark_status: str | None) -> Select:
+                   status: str | None, watermark_status: str | None, awaiting_file: bool | None = None) -> Select:
         stmt = select(Entitlement)
         for col, value in ((Entitlement.user_id, user_id), (Entitlement.order_id, order_id),
                            (Entitlement.product_id, product_id), (Entitlement.status, status),
                            (Entitlement.watermark_status, watermark_status)):
             if value is not None:
                 stmt = stmt.where(col == value)
+        if awaiting_file is not None:
+            stmt = stmt.where(Entitlement.file_version_id.is_(None) if awaiting_file
+                              else Entitlement.file_version_id.is_not(None))
         return stmt.order_by(Entitlement.created_at.desc())
 
     async def count_pending_watermarks(self) -> int:

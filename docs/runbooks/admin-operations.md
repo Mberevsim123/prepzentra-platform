@@ -22,6 +22,11 @@ Start each day at **`GET /admin/dashboard`**. It shows the work queues for your 
 | Categories, institutions, employers | `/admin/categories`, `/admin/institutions`, `/admin/employers` | catalogue.manage |
 | Jobs, job categories, pages | `/admin/jobs`, `/admin/job-categories`, `/admin/pages` | jobs.* / pages.* |
 
+Paid orders awaiting a PDF appear under **Entitlements → Awaiting PDF → Yes**, or via
+`GET /admin/entitlements?awaiting_file=true&status=ACTIVE` (requires `entitlements.read`). Prepare and upload the
+material, then publish the clean file through the normal review process. The system assigns that file to waiting
+purchases and prepares their downloads automatically. Do not regenerate a watermark until a file is published.
+
 ## Payments and finance (finance officer)
 
 | Situation | What to do |

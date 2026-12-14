@@ -544,7 +544,7 @@ Indexes: `ix_orders_created_at`, `ix_orders_pending_expiry`, `ix_orders_status`,
 |---|---|---|---|
 | order_id | CHAR(32) | no | FK → orders.id |
 | product_id | CHAR(32) | no | FK → products.id |
-| file_version_id | CHAR(32) | no | FK → product_files.id |
+| file_version_id | CHAR(32) | yes | FK → product_files.id; null while the ordered PDF is being prepared |
 | product_title_snapshot | VARCHAR(200) | no |  |
 | product_slug_snapshot | VARCHAR(220) | no |  |
 | unit_price_kobo | BIGINT | no |  |
@@ -751,7 +751,7 @@ Indexes: `ix_receipts_order_id`, `ix_receipts_user_issued`
 | order_id | CHAR(32) | no | FK → orders.id |
 | user_id | CHAR(32) | no | FK → users.id |
 | product_id | CHAR(32) | no | FK → products.id |
-| file_version_id | CHAR(32) | no | FK → product_files.id |
+| file_version_id | CHAR(32) | yes | FK → product_files.id; null while the purchased PDF is being prepared |
 | status | VARCHAR(16) | no |  |
 | download_limit | INTEGER | no |  |
 | used_count | INTEGER | no |  |
@@ -763,7 +763,7 @@ Indexes: `ix_receipts_order_id`, `ix_receipts_user_issued`
 | revoke_reason | VARCHAR(200) | yes |  |
 | id | CHAR(32) | no | PK |
 
-Constraints: `ck_entitlements_limit_positive`, `ck_entitlements_quota_valid`, `ck_entitlements_ready_has_object`, `ck_entitlements_revocation_consistent`, `ck_entitlements_status_valid`, `ck_entitlements_watermark_status_valid`, `fk_entitlements_file_version_id_product_files`, `fk_entitlements_order_id_orders`, `fk_entitlements_order_item_id_order_items`, `fk_entitlements_product_id_products`, `fk_entitlements_user_id_users`, `uq_entitlements_order_item_id`
+Constraints: `ck_entitlements_limit_positive`, `ck_entitlements_quota_valid`, `ck_entitlements_ready_has_file`, `ck_entitlements_ready_has_object`, `ck_entitlements_revocation_consistent`, `ck_entitlements_status_valid`, `ck_entitlements_watermark_status_valid`, `fk_entitlements_file_version_id_product_files`, `fk_entitlements_order_id_orders`, `fk_entitlements_order_item_id_order_items`, `fk_entitlements_product_id_products`, `fk_entitlements_user_id_users`, `uq_entitlements_order_item_id`
 
 Indexes: `ix_entitlements_order_id`, `ix_entitlements_user_created`, `ix_entitlements_user_product`
 

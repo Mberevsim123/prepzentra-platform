@@ -113,7 +113,7 @@ function PaymentStatus() {
   if (status === "SUCCEEDED") {
     return (
       <StatusCard icon={<CircleCheck className="size-7" />} tone="success" title="Payment confirmed">
-        <p>Your materials are ready in your library. A receipt has been issued to your account.</p>
+        <p>Your materials are in your library. Any PDF still being prepared will be available when it is ready. A receipt has been issued to your account.</p>
         <PaymentFacts payment={payment} />
         <Actions>
           <Button asChild>

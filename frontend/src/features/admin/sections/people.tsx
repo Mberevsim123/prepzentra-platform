@@ -337,7 +337,7 @@ export function SupportSection() {
 // ================================================================================================ entitlements
 export function EntitlementsSection() {
   const { can } = useSession();
-  const list = useList((q) => api.listEntitlements(q), { status: "", watermark_status: "" });
+  const list = useList((q) => api.listEntitlements(q), { status: "", watermark_status: "", awaiting_file: "" });
   const [selected, setSelected] = React.useState<AdminEntitlement | null>(null);
   const { exec, busy } = useAction();
   const status = useDialog<"ACTIVE" | "REVOKED">();
@@ -349,6 +349,7 @@ export function EntitlementsSection() {
       <Toolbar>
         <FilterSelect label="Status" value={list.filters.status} onChange={(v) => list.setFilter("status", v)} options={["ACTIVE", "REVOKED"]} />
         <FilterSelect label="Watermark" value={list.filters.watermark_status} onChange={(v) => list.setFilter("watermark_status", v)} options={["PENDING", "READY"]} />
+        <FilterSelect label="Awaiting PDF" value={list.filters.awaiting_file} onChange={(v) => list.setFilter("awaiting_file", v)} options={[{ value: "true", label: "Yes" }, { value: "false", label: "No" }]} />
       </Toolbar>
       <DataTable
         caption="Entitlements"
@@ -361,7 +362,7 @@ export function EntitlementsSection() {
           { header: "Material", cell: (e) => <span className="line-clamp-1">{e.title}</span> },
           { header: "Order", cell: (e) => <Mono>{e.order_reference}</Mono> },
           { header: "Downloads", cell: (e) => `${e.downloads_used} / ${e.download_limit}` },
-          { header: "Watermark", cell: (e) => <StatusPill status={e.watermark_status} /> },
+          { header: "Watermark", cell: (e) => e.file_version === null ? "Awaiting PDF" : <StatusPill status={e.watermark_status} /> },
           { header: "Status", cell: (e) => <StatusPill status={e.status} /> },
         ]}
       />
@@ -370,14 +371,14 @@ export function EntitlementsSection() {
         {selected ? (
           <>
             <DrawerSection title="Entitlement" actions={<StatusPill status={selected.status} />}>
-              <KeyValues items={[["Customer", shortId(selected.user_id)], ["Order", selected.order_reference], ["File version", `v${selected.file_version}`], ["Downloads", `${selected.downloads_used} used · ${selected.downloads_remaining} left`], ["Granted", formatDateTime(selected.created_at)], ["Revoke reason", selected.revoke_reason ?? "—"]]} />
+              <KeyValues items={[["Customer", shortId(selected.user_id)], ["Order", selected.order_reference], ["File version", selected.file_version === null ? "Awaiting PDF" : `v${selected.file_version}`], ["Downloads", `${selected.downloads_used} used · ${selected.downloads_remaining} left`], ["Granted", formatDateTime(selected.created_at)], ["Revoke reason", selected.revoke_reason ?? "—"]]} />
             </DrawerSection>
             {can("entitlements.manage") ? (
               <DrawerSection title="Actions">
                 <div className="flex flex-wrap gap-2">
                   {selected.status === "ACTIVE" ? <Button size="sm" variant="destructive" onClick={() => status.open("REVOKED")}>Revoke access</Button> : <Button size="sm" onClick={() => status.open("ACTIVE")}>Restore access</Button>}
                   <Button size="sm" variant="outline" onClick={() => extra.open(true)}>Grant extra downloads</Button>
-                  <Button size="sm" variant="outline" loading={busy === "regen"} onClick={async () => { const r = await exec("regen", () => api.regenerateEntitlement(selected.id), "Watermarked copy regeneration queued."); if (r) refresh(r); }}><RefreshCw /> Regenerate file</Button>
+                  <Button size="sm" variant="outline" disabled={selected.file_version === null} loading={busy === "regen"} onClick={async () => { const r = await exec("regen", () => api.regenerateEntitlement(selected.id), "Watermarked copy regeneration queued."); if (r) refresh(r); }}><RefreshCw /> Regenerate file</Button>
                 </div>
               </DrawerSection>
             ) : null}

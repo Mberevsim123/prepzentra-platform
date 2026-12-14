@@ -59,8 +59,9 @@ export interface Preview {
 
 export interface Product {
   id: UUID;
-  /** False while a published material has no PDF yet: the page is live but it cannot be bought. */
+  /** Whether the material can be ordered; the PDF may still be in preparation. */
   available?: boolean;
+  file_ready?: boolean;
   slug: string;
   title: string;
   summary: string | null;
@@ -153,6 +154,7 @@ export interface CartItem {
   unit_price_kobo: number;
   discount_kobo: number;
   available: boolean;
+  file_ready: boolean;
   saved_for_later: boolean;
 }
 
@@ -178,6 +180,7 @@ export type OrderStatus =
 export interface OrderItem {
   id: UUID;
   product_id: UUID;
+  file_version_id: UUID | null;
   product_title_snapshot: string;
   product_slug_snapshot: string;
   unit_price_kobo: number;
@@ -238,7 +241,7 @@ export interface Entitlement {
   title: string;
   status: string;
   ready: boolean;
-  file_version: number;
+  file_version: number | null;
   download_limit: number;
   downloads_used: number;
   downloads_remaining: number;

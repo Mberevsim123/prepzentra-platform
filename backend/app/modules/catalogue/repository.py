@@ -74,7 +74,8 @@ class ProductRepository(SluggedRepository):
 
     async def lock_many(self, ids: Iterable[uuid.UUID]) -> list[Product]:
         """Deterministic lock order (by id) prevents deadlocks between concurrent checkouts."""
-        return await self.all(select(Product).where(Product.id.in_(set(ids))).order_by(Product.id).with_for_update())
+        return await self.all(select(Product).where(Product.id.in_(set(ids))).order_by(Product.id).with_for_update()
+                              .execution_options(populate_existing=True))
 
     def public_stmt(self, *, category_ids: list[uuid.UUID] | None, institution: str | None, employer: str | None,
                     exam_type: str | None, min_price: int | None, max_price: int | None) -> Select:

@@ -151,7 +151,7 @@ class OrderItem(UUIDPk, Base):
     # (order_id, product_id) unique constraint already serves order_id lookups
     order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False)
     product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), nullable=False, index=True)
-    file_version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("product_files.id", ondelete="RESTRICT"), nullable=False)
+    file_version_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("product_files.id", ondelete="RESTRICT"))
     product_title_snapshot: Mapped[str] = mapped_column(String(200), nullable=False)
     product_slug_snapshot: Mapped[str] = mapped_column(String(220), nullable=False)
     unit_price_kobo: Mapped[int] = mapped_column(BigInteger, nullable=False)

@@ -53,7 +53,7 @@ export function SiteFooter() {
             <Logo inverted />
             <p className="mt-4 text-sm leading-relaxed text-navy-200">
               Verified examination preparation materials and recruitment updates for Nigerian candidates — clear prices,
-              free previews and instant delivery to your library.
+              free previews and delivery to your library when ready.
             </p>
             <ul className="mt-5 space-y-2 text-sm">
               <li className="flex items-center gap-2">

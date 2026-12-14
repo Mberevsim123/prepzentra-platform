@@ -28,7 +28,7 @@ export default function Image() {
           </div>
         </div>
         <div style={{ display: "flex", gap: 16 }}>
-          {["Free previews", "Secure Paystack checkout", "Instant download"].map((t) => (
+          {["Free previews", "Secure Paystack checkout", "Download when ready"].map((t) => (
             <div key={t} style={{ display: "flex", padding: "10px 22px", borderRadius: 999, background: "#ffbe3d", color: "#0a1528",
                                   fontSize: 26, fontWeight: 700 }}>{t}</div>
           ))}

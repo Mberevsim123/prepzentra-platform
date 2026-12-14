@@ -16,8 +16,9 @@ from app.modules.payments import service as payments
 from app.modules.payments.models import Payment, Refund
 from app.modules.receipts.models import Receipt
 from tests.db import SessionLocal, run_db
+from tests.factories import upload
 from tests.finance import catalogue, checkout, fake, key, start_payment
-from tests.helpers import API, make_customer, make_staff
+from tests.helpers import API, drain, make_customer, make_staff
 
 pytestmark = pytest.mark.concurrency
 N = 8
@@ -95,6 +96,31 @@ def test_concurrent_confirmation_no_duplicate_fulfilment(client):
     assert _count(Entitlement) == 2
     assert _count(Receipt) == 1
     assert _count(Payment, Payment.allocated.is_(True)) == 1
+
+
+def test_payment_and_first_file_publication_do_not_lose_fulfilment(client):
+    owner = make_staff(client, ["super_admin"])
+    editor = make_staff(client, ["editor"])
+    product = owner.post("/admin/products", {"title": "Pending PDF", "price_kobo": 250_000}).json()
+    assert owner.post(f"/admin/products/{product['id']}/publish").status_code == 200
+    customer = make_customer(client)
+    order = checkout(customer, [product])
+    payment = start_payment(customer, order["id"])
+    fake().settle(payment["reference"])
+    file = upload(editor, product["id"]).json()
+    drain()  # editor's upload is scanned but still awaits publication
+
+    def action(index):
+        if index == 0:
+            return run_db(lambda db: payments.reconcile_payment(db, uuid.UUID(payment["id"])))
+        response = _client(client.app).post(API + f"/admin/files/{file['id']}/publish", headers=owner.headers())
+        assert response.status_code == 200, response.text
+        return "published"
+
+    assert set(_parallel(2, action)) == {"succeeded", "published"}
+    drain()
+    entitlements = customer.get("/me/entitlements").json()["items"]
+    assert len(entitlements) == 1 and entitlements[0]["file_version"] == 1 and entitlements[0]["ready"]
 
 
 def test_concurrent_refunds_preserve_limit(client):

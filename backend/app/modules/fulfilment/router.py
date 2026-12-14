@@ -69,10 +69,11 @@ async def list_entitlements(params: PageParams = Depends(), user_id: uuid.UUID |
                       order_id: uuid.UUID | None = None, product_id: uuid.UUID | None = None,
                       status: Literal["ACTIVE", "REVOKED"] | None = None,
                       watermark_status: Literal["PENDING", "READY"] | None = None,
+                      awaiting_file: bool | None = None,
                       principal: Principal = Depends(require_permission("entitlements.read")),
                       db: AsyncSession = Depends(get_db)):
     return await service.list_entitlements(db, params, user_id=user_id, order_id=order_id, product_id=product_id,
-                                     status=status, watermark_status=watermark_status)
+                                     status=status, watermark_status=watermark_status, awaiting_file=awaiting_file)
 
 
 @admin_router.get("/entitlements/{entitlement_id}", response_model=EntitlementAdminOut)

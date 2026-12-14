@@ -208,7 +208,7 @@ async def products_out(db: AsyncSession, products: Sequence[Product], admin: boo
         base = dict(
             id=p.id, title=p.title, slug=p.slug, summary=p.summary, description=p.description, exam_type=p.exam_type,
             exam_year=p.exam_year, price_kobo=p.price_kobo, currency=p.currency,
-            page_count=f.page_count if f else None, available=is_sellable(p),
+            page_count=f.page_count if f else None, available=is_sellable(p), file_ready=f is not None,
             category=_ref(cats.get(p.category_id)), institution=_ref(insts.get(p.institution_id)),
             employer=_ref(emps.get(p.employer_id)),
             previews=[PreviewOut(id=v.id, title=v.title, excerpt=v.excerpt, page_from=v.page_from, page_to=v.page_to,
@@ -279,7 +279,7 @@ async def get_product(db: AsyncSession, product_id: uuid.UUID) -> Product:
 # ------------------------------------------------------------------------------------------- products: public API
 # Used by commerce / fulfilment / ai so those modules never query catalogue tables themselves.
 def is_sellable(p: Any) -> bool:
-    return p is not None and p.status == ProductStatus.PUBLISHED and p.current_file_id is not None
+    return p is not None and p.status == ProductStatus.PUBLISHED
 
 
 async def get_products(db: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Product]:
@@ -433,6 +433,11 @@ async def _activate_file(db: AsyncSession, actor_id: uuid.UUID, p: Product, f: P
     f.approved_by = actor_id
     f.published_at = utcnow()
     p.current_file_id = f.id
+    await db.flush()
+    # Resolve already-paid orders in the same transaction as publication.
+    from app.modules.fulfilment.service import attach_published_file
+
+    await attach_published_file(db, p.id, f.id)
     audit.record(db, action="catalogue.file_published", actor_id=actor_id, resource_type="product_file", resource_id=f.id,
                  details={"product_id": str(p.id), "version": f.version})
 
@@ -440,8 +445,8 @@ async def _activate_file(db: AsyncSession, actor_id: uuid.UUID, p: Product, f: P
 async def _direct_publish_prepare(db: AsyncSession, actor_id: uuid.UUID, p: Product) -> None:
     """One-step publish for the super admin: self-certify rights and, if a clean upload is waiting, take it live.
 
-    A PDF is not required to publish: the page goes live and buying stays closed (see `is_sellable`) until a PDF
-    passes the scan. An upload that is still being scanned is switched on automatically when it passes
+    A PDF is not required to publish; orders may be placed while it is being prepared. An upload that is still
+    being scanned is switched on automatically when it passes
     (`activate_owner_upload`). The malware scan and sanitiser are never skipped."""
     await _self_certify_rights(db, actor_id, p.id)
     newest = next(iter(await ProductFileRepository(db).for_product(p.id)), None)
@@ -475,8 +480,7 @@ async def publish_product(db: AsyncSession, actor_id: uuid.UUID, product_id: uui
         return p
     if direct:
         await _direct_publish_prepare(db, actor_id, p)
-    # The PDF is not required to publish: buying opens only once a clean PDF is live (is_sellable), so a page can
-    # be announced first and its PDF added when it is ready.
+    # A page can be published and ordered before its PDF is ready.
     problems = []
     if await approved_rights(db, p.id) is None:
         problems.append("Approved distribution rights are required.")
@@ -848,7 +852,7 @@ async def lock_file(db: AsyncSession, file_id: uuid.UUID) -> ProductFile | None:
     return await ProductFileRepository(db).get_for_update(file_id)
 
 
-async def get_files(db: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, ProductFile]:
+async def get_files(db: AsyncSession, ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, ProductFile]:
     return await ProductFileRepository(db).get_many(ids)
 
 
