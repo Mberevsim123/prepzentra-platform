@@ -65,6 +65,18 @@ previous version keeps serving. The `worker` service does **not** get a pre-depl
 
 `railway.json` (config as code) is deprecated by Railway, so these settings live in the dashboard and in this file.
 
+### Google sign-in setup
+
+Create a Google Cloud OAuth **Web application** client and configure its consent screen. Add the website origin as
+an authorized JavaScript origin and add the exact callback URL as an authorized redirect URI. In same-origin mode A,
+use `https://<web-domain>/api/v1/auth/google/callback`; the website proxy forwards the callback to the API. Set
+`GOOGLE_SIGNIN_CLIENT_ID`, `GOOGLE_SIGNIN_CLIENT_SECRET`, and `GOOGLE_SIGNIN_REDIRECT_URI` on the `api` service,
+and set `FRONTEND_BASE_URL` to the website origin. The callback must exactly match the Google Cloud setting.
+Use separate OAuth clients for staging and production. These are sign-in credentials, separate from the Gmail API
+credentials used for sending email. Google sign-in remains unavailable until all three variables are configured.
+An existing verified account can be linked when Google is authoritative for its Gmail or Google Workspace address.
+For other addresses, matching emails alone do not link accounts; users should use their existing sign-in method.
+
 ### Addresses: Railway addresses now, your own domain later
 
 The login cookie is `SameSite=Lax`, so the browser only sends it when the page and the API are on the same site.

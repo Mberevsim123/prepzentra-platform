@@ -71,6 +71,7 @@ erDiagram
     users ||--o{ download_events : "user_id"
     entitlements ||--o{ download_events : "entitlement_id"
     users ||--o{ user_roles : "user_id"
+    users ||--o| google_identities : "user_id"
     roles ||--o{ user_roles : "role_id"
     users ||--o{ user_roles : "assigned_by"
     roles ||--o{ role_permissions : "role_id"
@@ -124,6 +125,14 @@ erDiagram
 Constraints: `ck_users_email_lowercase`, `ck_users_failed_logins_non_negative`, `ck_users_region_valid`, `ck_users_status_valid`, `uq_users_email`
 
 Indexes: `ix_users_created_at`, `ix_users_region`
+
+### `google_identities`
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| subject | VARCHAR(255) | no | PK; stable Google subject |
+| user_id | UUID | no | unique FK → users.id; deleted with the user |
+| created_at | DATETIME | no | |
 
 ### `roles`
 

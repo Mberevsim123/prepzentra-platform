@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import Any
 
 import pyotp
+from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,7 +30,7 @@ from app.core.security import (
 from app.core.time import utcnow
 from app.events.outbox import emit
 from app.modules.audit import service as audit
-from app.modules.identity.models import ResetToken, Role, User, UserStatus, VerificationToken
+from app.modules.identity.models import GoogleIdentity, ResetToken, Role, User, UserStatus, VerificationToken
 from app.modules.identity.models import Session as UserSession
 from app.modules.identity.permissions import SUPER_ADMIN
 from app.modules.identity.repository import (
@@ -265,6 +266,56 @@ async def login(db: AsyncSession, *, email: str, password: str, ip: str | None, 
         await emit(db, "user.security_alert", {"user_id": user.id, "reason": "super_admin_signin", "ip": ip})
     audit.record(db, action="identity.login", actor_id=user.id, resource_type="session", resource_id=issued.session.id,
                  details={"mfa_required": issued.session.mfa_required}, ip_address=ip)
+    await db.commit()
+    return issued
+
+
+async def google_login(db: AsyncSession, *, subject: str, email: str, name: str | None, ip: str | None,
+                       user_agent: str | None, authoritative_email: bool = False) -> IssuedSession:
+    """Sign in by Google subject; link only verified accounts whose email Google authoritatively controls."""
+    identity = await db.get(GoogleIdentity, subject)
+    if identity is not None:
+        user = await get_user(db, identity.user_id)
+    else:
+        email = normalise_email(email)
+        user = await UserRepository(db).by_email(email)
+        is_new = user is None
+        if user is not None and (not authoritative_email or user.verified_at is None or user.status != UserStatus.ACTIVE):
+            raise Conflict("An account already uses this email. Sign in using your existing method.",
+                           code="GOOGLE_ACCOUNT_EXISTS")
+        try:
+            if user is None:
+                user = User(email=email, password_hash=await hash_password_async(generate_token()),
+                            full_name=name[:200] if name else None, status=UserStatus.ACTIVE, verified_at=utcnow())
+                await UserRepository(db).add_and_flush(user)
+                RoleRepository(db).add_link(user.id, (await _role(db, "customer")).id)
+                from app.modules.operations.service import record_consent
+
+                record_consent(db, user_id=user.id, purpose="terms_and_privacy", granted=True, ip=ip)
+            db.add(GoogleIdentity(subject=subject, user_id=user.id))
+            await db.flush()
+        except IntegrityError:
+            await db.rollback()
+            identity = await db.get(GoogleIdentity, subject)
+            if identity is None:
+                raise Conflict("An account already uses this email. Sign in using your existing method.",
+                               code="GOOGLE_ACCOUNT_EXISTS")
+            user = await get_user(db, identity.user_id)
+        else:
+            audit.record(db, action="identity.register_google" if is_new else "identity.link_google",
+                         actor_id=user.id, resource_type="user",
+                         resource_id=user.id, ip_address=ip)
+        # Refresh the roles relationship after assigning the customer role.
+        user = await get_user(db, user.id)
+        await db.refresh(user, attribute_names=["roles"])
+    if user.status != UserStatus.ACTIVE or user.verified_at is None:
+        raise Forbidden("This account is not available.", code="ACCOUNT_SUSPENDED")
+    user.last_login_at = utcnow()
+    issued = await create_session(db, user, ip=ip, user_agent=user_agent)
+    if _is_super_admin(user):
+        await emit(db, "user.security_alert", {"user_id": user.id, "reason": "super_admin_signin", "ip": ip})
+    audit.record(db, action="identity.login", actor_id=user.id, resource_type="session", resource_id=issued.session.id,
+                 details={"method": "google", "mfa_required": issued.session.mfa_required}, ip_address=ip)
     await db.commit()
     return issued
 
@@ -667,6 +718,7 @@ async def admin_reset_mfa(db: AsyncSession, actor: User, user_id: uuid.UUID, rea
     must enrol a new factor before they can act again; the user is alerted by e-mail."""
     user = await _target(db, actor, user_id, "reset MFA for")
     await MfaRepository(db).delete_for_user(user.id)
+    await db.execute(delete(GoogleIdentity).where(GoogleIdentity.user_id == user.id))
     await revoke_all_sessions(db, user.id, "mfa_reset")
     await emit(db, "user.security_alert", {"user_id": user.id, "reason": "mfa_reset_by_staff"})
     audit.record(db, action="identity.mfa_reset", actor_id=actor.id, resource_type="user", resource_id=user.id,

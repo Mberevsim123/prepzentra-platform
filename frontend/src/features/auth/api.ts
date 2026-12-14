@@ -30,6 +30,9 @@ export async function login(email: string, password: string): Promise<LoginResul
 
 /** Second factor for a session the backend marked `mfa_required`. Rotates the session. */
 export async function verifyMfa(code: MfaCode): Promise<LoginResult> {
+  // Google redirects back to the site with a pending session but no in-memory CSRF token.
+  const { csrf_token } = await apiRequest<{ csrf_token: string }>("/auth/csrf");
+  setCsrfToken(csrf_token);
   const result = await apiRequest<LoginResult>("/auth/mfa/verify", { method: "POST", body: code });
   setCsrfToken(result.csrf_token);
   return result;

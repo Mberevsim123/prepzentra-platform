@@ -1,15 +1,15 @@
 "use client";
 
-import { CircleAlert, Eye, EyeOff, MailCheck } from "lucide-react";
+import { CircleAlert, Eye, EyeOff, Mail, MailCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Alert, Card, Field, Input, Select } from "@/components/ui/primitives";
+import { Alert, Card, Field, Input } from "@/components/ui/primitives";
 import { ApiError } from "@/lib/api/client";
-import type { MfaCode, Region, User } from "@/lib/api/types";
-import { NIGERIAN_STATES, REGIONS } from "@/lib/nigeria";
+import { config } from "@/lib/config";
+import type { MfaCode, User } from "@/lib/api/types";
 import { register, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from "../api";
 import { useSession } from "../session-provider";
 
@@ -32,10 +32,10 @@ function errorMessage(error: unknown, fallback: string): string {
 
 function AuthCard({ title, description, children }: { title: string; description?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Card className="p-6 sm:p-8">
+    <Card className="border-0 p-5 shadow-none sm:p-6">
       <h1 className="text-2xl font-bold text-navy-950">{title}</h1>
       {description ? <div className="mt-1.5 text-sm text-slate-600">{description}</div> : null}
-      <div className="mt-6">{children}</div>
+      <div className="mt-4">{children}</div>
     </Card>
   );
 }
@@ -67,15 +67,43 @@ function PasswordInput(props: React.ComponentProps<typeof Input>) {
   );
 }
 
+function GoogleOption({ next, plain = false }: { next: string; plain?: boolean }) {
+  const href = `${config.apiBaseUrl}/auth/google/start?next=${encodeURIComponent(next)}`;
+  return (
+    <>
+      <Button asChild variant="outline" size="lg" className={plain ? "w-full rounded-full text-sm font-medium" : "w-full"}>
+        <a href={href}>
+          <svg aria-hidden="true" viewBox="0 0 48 48" className="size-5">
+            <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.5 9.5 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15z" />
+            <path fill="#34A853" d="M24 44c5.6 0 10.3-1.8 13.7-4.9l-6.7-5.1c-1.9 1.3-4.3 2-7 2-5.4 0-10-3.7-11.6-8.6H5.5v5.3A20.7 20.7 0 0 0 24 44z" />
+            <path fill="#FBBC05" d="M12.4 27.4a12.3 12.3 0 0 1 0-7.8v-5.3H5.5a20 20 0 0 0 0 18.4l6.9-5.3z" />
+            <path fill="#EA4335" d="M24 12c3 0 5.7 1.1 7.8 3.1l5.8-5.8A19.3 19.3 0 0 0 24 4 20.7 20.7 0 0 0 5.5 14.3l6.9 5.3C14 15.7 18.6 12 24 12z" />
+          </svg>
+          Continue with Google
+        </a>
+      </Button>
+      {!plain && <><p className="mt-3 text-center text-xs leading-relaxed text-slate-500">
+        By continuing, you agree to our <Link href="/legal/terms" className="underline">terms</Link> and <Link href="/legal/privacy" className="underline">privacy policy</Link>.
+      </p>
+      <div className="my-4 flex items-center gap-3 text-xs text-slate-500"><span className="h-px flex-1 bg-border" />or continue with email<span className="h-px flex-1 bg-border" /></div></>}
+    </>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------ login
 export function LoginForm() {
   const { signIn, completeMfa } = useSession();
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
-  const [error, setError] = React.useState<string | null>(null);
+  const googleError = params.get("google_error");
+  const [error, setError] = React.useState<string | null>(googleError === "existing"
+    ? "An account already uses this email. Please sign in with your existing method."
+    : googleError === "unavailable" ? "Google sign-in is not available yet. Please sign in with email."
+    : googleError ? "Google sign-in could not be completed. Please try again." : null);
   const [busy, setBusy] = React.useState(false);
-  const [step, setStep] = React.useState<"password" | "mfa">("password");
+  const [showEmail, setShowEmail] = React.useState(false);
+  const [step, setStep] = React.useState<"password" | "mfa">(params.get("google_mfa") === "1" ? "mfa" : "password");
 
   function finish(user: User, enrollmentRequired: boolean) {
     toast.success(`Welcome back${user.full_name ? `, ${user.full_name.split(" ")[0]}` : ""}.`);
@@ -124,19 +152,19 @@ export function LoginForm() {
   }
 
   return (
-    <AuthCard
-      title="Sign in"
-      description={
-        <>
-          New to PrepZentra?{" "}
-          <Link href={`/register${next !== "/account" ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-medium text-emerald-800 underline-offset-4 hover:underline">
-            Create an account
-          </Link>
-        </>
-      }
-    >
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
+    <div className="px-5 py-8 sm:px-8 sm:py-10">
+      <h1 className="text-center text-2xl font-semibold text-navy-950">Log in to your account</h1>
+      <p className="mx-auto mt-6 max-w-xs text-center text-sm leading-relaxed text-slate-600">
+        By continuing, you agree to our <Link href="/legal/terms" className="underline">terms</Link> and <Link href="/legal/privacy" className="underline">privacy policy</Link>.
+      </p>
+      <div className="mt-8 space-y-3">
         <FormError message={error} />
+        <GoogleOption next={next} plain />
+        <Button type="button" variant="outline" size="lg" className="w-full rounded-full text-sm font-medium" aria-expanded={showEmail} aria-controls="email-login" onClick={() => setShowEmail((visible) => !visible)}>
+          <Mail aria-hidden /> Continue with email
+        </Button>
+      </div>
+      {showEmail && <form id="email-login" onSubmit={onSubmit} noValidate className="mt-5 space-y-3">
         <Field id="email" label="Email address">
           <Input id="email" name="email" type="email" autoComplete="email" required />
         </Field>
@@ -151,8 +179,12 @@ export function LoginForm() {
         <Button type="submit" size="lg" className="w-full" loading={busy}>
           Sign in
         </Button>
-      </form>
-    </AuthCard>
+      </form>}
+      <p className="mt-6 text-center text-sm text-slate-600">
+        Don’t have an account?{" "}
+        <Link href={`/register${next !== "/account" ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-medium text-emerald-800 underline-offset-4 hover:underline">Create an account</Link>
+      </p>
+    </div>
   );
 }
 
@@ -305,7 +337,6 @@ export function RegisterForm() {
     const found: Record<string, string> = {};
     if (!v("full_name")) found.full_name = "Enter your full name.";
     if (!EMAIL_RE.test(v("email"))) found.email = "Enter a valid email address.";
-    if (v("phone") && !/^\+?[0-9 ]{10,15}$/.test(v("phone"))) found.phone = "Enter a valid phone number, e.g. 0803 000 0000.";
     if (String(data.get("password") ?? "").length < 10) found.password = "Use at least 10 characters.";
     if (!data.get("accept_terms")) found.accept_terms = "You need to accept the terms to create an account.";
     setErrors(found);
@@ -318,9 +349,9 @@ export function RegisterForm() {
         email: v("email"),
         password: String(data.get("password")),
         full_name: v("full_name"),
-        phone: v("phone") || null,
-        region: (v("region") || null) as Region | null,
-        state_of_origin: v("state_of_origin") || null,
+        phone: null,
+        region: null,
+        state_of_origin: null,
         accept_terms: true,
       });
       toast.success("Account created. Check your email for a verification link, then sign in.");
@@ -343,6 +374,7 @@ export function RegisterForm() {
         </>
       }
     >
+      <GoogleOption next={next} />
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <FormError message={formError} />
         <Field id="full_name" label="Full name" error={errors.full_name}>
@@ -351,31 +383,6 @@ export function RegisterForm() {
         <Field id="reg-email" label="Email address" error={errors.email}>
           <Input id="reg-email" name="email" type="email" autoComplete="email" required />
         </Field>
-        <Field id="phone" label="Phone number (optional)" hint="For order support only. We never share it." error={errors.phone}>
-          <Input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel" />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="region" label="Region (optional)">
-            <Select id="region" name="region" defaultValue="">
-              <option value="">Prefer not to say</option>
-              {REGIONS.map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field id="state_of_origin" label="State (optional)">
-            <Select id="state_of_origin" name="state_of_origin" defaultValue="">
-              <option value="">Prefer not to say</option>
-              {NIGERIAN_STATES.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
         <Field id="reg-password" label="Password" hint="At least 10 characters." error={errors.password}>
           <PasswordInput id="reg-password" name="password" autoComplete="new-password" required />
         </Field>

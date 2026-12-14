@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     # X-Forwarded-For from trusted proxies). Used for rate limiting and audit records.
     CLIENT_IP_HEADER: str = ""
 
+    # Google Sign-In web client (separate from the Gmail sending credentials).
+    GOOGLE_SIGNIN_CLIENT_ID: str = ""
+    GOOGLE_SIGNIN_CLIENT_SECRET: str = ""
+    GOOGLE_SIGNIN_REDIRECT_URI: str = ""
+
     # Tokens
     VERIFICATION_TOKEN_HOURS: int = 48
     RESET_TOKEN_MINUTES: int = 60

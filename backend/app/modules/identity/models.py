@@ -58,6 +58,14 @@ class User(UUIDPk, Timestamps, Base):
     )
 
 
+class GoogleIdentity(Base):
+    __tablename__ = "google_identities"
+
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, nullable=False)
+
+
 class Role(UUIDPk, Base):
     __tablename__ = "roles"
     name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
