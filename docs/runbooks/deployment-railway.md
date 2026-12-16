@@ -121,6 +121,7 @@ as usual, and the API sees each visitor's real IP address, which the website pas
    | `ALLOWED_ORIGINS` | `WEB` |
    | `PAYMENT_CALLBACK_URL` | `WEB/checkout/complete` |
    | `COOKIE_SECURE`, `RATE_LIMIT_ENABLED` | `true`, `true` |
+   | `SESSION_IDLE_MINUTES`, `SESSION_ABSOLUTE_HOURS` | Customer defaults are `44640` minutes and `744` hours (31 days); remove older overrides or update both values. Existing sessions keep their original absolute expiry |
    | `CLIENT_IP_HEADER` | `X-Real-IP` |
    | `PAYMENT_PROVIDER`, `PAYSTACK_SECRET_KEY` | `paystack`, your `sk_test_…` key |
    | `STORAGE_BACKEND`, `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_REGION`, `STORAGE_ADDRESSING_STYLE` | `s3`, the Bucket's credentials (Bucket → Credentials tab, or `railway bucket credentials`) and `virtual`. **Set them on `api` and `worker` alike**: without them the API stores files on its own disk, which the worker cannot read and which is wiped on redeploy |

@@ -5,6 +5,7 @@ from datetime import timedelta
 import pyotp
 from sqlalchemy import select
 
+from app.core.security import hash_token
 from app.core.time import utcnow
 from app.modules.identity.models import Session as UserSession
 from app.modules.identity.models import User
@@ -77,12 +78,13 @@ def test_session_idle_and_absolute_expiry(client):
     c = make_customer(client)
     with SessionLocal() as db:
         s = db.scalar(select(UserSession).where(UserSession.user_id == c.user_id))
-        s.last_seen_at = utcnow() - timedelta(days=6, hours=23)
+        assert s.expires_at - s.created_at == timedelta(days=31)
+        s.last_seen_at = utcnow() - timedelta(days=30)
         db.commit()
     assert c.get("/me").status_code == 200
     with SessionLocal() as db:
         s = db.scalar(select(UserSession).where(UserSession.user_id == c.user_id))
-        s.last_seen_at = utcnow() - timedelta(days=8)
+        s.last_seen_at = utcnow() - timedelta(days=32)
         db.commit()
     assert c.get("/me").status_code == 401
     c2 = make_customer(client)
@@ -91,6 +93,22 @@ def test_session_idle_and_absolute_expiry(client):
         s.expires_at = utcnow() - timedelta(seconds=1)
         db.commit()
     assert c2.get("/me").status_code == 401
+
+
+def test_browser_session_is_persistent_and_token_is_hashed(client):
+    user_id = create_user("browser@example.com")
+    response = client.post(API + "/auth/login", json={"email": "browser@example.com", "password": PASSWORD,
+                                                       "client": "browser"})
+    assert response.status_code == 200
+    cookie = response.headers["set-cookie"]
+    assert "Max-Age=2678400" in cookie and "HttpOnly" in cookie and "SameSite=lax" in cookie
+    assert response.json()["access_token"] is None
+    token = client.cookies.get("pz_session")
+    assert token
+    with SessionLocal() as db:
+        session = db.scalar(select(UserSession).where(UserSession.user_id == user_id))
+        assert session.token_hash == hash_token(token) and session.token_hash != token
+    assert client.get(API + "/me").status_code == 200
 
 
 def test_password_reset_revokes_sessions(client, mail):
