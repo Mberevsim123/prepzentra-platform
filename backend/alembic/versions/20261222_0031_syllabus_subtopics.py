@@ -1,14 +1,14 @@
 """Add optional subtopic mappings to syllabus versions.
 
 Revision ID: 0031
-Revises: 0030
+Revises: 0023
 """
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
 revision = "0031"
-down_revision = "0030"
+down_revision = "0023"
 branch_labels = None
 depends_on = None
 

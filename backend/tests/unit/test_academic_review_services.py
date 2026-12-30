@@ -14,8 +14,6 @@ from app.modules.academic import service as academic_service_module
 from app.modules.academic.service import (
     AcademicEvidenceService,
     AcademicRevalidationService,
-    AdmissionRequirementService,
-    AdmissionRuleSetService,
 )
 
 
@@ -34,32 +32,12 @@ def test_evidence_service_refuses_self_review_without_saving():
     assert item.status == "DRAFT"
 
 
-def test_rule_review_refuses_self_review_before_locking_dependencies():
-    actor_id = uuid.uuid4()
-    item = SimpleNamespace(status="DRAFT", created_by=actor_id)
-    repo = SimpleNamespace(
-        lock=AsyncMock(return_value=item),
-        lock_subjects=AsyncMock(),
-        save_review=AsyncMock(),
-    )
-    revalidation = SimpleNamespace(selected_requirement=AsyncMock())
-    service = AdmissionRuleSetService(repo, revalidation)
-
-    with pytest.raises(Forbidden):
-        asyncio.run(service.transition(object(), uuid.uuid4(), actor_id, archive=False))
-
-    revalidation.selected_requirement.assert_not_awaited()
-    repo.lock_subjects.assert_not_awaited()
-    repo.save_review.assert_not_awaited()
-    assert item.status == "DRAFT"
-
-
 def test_evidence_is_rechecked_after_waiting_for_its_lock(monkeypatch):
     now = utcnow()
     target_id = uuid.uuid4()
     evidence = SimpleNamespace(
         status="ATTESTED",
-        requirement_id=target_id,
+        syllabus_id=target_id,
         permitted_use="REFERENCE",
         territory="NG",
         valid_from=now - timedelta(days=1),
@@ -74,7 +52,7 @@ def test_evidence_is_rechecked_after_waiting_for_its_lock(monkeypatch):
         asyncio.run(
             service.current_evidence(
                 object(),
-                target_kind="REQUIREMENT",
+                target_kind="SYLLABUS",
                 target_id=target_id,
                 permitted_use="REFERENCE",
                 territory="NG",
@@ -100,19 +78,3 @@ def test_invalid_evidence_scope_fails_before_database_access():
         )
 
     repo.current_evidence.assert_not_awaited()
-
-
-def test_requirement_review_refuses_self_review_before_locking_offering():
-    actor_id = uuid.uuid4()
-    item = SimpleNamespace(status="DRAFT", created_by=actor_id)
-    repo = SimpleNamespace(
-        lock=AsyncMock(return_value=item), lock_offering=AsyncMock(), save_review=AsyncMock()
-    )
-    service = AdmissionRequirementService(repo)
-
-    with pytest.raises(Forbidden):
-        asyncio.run(service.transition(object(), uuid.uuid4(), actor_id, archive=False))
-
-    repo.lock_offering.assert_not_awaited()
-    repo.save_review.assert_not_awaited()
-    assert item.status == "DRAFT"

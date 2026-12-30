@@ -37,16 +37,7 @@ def upgrade() -> None:
             "syllabus_id",
             UUID(as_uuid=True),
             sa.ForeignKey("academic_syllabus_versions.id", ondelete="RESTRICT"),
-        ),
-        sa.Column(
-            "requirement_id",
-            UUID(as_uuid=True),
-            sa.ForeignKey("academic_admission_requirements.id", ondelete="RESTRICT"),
-        ),
-        sa.Column(
-            "combination_examination_id",
-            UUID(as_uuid=True),
-            sa.ForeignKey("academic_combination_examinations.id", ondelete="RESTRICT"),
+            nullable=False,
         ),
         sa.Column("permitted_use", sa.String(24), nullable=False),
         sa.Column("rights_holder", sa.String(200), nullable=False),
@@ -63,10 +54,6 @@ def upgrade() -> None:
         sa.Column("reviewed_at", sa.DateTime(timezone=True)),
         sa.Column("withdrawn_by", UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT")),
         sa.Column("withdrawn_at", sa.DateTime(timezone=True)),
-        sa.CheckConstraint(
-            "(CASE WHEN syllabus_id IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN requirement_id IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN combination_examination_id IS NOT NULL THEN 1 ELSE 0 END) = 1",
-            name=op.f("ck_academic_evidence_one_target"),
-        ),
         sa.CheckConstraint(
             "permitted_use IN ('REFERENCE', 'REPRODUCE', 'DISTRIBUTE', 'ADAPT', 'AI_PROCESS')",
             name=op.f("ck_academic_evidence_use_valid"),
@@ -92,8 +79,7 @@ def upgrade() -> None:
             name=op.f("ck_academic_evidence_review_state_valid"),
         ),
     )
-    for column in ("syllabus_id", "requirement_id", "combination_examination_id"):
-        op.create_index(f"ix_academic_evidence_{column}", "academic_evidence", [column])
+    op.create_index("ix_academic_evidence_syllabus_id", "academic_evidence", ["syllabus_id"])
     conn = op.get_bind()
     for code, description in PERMISSIONS.items():
         conn.execute(

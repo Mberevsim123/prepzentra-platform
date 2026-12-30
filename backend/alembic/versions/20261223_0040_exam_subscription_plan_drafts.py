@@ -1,7 +1,7 @@
 """Add staff-only draft examination subscription plans.
 
 Revision ID: 0040
-Revises: 0039
+Revises: 0035
 """
 
 import sqlalchemy as sa
@@ -9,7 +9,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
 revision = "0040"
-down_revision = "0039"
+down_revision = "0035"
 branch_labels = None
 depends_on = None
 

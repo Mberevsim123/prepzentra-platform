@@ -1,6 +1,6 @@
 # Phase 0, task 1: repository assessment against the candidate-practice brief
 
-**Date:** 2026-12-30. **Assessed:** the local working tree on top of commit `9ebd7bc`. **Status:** awaiting owner approval. No code, migration or data was changed.
+**Date:** 2026-12-30. **Assessed:** the local working tree on top of commit `9ebd7bc`. **Status:** approved by the owner on 2026-12-30. It describes the code before [task 1.1](phase1-remove-admissions.md). No code, migration or data was changed during the assessment.
 
 This replaces the [21 December assessment](assessment.md), which was written before the academic and subscription code existed and against a brief that included institutions and admissions.
 

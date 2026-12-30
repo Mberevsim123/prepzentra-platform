@@ -1,14 +1,14 @@
 """Add an optional staff-managed examination level code.
 
 Revision ID: 0034
-Revises: 0033
+Revises: 0032
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0034"
-down_revision = "0033"
+down_revision = "0032"
 branch_labels = None
 depends_on = None
 

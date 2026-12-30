@@ -21,16 +21,14 @@ from app.modules.audit.models import AuditEvent
 from tests.db import SessionLocal, run_db
 from tests.helpers import API, create_user, login, make_customer, make_staff
 from tests.integration.test_academic_syllabus import setup_version
-from tests.integration.test_admission_requirements import REQUIREMENTS, setup_requirement
-from tests.integration.test_combination_examinations import LINKS, setup_link
 
 EVIDENCE = "/admin/academic/evidence"
 
 
-def make_payload(target_id, *, key="requirement_id"):
+def make_payload(syllabus_id):
     now = utcnow()
     return {
-        key: target_id,
+        "syllabus_id": syllabus_id,
         "permitted_use": "REFERENCE",
         "rights_holder": "Example rights holder",
         "source_reference": "Public source identifier",
@@ -44,9 +42,8 @@ def make_payload(target_id, *, key="requirement_id"):
 def setup_evidence(client):
     author = make_staff(client, ["publisher"])
     reviewer = make_staff(client, ["administrator"])
-    requirement = author.post(REQUIREMENTS, setup_requirement(author))
-    assert requirement.status_code == 201
-    return author, reviewer, make_payload(requirement.json()["id"])
+    *_, version = setup_version(author)
+    return author, reviewer, make_payload(version["id"])
 
 
 def test_lifecycle_separation_and_audit(client):
@@ -83,8 +80,8 @@ def test_lifecycle_separation_and_audit(client):
 def test_validation_target_expiry_and_self_review(client):
     author, reviewer, data = setup_evidence(client)
     for invalid in (
-        {**data, "requirement_id": None},
-        {**data, "syllabus_id": str(uuid.uuid4())},
+        {**data, "syllabus_id": None},
+        {**data, "requirement_id": str(uuid.uuid4())},
         {**data, "permitted_use": "ALL"},
         {**data, "territory": " "},
         {**data, "valid_from": "2026-01-01T00:00:00"},
@@ -92,7 +89,7 @@ def test_validation_target_expiry_and_self_review(client):
         {**data, "status": "ATTESTED"},
     ):
         assert author.post(EVIDENCE, invalid).status_code == 422
-    assert author.post(EVIDENCE, {**data, "requirement_id": str(uuid.uuid4())}).status_code == 404
+    assert author.post(EVIDENCE, {**data, "syllabus_id": str(uuid.uuid4())}).status_code == 404
     now = utcnow()
     expired = author.post(
         EVIDENCE,
@@ -116,11 +113,11 @@ def test_validation_target_expiry_and_self_review(client):
         db.rollback()
 
 
-def test_permissions_and_other_target(client):
+def test_permissions(client):
     author = make_staff(client, ["publisher"])
     reviewer = make_staff(client, ["administrator"])
     *_, version = setup_version(author)
-    data = make_payload(version["id"], key="syllabus_id")
+    data = make_payload(version["id"])
     assert client.get(API + EVIDENCE).status_code == 401
     assert make_customer(client).get(EVIDENCE).status_code == 403
     assert make_staff(client, ["editor"]).get(EVIDENCE).status_code == 403
@@ -142,19 +139,6 @@ def test_super_admin_exemption_does_not_bypass_evidence_mfa(client, monkeypatch)
     response = client.get(API + EVIDENCE, headers={"Authorization": f"Bearer {issued['access_token']}"})
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "MFA_ENROLLMENT_REQUIRED"
-
-
-def test_combination_link_target(client):
-    author = make_staff(client, ["publisher"])
-    reviewer = make_staff(client, ["administrator"])
-    # Combination approval uses the existing catalogue workflow, which is also available to administrators.
-    _, data = setup_link(author, reviewer)
-    link = author.post(LINKS, data)
-    assert link.status_code == 201
-    payload = make_payload(link.json()["id"], key="combination_examination_id")
-    evidence = author.post(EVIDENCE, payload)
-    assert evidence.status_code == 201
-    assert reviewer.post(f"{EVIDENCE}/{evidence.json()['id']}/attest").status_code == 200
 
 
 def test_review_race_audit_rollback_and_queries(client, monkeypatch):
@@ -230,8 +214,8 @@ def test_scope_check_fails_closed_and_serializes_withdrawal(client):
     item = author.post(EVIDENCE, data).json()
     path = f"{EVIDENCE}/{item['id']}"
     scope = {
-        "target_kind": "REQUIREMENT",
-        "target_id": data["requirement_id"],
+        "target_kind": "SYLLABUS",
+        "target_id": data["syllabus_id"],
         "permitted_use": "REFERENCE",
         "territory": "Nigeria",
     }
@@ -244,15 +228,15 @@ def test_scope_check_fails_closed_and_serializes_withdrawal(client):
     assert reviewer.post(path + "/attest").status_code == 200
     assert str(check(scope).id) == item["id"]
     for change in (
-        {"target_kind": "SYLLABUS"},
         {"target_id": str(uuid.uuid4())},
         {"permitted_use": "DISTRIBUTE"},
         {"territory": "Ghana"},
     ):
         with pytest.raises(Conflict, match="No current attested evidence"):
             check({**scope, **change})
-    with pytest.raises(BadRequest):
-        check({**scope, "target_kind": "UNKNOWN"})
+    for kind in ("UNKNOWN", "REQUIREMENT"):
+        with pytest.raises(BadRequest):
+            check({**scope, "target_kind": kind})
     started, finished = Event(), Event()
 
     def withdraw():
@@ -292,8 +276,8 @@ def test_scope_check_rejects_future_and_expired_attestations(client, monkeypatch
     ).json()
     assert reviewer.post(f"{EVIDENCE}/{future['id']}/attest").status_code == 200
     scope = {
-        "target_kind": "REQUIREMENT",
-        "target_id": data["requirement_id"],
+        "target_kind": "SYLLABUS",
+        "target_id": data["syllabus_id"],
         "permitted_use": "REFERENCE",
         "territory": "Nigeria",
     }
@@ -311,8 +295,8 @@ def test_scope_check_rechecks_expiry_after_row_lock(client, monkeypatch):
     item = author.post(EVIDENCE, data).json()
     assert reviewer.post(f"{EVIDENCE}/{item['id']}/attest").status_code == 200
     scope = {
-        "target_kind": "REQUIREMENT",
-        "target_id": data["requirement_id"],
+        "target_kind": "SYLLABUS",
+        "target_id": data["syllabus_id"],
         "permitted_use": "REFERENCE",
         "territory": "Nigeria",
     }

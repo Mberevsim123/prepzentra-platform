@@ -24,93 +24,64 @@ PostgreSQL 16 · UUID primary keys where applicable · `timestamptz` (UTC) · mo
 
 ```mermaid
 erDiagram
-    academic_countries ||--o{ academic_body_countries : "country_id"
     academic_examination_bodies ||--o{ academic_body_countries : "body_id"
+    academic_countries ||--o{ academic_body_countries : "country_id"
     academic_examination_bodies ||--o{ academic_examinations : "body_id"
     academic_examinations ||--o{ academic_examination_subjects : "examination_id"
     academic_subjects ||--o{ academic_examination_subjects : "subject_id"
     academic_subjects ||--o{ academic_topics : "subject_id"
     academic_topics ||--o{ academic_subtopics : "topic_id"
     users ||--o{ academic_syllabus_versions : "reviewed_by"
-    users ||--o{ academic_syllabus_versions : "created_by"
     academic_examination_subjects ||--o{ academic_syllabus_versions : "examination_id"
     academic_examination_subjects ||--o{ academic_syllabus_versions : "subject_id"
-    academic_topics ||--o{ academic_syllabus_topics : "topic_id"
+    users ||--o{ academic_syllabus_versions : "created_by"
     academic_syllabus_versions ||--o{ academic_syllabus_topics : "syllabus_id"
+    academic_topics ||--o{ academic_syllabus_topics : "topic_id"
     academic_subtopics ||--o{ academic_syllabus_subtopics : "subtopic_id"
-    academic_subtopics ||--o{ academic_syllabus_subtopics : "topic_id"
     academic_syllabus_topics ||--o{ academic_syllabus_subtopics : "topic_id"
+    academic_subtopics ||--o{ academic_syllabus_subtopics : "topic_id"
     academic_syllabus_topics ||--o{ academic_syllabus_subtopics : "syllabus_id"
     academic_syllabus_versions ||--o{ academic_syllabus_snapshots : "syllabus_id"
     academic_syllabus_snapshots ||--o{ academic_syllabus_snapshot_topics : "syllabus_id"
     academic_syllabus_snapshot_topics ||--o{ academic_syllabus_snapshot_subtopics : "topic_id"
     academic_syllabus_snapshot_topics ||--o{ academic_syllabus_snapshot_subtopics : "syllabus_id"
-    institutions ||--o{ academic_institutions : "marketplace_institution_id"
-    academic_countries ||--o{ academic_institutions : "country_id"
-    academic_institutions ||--o{ academic_units : "institution_id"
-    academic_institutions ||--o{ academic_programme_offerings : "institution_id"
-    academic_units ||--o{ academic_programme_offerings : "institution_id"
-    academic_units ||--o{ academic_programme_offerings : "unit_id"
-    academic_programmes ||--o{ academic_programme_offerings : "programme_id"
-    academic_programme_offerings ||--o{ academic_admission_requirements : "offering_id"
-    users ||--o{ academic_admission_requirements : "reviewed_by"
-    users ||--o{ academic_admission_requirements : "created_by"
-    users ||--o{ academic_admission_requirements : "selected_by"
-    academic_admission_requirements ||--o{ academic_subject_combinations : "requirement_id"
-    users ||--o{ academic_subject_combinations : "reviewed_by"
-    users ||--o{ academic_subject_combinations : "created_by"
-    academic_subjects ||--o{ academic_subject_combination_members : "subject_id"
-    academic_subject_combinations ||--o{ academic_subject_combination_members : "combination_id"
-    academic_subject_combinations ||--o{ academic_combination_snapshots : "combination_id"
-    academic_combination_snapshots ||--o{ academic_combination_snapshot_members : "combination_id"
-    users ||--o{ academic_combination_examinations : "created_by"
-    users ||--o{ academic_combination_examinations : "selected_by"
-    users ||--o{ academic_combination_examinations : "reviewed_by"
-    academic_subject_combinations ||--o{ academic_combination_examinations : "combination_id"
-    academic_examinations ||--o{ academic_combination_examinations : "examination_id"
-    users ||--o{ academic_evidence : "reviewed_by"
-    academic_syllabus_versions ||--o{ academic_evidence : "syllabus_id"
-    academic_admission_requirements ||--o{ academic_evidence : "requirement_id"
-    users ||--o{ academic_evidence : "withdrawn_by"
     users ||--o{ academic_evidence : "created_by"
-    academic_combination_examinations ||--o{ academic_evidence : "combination_examination_id"
-    users ||--o{ academic_admission_rule_sets : "reviewed_by"
-    academic_admission_requirements ||--o{ academic_admission_rule_sets : "requirement_id"
-    users ||--o{ academic_admission_rule_sets : "selected_by"
-    users ||--o{ academic_admission_rule_sets : "created_by"
-    permissions ||--o{ agent_permissions : "permission_code"
-    users ||--o{ agent_permissions : "granted_by"
+    users ||--o{ academic_evidence : "withdrawn_by"
+    academic_syllabus_versions ||--o{ academic_evidence : "syllabus_id"
+    users ||--o{ academic_evidence : "reviewed_by"
     agents ||--o{ agent_permissions : "agent_id"
+    users ||--o{ agent_permissions : "granted_by"
+    permissions ||--o{ agent_permissions : "permission_code"
     agents ||--o{ agent_capabilities : "agent_id"
     users ||--o{ agent_controls : "updated_by"
-    agent_tasks ||--o{ agent_tasks : "parent_id"
+    agents ||--o{ agent_tasks : "agent_id"
+    users ||--o{ agent_tasks : "initiated_by"
     agent_sessions ||--o{ agent_tasks : "session_id"
     agent_contexts ||--o{ agent_tasks : "context_id"
-    agents ||--o{ agent_tasks : "agent_id"
     agent_schedules ||--o{ agent_tasks : "schedule_id"
-    users ||--o{ agent_tasks : "initiated_by"
+    agent_tasks ||--o{ agent_tasks : "parent_id"
     agent_tasks ||--o{ agent_task_steps : "task_id"
     agent_task_steps ||--o{ agent_tool_calls : "step_id"
     agent_tasks ||--o{ agent_tool_calls : "task_id"
-    users ||--o{ agent_approvals : "decided_by"
     agent_tasks ||--o{ agent_approvals : "task_id"
     agent_tool_calls ||--o{ agent_approvals : "tool_call_id"
+    users ||--o{ agent_approvals : "decided_by"
     agent_tasks ||--o{ agent_usage_records : "task_id"
     agents ||--o{ agent_usage_records : "agent_id"
-    users ||--o{ agent_sessions : "user_id"
     agents ||--o{ agent_sessions : "agent_id"
+    users ||--o{ agent_sessions : "user_id"
     agent_sessions ||--o{ agent_contexts : "session_id"
     agent_tasks ||--o{ agent_contexts : "task_id"
     users ||--o{ agent_memories : "owner_user_id"
-    users ||--o{ agent_memories : "created_by"
-    agents ||--o{ agent_memories : "agent_id"
     agent_tasks ||--o{ agent_memories : "source_task_id"
+    agents ||--o{ agent_memories : "agent_id"
+    users ||--o{ agent_memories : "created_by"
     users ||--o{ knowledge_documents : "created_by"
     knowledge_documents ||--o{ knowledge_chunks : "document_id"
+    agent_tasks ||--o{ agent_messages : "to_task_id"
     agents ||--o{ agent_messages : "from_agent_id"
     agent_tasks ||--o{ agent_messages : "from_task_id"
     agents ||--o{ agent_messages : "to_agent_id"
-    agent_tasks ||--o{ agent_messages : "to_task_id"
     agent_tasks ||--o{ agent_schedules : "last_task_id"
     users ||--o{ agent_schedules : "created_by"
     agents ||--o{ agent_schedules : "agent_id"
@@ -118,13 +89,13 @@ erDiagram
     users ||--o{ agent_events : "acknowledged_by"
     agent_tasks ||--o{ agent_events : "task_id"
     users ||--o{ research_sources : "created_by"
+    research_sources ||--o{ research_findings : "source_id"
     agent_tasks ||--o{ research_findings : "found_by_task_id"
     jobs ||--o{ research_findings : "job_id"
-    research_sources ||--o{ research_findings : "source_id"
-    jobs ||--o{ publishing_reviews : "job_id"
     users ||--o{ publishing_reviews : "reviewer_id"
     research_findings ||--o{ publishing_reviews : "finding_id"
     agent_tasks ||--o{ publishing_reviews : "requested_by_task_id"
+    jobs ||--o{ publishing_reviews : "job_id"
     categories ||--o{ categories : "parent_id"
     categories ||--o{ products : "category_id"
     employers ||--o{ products : "employer_id"
@@ -132,28 +103,28 @@ erDiagram
     institutions ||--o{ products : "institution_id"
     users ||--o{ products : "updated_by"
     product_files ||--o{ products : "current_file_id"
+    products ||--o{ product_files : "product_id"
     users ||--o{ product_files : "uploaded_by"
     users ||--o{ product_files : "approved_by"
-    products ||--o{ product_files : "product_id"
-    users ||--o{ rights_records : "submitted_by"
     users ||--o{ rights_records : "reviewed_by"
     products ||--o{ rights_records : "product_id"
+    users ||--o{ rights_records : "submitted_by"
+    users ||--o{ previews : "created_by"
     users ||--o{ previews : "approved_by"
     products ||--o{ previews : "product_id"
-    users ||--o{ previews : "created_by"
     users ||--o{ carts : "user_id"
-    products ||--o{ cart_items : "product_id"
     carts ||--o{ cart_items : "cart_id"
-    categories ||--o{ discounts : "category_id"
+    products ||--o{ cart_items : "product_id"
     users ||--o{ discounts : "created_by"
+    categories ||--o{ discounts : "category_id"
     users ||--o{ discount_redemptions : "user_id"
     orders ||--o{ discount_redemptions : "order_id"
     discounts ||--o{ discount_redemptions : "discount_id"
-    discounts ||--o{ orders : "discount_id"
     users ||--o{ orders : "user_id"
+    discounts ||--o{ orders : "discount_id"
+    products ||--o{ order_items : "product_id"
     product_files ||--o{ order_items : "file_version_id"
     orders ||--o{ order_items : "order_id"
-    products ||--o{ order_items : "product_id"
     employers ||--o{ jobs : "employer_id"
     users ||--o{ jobs : "created_by"
     job_categories ||--o{ jobs : "job_category_id"
@@ -161,20 +132,20 @@ erDiagram
     users ||--o{ pages : "created_by"
     users ||--o{ pages : "updated_by"
     users ||--o{ content_revisions : "changed_by"
+    orders ||--o{ entitlements : "order_id"
     product_files ||--o{ entitlements : "file_version_id"
     users ||--o{ entitlements : "user_id"
     order_items ||--o{ entitlements : "order_item_id"
     products ||--o{ entitlements : "product_id"
-    orders ||--o{ entitlements : "order_id"
-    users ||--o{ download_grants : "user_id"
     entitlements ||--o{ download_grants : "entitlement_id"
-    users ||--o{ download_events : "user_id"
+    users ||--o{ download_grants : "user_id"
     entitlements ||--o{ download_events : "entitlement_id"
+    users ||--o{ download_events : "user_id"
     download_grants ||--o{ download_events : "grant_id"
     users ||--o{ google_identities : "user_id"
-    users ||--o{ user_roles : "user_id"
     users ||--o{ user_roles : "assigned_by"
     roles ||--o{ user_roles : "role_id"
+    users ||--o{ user_roles : "user_id"
     roles ||--o{ role_permissions : "role_id"
     permissions ||--o{ role_permissions : "permission_id"
     users ||--o{ sessions : "user_id"
@@ -190,15 +161,15 @@ erDiagram
     users ||--o{ payments : "user_id"
     orders ||--o{ payments : "order_id"
     users ||--o{ refunds : "approved_by"
-    payments ||--o{ refunds : "payment_id"
     users ||--o{ refunds : "requested_by"
+    payments ||--o{ refunds : "payment_id"
     orders ||--o{ refunds : "order_id"
+    users ||--o{ reconciliation_cases : "resolved_by"
     orders ||--o{ reconciliation_cases : "order_id"
     payments ||--o{ reconciliation_cases : "payment_id"
-    users ||--o{ reconciliation_cases : "resolved_by"
+    users ||--o{ receipts : "user_id"
     orders ||--o{ receipts : "order_id"
     payments ||--o{ receipts : "payment_id"
-    users ||--o{ receipts : "user_id"
     users ||--o{ exam_subscription_plans : "reviewed_by"
     users ||--o{ exam_subscription_plans : "created_by"
     exam_subscription_plans ||--o{ exam_subscription_plan_examinations : "plan_id"
@@ -505,157 +476,13 @@ Constraints: `fk_academic_syllabus_topics_syllabus_id_academic_syllabus_versions
 
 Indexes: `ix_academic_syllabus_topics_topic_syllabus`
 
-### `academic_institutions`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| country_id | CHAR(32) | no | FK → academic_countries.id |
-| marketplace_institution_id | CHAR(32) | yes | FK → institutions.id, unique |
-| code | VARCHAR(40) | no |  |
-| name | VARCHAR(200) | no |  |
-| source_reference | VARCHAR(500) | no |  |
-| status | VARCHAR(16) | no |  |
-| id | CHAR(32) | no | PK |
-| created_at | DATETIME | no |  |
-| updated_at | DATETIME | no |  |
-
-Constraints: `ck_academic_institutions_code_format`, `ck_academic_institutions_name_not_blank`, `ck_academic_institutions_source_not_blank`, `ck_academic_institutions_status_valid`, `fk_academic_institutions_country_id_academic_countries`, `fk_academic_institutions_marketplace_institution_id_institutions`, `uq_academic_institutions_country_id_code`, `uq_academic_institutions_marketplace_institution_id`
-
-### `academic_units`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| institution_id | CHAR(32) | no | FK → academic_institutions.id |
-| code | VARCHAR(40) | no |  |
-| name | VARCHAR(200) | no |  |
-| unit_type | VARCHAR(80) | no |  |
-| source_reference | VARCHAR(500) | no |  |
-| status | VARCHAR(16) | no |  |
-| id | CHAR(32) | no | PK |
-| created_at | DATETIME | no |  |
-| updated_at | DATETIME | no |  |
-
-Constraints: `ck_academic_units_code_format`, `ck_academic_units_name_not_blank`, `ck_academic_units_source_not_blank`, `ck_academic_units_status_valid`, `ck_academic_units_type_not_blank`, `fk_academic_units_institution_id_academic_institutions`, `uq_academic_units_id_institution_id`, `uq_academic_units_institution_id_code`
-
-### `academic_programmes`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| code | VARCHAR(40) | no | unique |
-| name | VARCHAR(200) | no |  |
-| source_reference | VARCHAR(500) | no |  |
-| status | VARCHAR(16) | no |  |
-| id | CHAR(32) | no | PK |
-| created_at | DATETIME | no |  |
-| updated_at | DATETIME | no |  |
-
-Constraints: `ck_academic_programmes_code_format`, `ck_academic_programmes_name_not_blank`, `ck_academic_programmes_source_not_blank`, `ck_academic_programmes_status_valid`, `uq_academic_programmes_code`
-
-### `academic_programme_offerings`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| institution_id | CHAR(32) | no | FK → academic_institutions.id, FK → academic_units.institution_id |
-| programme_id | CHAR(32) | no | FK → academic_programmes.id |
-| unit_id | CHAR(32) | yes | FK → academic_units.id |
-| code | VARCHAR(40) | no |  |
-| name | VARCHAR(200) | no |  |
-| source_reference | VARCHAR(500) | no |  |
-| status | VARCHAR(16) | no |  |
-| id | CHAR(32) | no | PK |
-| created_at | DATETIME | no |  |
-| updated_at | DATETIME | no |  |
-
-Constraints: `ck_academic_programme_offerings_code_format`, `ck_academic_programme_offerings_name_not_blank`, `ck_academic_programme_offerings_source_not_blank`, `ck_academic_programme_offerings_status_valid`, `fk_academic_programme_offerings_institution_id_academic_institutions`, `fk_academic_programme_offerings_programme_id_academic_programmes`, `fk_academic_programme_offerings_unit_id_academic_units`, `uq_academic_programme_offerings_institution_id_code`
-
-Indexes: `ix_academic_programme_offerings_programme_id`
-
-### `academic_admission_requirements`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| offering_id | CHAR(32) | no | FK → academic_programme_offerings.id |
-| cycle | VARCHAR(80) | no |  |
-| entry_route | VARCHAR(80) | no |  |
-| version | VARCHAR(80) | no |  |
-| summary | VARCHAR(4000) | no |  |
-| source_reference | VARCHAR(500) | no |  |
-| rights_reference | VARCHAR(240) | no |  |
-| status | VARCHAR(16) | no |  |
-| created_by | CHAR(32) | no | FK → users.id |
-| reviewed_by | CHAR(32) | yes | FK → users.id |
-| reviewed_at | DATETIME | yes |  |
-| is_selected | BOOLEAN | no |  |
-| selected_by | CHAR(32) | yes | FK → users.id |
-| selected_at | DATETIME | yes |  |
-| id | CHAR(32) | no | PK |
-| created_at | DATETIME | no |  |
-| updated_at | DATETIME | no |  |
-
-Constraints: `ck_academic_admission_requirements_cycle_not_blank`, `ck_academic_admission_requirements_review_valid`, `ck_academic_admission_requirements_rights_not_blank`, `ck_academic_admission_requirements_route_not_blank`, `ck_academic_admission_requirements_selection_valid`, `ck_academic_admission_requirements_source_not_blank`, `ck_academic_admission_requirements_status_valid`, `ck_academic_admission_requirements_summary_not_blank`, `ck_academic_admission_requirements_version_not_blank`, `fk_academic_admission_requirements_created_by_users`, `fk_academic_admission_requirements_offering_id_academic_programme_offerings`, `fk_academic_admission_requirements_reviewed_by_users`, `fk_academic_admission_requirements_selected_by_users`, `uq_admission_requirement_version`
-
-Indexes: `uq_academic_requirement_selected_scope`
-
-### `academic_subject_combinations`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| requirement_id | CHAR(32) | no | FK → academic_admission_requirements.id |
-| code | VARCHAR(40) | no |  |
-| optional_count | INTEGER | no |  |
-| status | VARCHAR(16) | no |  |
-| created_by | CHAR(32) | no | FK → users.id |
-| reviewed_by | CHAR(32) | yes | FK → users.id |
-| reviewed_at | DATETIME | yes |  |
-| id | CHAR(32) | no | PK |
-| created_at | DATETIME | no |  |
-| updated_at | DATETIME | no |  |
-
-Constraints: `ck_academic_subject_combinations_code_format`, `ck_academic_subject_combinations_optional_count_valid`, `ck_academic_subject_combinations_review_valid`, `ck_academic_subject_combinations_status_valid`, `fk_academic_subject_combinations_created_by_users`, `fk_academic_subject_combinations_requirement_id_academic_admission_requirements`, `fk_academic_subject_combinations_reviewed_by_users`, `uq_subject_combination_requirement_code`
-
-### `academic_subject_combination_members`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| combination_id | CHAR(32) | no | PK, FK → academic_subject_combinations.id |
-| subject_id | CHAR(32) | no | PK, FK → academic_subjects.id |
-| role | VARCHAR(16) | no |  |
-
-Constraints: `ck_academic_subject_combination_members_role_valid`, `fk_academic_subject_combination_members_combination_id_academic_subject_combinations`, `fk_academic_subject_combination_members_subject_id_academic_subjects`
-
-Indexes: `ix_subject_combination_members_subject`
-
-### `academic_combination_examinations`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| combination_id | CHAR(32) | no | FK → academic_subject_combinations.id |
-| examination_id | CHAR(32) | no | FK → academic_examinations.id |
-| version | VARCHAR(80) | no |  |
-| source_reference | VARCHAR(500) | no |  |
-| rights_reference | VARCHAR(240) | no |  |
-| status | VARCHAR(16) | no |  |
-| created_by | CHAR(32) | no | FK → users.id |
-| reviewed_by | CHAR(32) | yes | FK → users.id |
-| reviewed_at | DATETIME | yes |  |
-| is_selected | BOOLEAN | no |  |
-| selected_by | CHAR(32) | yes | FK → users.id |
-| selected_at | DATETIME | yes |  |
-| id | CHAR(32) | no | PK |
-| created_at | DATETIME | no |  |
-| updated_at | DATETIME | no |  |
-
-Constraints: `ck_academic_combination_examinations_review_valid`, `ck_academic_combination_examinations_rights_not_blank`, `ck_academic_combination_examinations_selection_valid`, `ck_academic_combination_examinations_source_not_blank`, `ck_academic_combination_examinations_status_valid`, `ck_academic_combination_examinations_version_not_blank`, `fk_academic_combination_examinations_combination_id_academic_subject_combinations`, `fk_academic_combination_examinations_created_by_users`, `fk_academic_combination_examinations_examination_id_academic_examinations`, `fk_academic_combination_examinations_reviewed_by_users`, `fk_academic_combination_examinations_selected_by_users`, `uq_combination_examination_version`
-
-Indexes: `ix_academic_combination_examinations_exam`, `uq_academic_combination_exam_selected_scope`
-
 ### `academic_syllabus_subtopics`
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | syllabus_id | CHAR(32) | no | PK, FK → academic_syllabus_topics.syllabus_id |
 | subtopic_id | CHAR(32) | no | PK, FK → academic_subtopics.id |
-| topic_id | CHAR(32) | no | FK → academic_subtopics.topic_id, FK → academic_syllabus_topics.topic_id |
+| topic_id | CHAR(32) | no | FK → academic_syllabus_topics.topic_id, FK → academic_subtopics.topic_id |
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
@@ -698,36 +525,11 @@ Constraints: `ck_academic_syllabus_snapshot_subtopics_code_not_blank`, `ck_acade
 
 Indexes: `ix_syllabus_snapshot_subtopics_topic`
 
-### `academic_combination_snapshots`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| combination_id | CHAR(32) | no | PK, FK → academic_subject_combinations.id |
-| schema_version | INTEGER | no |  |
-| optional_count | INTEGER | no |  |
-| created_at | DATETIME | no |  |
-
-Constraints: `ck_academic_combination_snapshots_optional_count_valid`, `ck_academic_combination_snapshots_schema_version_valid`, `fk_academic_combination_snapshots_combination_id_academic_subject_combinations`
-
-### `academic_combination_snapshot_members`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| combination_id | CHAR(32) | no | PK, FK → academic_combination_snapshots.combination_id |
-| subject_id | CHAR(32) | no | PK |
-| role | VARCHAR(16) | no |  |
-| code | VARCHAR(40) | no |  |
-| name | VARCHAR(200) | no |  |
-
-Constraints: `ck_academic_combination_snapshot_members_code_not_blank`, `ck_academic_combination_snapshot_members_name_not_blank`, `ck_academic_combination_snapshot_members_role_valid`, `fk_academic_combination_snapshot_members_combination_id_academic_combination_snapshots`
-
 ### `academic_evidence`
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| syllabus_id | CHAR(32) | yes | FK → academic_syllabus_versions.id |
-| requirement_id | CHAR(32) | yes | FK → academic_admission_requirements.id |
-| combination_examination_id | CHAR(32) | yes | FK → academic_combination_examinations.id |
+| syllabus_id | CHAR(32) | no | FK → academic_syllabus_versions.id |
 | permitted_use | VARCHAR(24) | no |  |
 | rights_holder | VARCHAR(200) | no |  |
 | source_reference | VARCHAR(500) | no |  |
@@ -745,32 +547,9 @@ Constraints: `ck_academic_combination_snapshot_members_code_not_blank`, `ck_acad
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
-Constraints: `ck_academic_evidence_evidence_not_blank`, `ck_academic_evidence_holder_not_blank`, `ck_academic_evidence_one_target`, `ck_academic_evidence_review_state_valid`, `ck_academic_evidence_source_not_blank`, `ck_academic_evidence_status_valid`, `ck_academic_evidence_territory_not_blank`, `ck_academic_evidence_use_valid`, `ck_academic_evidence_valid_interval`, `fk_academic_evidence_combination_examination_id_academic_combination_examinations`, `fk_academic_evidence_created_by_users`, `fk_academic_evidence_requirement_id_academic_admission_requirements`, `fk_academic_evidence_reviewed_by_users`, `fk_academic_evidence_syllabus_id_academic_syllabus_versions`, `fk_academic_evidence_withdrawn_by_users`
+Constraints: `ck_academic_evidence_evidence_not_blank`, `ck_academic_evidence_holder_not_blank`, `ck_academic_evidence_review_state_valid`, `ck_academic_evidence_source_not_blank`, `ck_academic_evidence_status_valid`, `ck_academic_evidence_territory_not_blank`, `ck_academic_evidence_use_valid`, `ck_academic_evidence_valid_interval`, `fk_academic_evidence_created_by_users`, `fk_academic_evidence_reviewed_by_users`, `fk_academic_evidence_syllabus_id_academic_syllabus_versions`, `fk_academic_evidence_withdrawn_by_users`
 
-Indexes: `ix_academic_evidence_combination_examination_id`, `ix_academic_evidence_requirement_id`, `ix_academic_evidence_syllabus_id`
-
-### `academic_admission_rule_sets`
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| requirement_id | CHAR(32) | no | FK → academic_admission_requirements.id |
-| version | VARCHAR(80) | no |  |
-| source_reference | VARCHAR(500) | no |  |
-| expression | JSONB | no |  |
-| status | VARCHAR(16) | no |  |
-| created_by | CHAR(32) | no | FK → users.id |
-| reviewed_by | CHAR(32) | yes | FK → users.id |
-| reviewed_at | DATETIME | yes |  |
-| is_selected | BOOLEAN | no |  |
-| selected_by | CHAR(32) | yes | FK → users.id |
-| selected_at | DATETIME | yes |  |
-| id | CHAR(32) | no | PK |
-| created_at | DATETIME | no |  |
-| updated_at | DATETIME | no |  |
-
-Constraints: `ck_academic_admission_rule_sets_expression_object`, `ck_academic_admission_rule_sets_review_valid`, `ck_academic_admission_rule_sets_selection_valid`, `ck_academic_admission_rule_sets_source_not_blank`, `ck_academic_admission_rule_sets_status_valid`, `ck_academic_admission_rule_sets_version_not_blank`, `fk_academic_admission_rule_sets_created_by_users`, `fk_academic_admission_rule_sets_requirement_id_academic_admission_requirements`, `fk_academic_admission_rule_sets_reviewed_by_users`, `fk_academic_admission_rule_sets_selected_by_users`, `uq_admission_rule_set_version`
-
-Indexes: `uq_academic_rule_set_selected_requirement`
+Indexes: `ix_academic_evidence_syllabus_id`
 
 ## Module: agents
 
