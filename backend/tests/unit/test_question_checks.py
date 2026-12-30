@@ -87,3 +87,8 @@ def test_copied_outlines_are_noticed():
                                  '{"answers": [{"id": "1", "choice": "A", "one_correct": "yes", "sure": true}]}'])
 def test_unusable_replies(raw):
     assert checks.parse(raw, checks.AnswersOut) is None
+
+
+def test_bullet_marks_are_removed_but_minus_signs_stay():
+    draft, _ = checks.read_draft({**GOOD, "explanation": "• Subtract 5 from both sides.\n• This leaves\n-3 as the value."})
+    assert draft.explanation == "Subtract 5 from both sides.\nThis leaves\n-3 as the value."

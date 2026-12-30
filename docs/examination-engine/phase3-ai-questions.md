@@ -1,6 +1,6 @@
 # Phase 3: AI question generation and checking
 
-**Status:** built on branch `examination-practice`, awaiting owner approval. Tested with simulated AI only: no real question has been generated and no money spent. Backend only; staff screens come in phase 6.
+**Status:** built on branch `examination-practice`; approved 2026-12-30. A [real trial](phase3-trial.md) worked, but showed that a stronger checking model is needed before any subject is switched on. Backend only; staff screens come in phase 6.
 
 ## Candidates never wait
 
@@ -56,7 +56,7 @@ All under `/admin/question-generation`: `GET coverage`, `GET subjects/{exam}/{su
 
 ## Tests
 
-- 38 generation tests, 33 fixed-check tests and 1 test with eight workers at once pass.
+- 38 generation tests, 34 fixed-check tests and 1 test with eight workers at once pass.
 - 65 existing agent and permission tests pass, as do the question bank, gateway, web research and owner control tests.
 - Migration `0047` goes up, down and up again and matches the models. The database refuses to go back while AI questions exist.
-- Not run: the full suite, which waits until every phase is complete, and any real AI provider.
+- Not run: the full suite, which waits until every phase is complete, and a trial with a stronger checking model.

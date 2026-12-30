@@ -15,7 +15,7 @@ Read first: [repository assessment](phase0-01-repository-reassessment.md) and [o
 | 1.6 | Question sources, licences and validation records, with publication blocked without them | Done |
 | | Phase 1 as a whole: [question bank record](phase1-question-bank.md) | Approved 2026-12-30 |
 | 2 | [Subscriptions](phase2-subscriptions.md): checkout, verified activation, receipts, expiry, renewal, refunds | Approved 2026-12-30 |
-| 3 | [AI questions](phase3-ai-questions.md): syllabus topics, generation, independent checking, automatic publishing, duplicate and coverage checks | Done, awaiting approval |
+| 3 | [AI questions](phase3-ai-questions.md): syllabus topics, generation, independent checking, automatic publishing, duplicate and coverage checks | Approved 2026-12-30 |
 | 4 | Practice engine: the full set chosen at the start, one question at a time, marking, progress, bookmarks, revision, reports | Next |
 | 5 | Performance, concurrency, security and backend acceptance | Not started |
 | 6 | JAMB, WAEC and NECO sections and the practice interface; correct the JAMB page's CBT claim | Not started |
@@ -26,5 +26,5 @@ Read first: [repository assessment](phase0-01-repository-reassessment.md) and [o
 - Confirm that production's database is at migration `0018` or earlier. If it is later, stop: the removal needs its own migration.
 - Check the NECO subject list against the timetable on neco.gov.ng.
 - Run the full test suite once, after phase 7's code is complete.
-- Generate a small real batch, check it by hand and record its cost before switching subjects on widely.
+- Add credit to Anthropic or OpenAI, replace the retired `gpt-5` model name, and repeat the [AI trial](phase3-trial.md) before switching a subject on.
 - Get legal advice on candidates under 18.

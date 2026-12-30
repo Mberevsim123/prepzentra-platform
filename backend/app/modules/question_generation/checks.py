@@ -107,6 +107,7 @@ def read_draft(item: dict) -> tuple[DraftIn | None, str | None]:
     if len(options) != 4 or len({" ".join(o.split()) for o in options}) != 4:
         return None, "needs four different options"
     draft.passage = (draft.passage or "").strip() or None
+    draft.explanation = re.sub(r"^[ \t]*[•*-][ \t]+", "", draft.explanation, flags=re.M)
     if draft.passage and len(draft.passage) > 6_000:
         return None, "passage too long"
     everything = "\n".join([draft.passage or "", draft.stem, *options, draft.explanation])
