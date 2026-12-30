@@ -737,6 +737,68 @@
         "title": "AgentUpdateIn",
         "type": "object"
       },
+      "AnswerIn": {
+        "additionalProperties": false,
+        "properties": {
+          "option": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E"
+            ],
+            "title": "Option",
+            "type": "string"
+          }
+        },
+        "required": [
+          "option"
+        ],
+        "title": "AnswerIn",
+        "type": "object"
+      },
+      "AnswerOut": {
+        "properties": {
+          "chosen_option": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E"
+            ],
+            "title": "Chosen Option",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saved": {
+            "default": true,
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "session_completed": {
+            "title": "Session Completed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "chosen_option",
+          "session_completed",
+          "result"
+        ],
+        "title": "AnswerOut",
+        "type": "object"
+      },
       "ApprovalDecisionIn": {
         "additionalProperties": false,
         "properties": {
@@ -1225,6 +1287,36 @@
           "file"
         ],
         "title": "Body_upload_product_image_api_v1_admin_products__product_id__image_put",
+        "type": "object"
+      },
+      "BookmarkOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "question_id": {
+            "format": "uuid",
+            "title": "Question Id",
+            "type": "string"
+          },
+          "stem": {
+            "title": "Stem",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "topic",
+          "stem",
+          "created_at"
+        ],
+        "title": "BookmarkOut",
         "type": "object"
       },
       "CartItemIn": {
@@ -3297,6 +3389,48 @@
         "title": "ExamAccessOut",
         "type": "object"
       },
+      "ExamOut": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "examination_id": {
+            "format": "uuid",
+            "title": "Examination Id",
+            "type": "string"
+          },
+          "has_access": {
+            "title": "Has Access",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/SubjectOut"
+            },
+            "title": "Subjects",
+            "type": "array"
+          }
+        },
+        "required": [
+          "examination_id",
+          "code",
+          "body",
+          "name",
+          "has_access",
+          "subjects"
+        ],
+        "title": "ExamOut",
+        "type": "object"
+      },
       "ExamOverview": {
         "additionalProperties": false,
         "properties": {
@@ -4242,6 +4376,31 @@
           }
         },
         "title": "InstitutionUpdate",
+        "type": "object"
+      },
+      "ItemStateOut": {
+        "properties": {
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "UNANSWERED",
+              "ANSWERED",
+              "CORRECT",
+              "INCORRECT",
+              "REMOVED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "state"
+        ],
+        "title": "ItemStateOut",
         "type": "object"
       },
       "JobAdminOut": {
@@ -5823,6 +5982,31 @@
         "title": "NotificationOut",
         "type": "object"
       },
+      "OptionOut": {
+        "properties": {
+          "label": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "OptionOut",
+        "type": "object"
+      },
       "OrderAccessIn": {
         "additionalProperties": false,
         "properties": {
@@ -6535,6 +6719,37 @@
         "title": "Page[BodyOut]",
         "type": "object"
       },
+      "Page_BookmarkOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookmarkOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "Page[BookmarkOut]",
+        "type": "object"
+      },
       "Page_CaseOut_": {
         "properties": {
           "items": {
@@ -7221,7 +7436,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/QuestionOut"
+              "$ref": "#/components/schemas/app__modules__question_bank__schemas__QuestionOut"
             },
             "title": "Items",
             "type": "array"
@@ -7341,6 +7556,37 @@
         "title": "Page[RefundOut]",
         "type": "object"
       },
+      "Page_ReportOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "Page[ReportOut]",
+        "type": "object"
+      },
       "Page_ReviewOut_": {
         "properties": {
           "items": {
@@ -7370,37 +7616,6 @@
           "total"
         ],
         "title": "Page[ReviewOut]",
-        "type": "object"
-      },
-      "Page_SessionOut_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/app__modules__agents__schemas__SessionOut"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "page": {
-            "title": "Page",
-            "type": "integer"
-          },
-          "page_size": {
-            "title": "Page Size",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "page",
-          "page_size",
-          "total"
-        ],
-        "title": "Page[SessionOut]",
         "type": "object"
       },
       "Page_SourceOut_": {
@@ -7804,6 +8019,35 @@
           "total"
         ],
         "title": "Page[WebhookEventOut]",
+        "type": "object"
+      },
+      "PaperChoiceOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "paper_id": {
+            "format": "uuid",
+            "title": "Paper Id",
+            "type": "string"
+          },
+          "sitting": {
+            "title": "Sitting",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paper_id",
+          "year",
+          "sitting",
+          "available"
+        ],
+        "title": "PaperChoiceOut",
         "type": "object"
       },
       "PaperIn": {
@@ -9628,6 +9872,62 @@
         "title": "ProfileUpdateIn",
         "type": "object"
       },
+      "ProgressOut": {
+        "properties": {
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressRow"
+            },
+            "title": "Subjects",
+            "type": "array"
+          }
+        },
+        "required": [
+          "subjects"
+        ],
+        "title": "ProgressOut",
+        "type": "object"
+      },
+      "ProgressRow": {
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "correct": {
+            "title": "Correct",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_answered_at": {
+            "format": "date-time",
+            "title": "Last Answered At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "answered",
+          "correct",
+          "percent",
+          "last_answered_at"
+        ],
+        "title": "ProgressRow",
+        "type": "object"
+      },
       "QuestionDetailOut": {
         "properties": {
           "created_at": {
@@ -9874,155 +10174,6 @@
           "content"
         ],
         "title": "QuestionIn",
-        "type": "object"
-      },
-      "QuestionOut": {
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "created_by": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created By"
-          },
-          "created_with": {
-            "enum": [
-              "HUMAN",
-              "AI"
-            ],
-            "title": "Created With",
-            "type": "string"
-          },
-          "examination_id": {
-            "format": "uuid",
-            "title": "Examination Id",
-            "type": "string"
-          },
-          "generation_job_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Generation Job Id"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "origin": {
-            "enum": [
-              "PAST",
-              "PRACTICE"
-            ],
-            "title": "Origin",
-            "type": "string"
-          },
-          "paper_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paper Id"
-          },
-          "paper_number": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paper Number"
-          },
-          "published_version_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Published Version Id"
-          },
-          "source_id": {
-            "format": "uuid",
-            "title": "Source Id",
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "DRAFT",
-              "PUBLISHED",
-              "WITHDRAWN"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "subject_id": {
-            "format": "uuid",
-            "title": "Subject Id",
-            "type": "string"
-          },
-          "subtopic_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subtopic Id"
-          },
-          "topic_id": {
-            "format": "uuid",
-            "title": "Topic Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "examination_id",
-          "subject_id",
-          "topic_id",
-          "subtopic_id",
-          "origin",
-          "created_with",
-          "paper_id",
-          "paper_number",
-          "source_id",
-          "status",
-          "published_version_id",
-          "generation_job_id",
-          "created_by",
-          "created_at"
-        ],
-        "title": "QuestionOut",
         "type": "object"
       },
       "ReceiptOut": {
@@ -10562,30 +10713,189 @@
         "title": "RegisterIn",
         "type": "object"
       },
-      "ResolveIn": {
+      "ReportIn": {
         "additionalProperties": false,
         "properties": {
-          "action": {
-            "enum": [
-              "MARK_RESOLVED",
-              "REFUND_PAYMENT",
-              "RECHECK"
+          "details": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Action",
-            "type": "string"
+            "title": "Details"
           },
-          "note": {
-            "maxLength": 1000,
-            "minLength": 5,
-            "title": "Note",
+          "reason": {
+            "enum": [
+              "WRONG_ANSWER",
+              "WRONG_EXPLANATION",
+              "UNCLEAR",
+              "OFF_SYLLABUS",
+              "OTHER"
+            ],
+            "title": "Reason",
             "type": "string"
           }
         },
         "required": [
-          "action",
-          "note"
+          "reason"
         ],
-        "title": "ResolveIn",
+        "title": "ReportIn",
+        "type": "object"
+      },
+      "ReportOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "question_id": {
+            "format": "uuid",
+            "title": "Question Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "WRONG_ANSWER",
+              "WRONG_EXPLANATION",
+              "UNCLEAR",
+              "OFF_SYLLABUS",
+              "OTHER"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "UPHELD",
+              "DISMISSED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "question_id",
+          "version_id",
+          "reason",
+          "details",
+          "created_at",
+          "resolved_at",
+          "resolution_note"
+        ],
+        "title": "ReportOut",
+        "type": "object"
+      },
+      "ReportReceivedOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "UPHELD",
+              "DISMISSED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "ReportReceivedOut",
+        "type": "object"
+      },
+      "ResultOut": {
+        "properties": {
+          "correct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct"
+          },
+          "correct_option": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E"
+            ],
+            "title": "Correct Option",
+            "type": "string"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "correct",
+          "correct_option",
+          "explanation"
+        ],
+        "title": "ResultOut",
         "type": "object"
       },
       "ReviewOut": {
@@ -11374,6 +11684,227 @@
         "title": "SearchResult",
         "type": "object"
       },
+      "SessionDetailOut": {
+        "properties": {
+          "answered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deadline_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline At"
+          },
+          "examination_id": {
+            "format": "uuid",
+            "title": "Examination Id",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemStateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "marked_out_of": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marked Out Of"
+          },
+          "mode": {
+            "enum": [
+              "LEARNING",
+              "MOCK"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "COMPLETED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "examination_id",
+          "subject_id",
+          "mode",
+          "status",
+          "total",
+          "deadline_at",
+          "created_at",
+          "finished_at",
+          "score",
+          "answered",
+          "marked_out_of",
+          "server_time",
+          "items"
+        ],
+        "title": "SessionDetailOut",
+        "type": "object"
+      },
+      "SessionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "choose_from": {
+            "default": "ALL",
+            "enum": [
+              "ALL",
+              "INCORRECT",
+              "BOOKMARKED"
+            ],
+            "title": "Choose From",
+            "type": "string"
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EASY",
+                  "MEDIUM",
+                  "HARD"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty"
+          },
+          "examination_id": {
+            "format": "uuid",
+            "title": "Examination Id",
+            "type": "string"
+          },
+          "mode": {
+            "default": "LEARNING",
+            "enum": [
+              "LEARNING",
+              "MOCK"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "paper_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Id"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "topic_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Topic Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "examination_id",
+          "subject_id"
+        ],
+        "title": "SessionIn",
+        "type": "object"
+      },
       "SettingIn": {
         "additionalProperties": false,
         "properties": {
@@ -11669,6 +12200,64 @@
           "created_at"
         ],
         "title": "StepOut",
+        "type": "object"
+      },
+      "SubjectChoicesOut": {
+        "properties": {
+          "papers": {
+            "items": {
+              "$ref": "#/components/schemas/PaperChoiceOut"
+            },
+            "title": "Papers",
+            "type": "array"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/TopicChoiceOut"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics",
+          "papers"
+        ],
+        "title": "SubjectChoicesOut",
+        "type": "object"
+      },
+      "SubjectOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "session_size": {
+            "title": "Session Size",
+            "type": "integer"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "name",
+          "session_size",
+          "available",
+          "ready"
+        ],
+        "title": "SubjectOut",
         "type": "object"
       },
       "SubjectSelectionCheckIn": {
@@ -12993,6 +13582,30 @@
         "title": "ToolsIn",
         "type": "object"
       },
+      "TopicChoiceOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "topic_id": {
+            "format": "uuid",
+            "title": "Topic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic_id",
+          "name",
+          "available"
+        ],
+        "title": "TopicChoiceOut",
+        "type": "object"
+      },
       "TopicIn": {
         "additionalProperties": false,
         "properties": {
@@ -13072,6 +13685,22 @@
           }
         },
         "title": "TopicPatch",
+        "type": "object"
+      },
+      "TopicProgressOut": {
+        "properties": {
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressRow"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics"
+        ],
+        "title": "TopicProgressOut",
         "type": "object"
       },
       "UserOut": {
@@ -13748,6 +14377,68 @@
         "title": "WithdrawIn",
         "type": "object"
       },
+      "app__core__schemas__Page_SessionOut___1": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/app__modules__agents__schemas__SessionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "Page[SessionOut]",
+        "type": "object"
+      },
+      "app__core__schemas__Page_SessionOut___2": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/app__modules__practice__schemas__SessionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "Page[SessionOut]",
+        "type": "object"
+      },
       "app__modules__academic__schemas__TopicOut": {
         "properties": {
           "code": {
@@ -14052,6 +14743,311 @@
         "title": "SessionOut",
         "type": "object"
       },
+      "app__modules__payments__schemas__ResolveIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "MARK_RESOLVED",
+              "REFUND_PAYMENT",
+              "RECHECK"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 1000,
+            "minLength": 5,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "note"
+        ],
+        "title": "ResolveIn",
+        "type": "object"
+      },
+      "app__modules__practice__schemas__QuestionOut": {
+        "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "bookmarked": {
+            "title": "Bookmarked",
+            "type": "boolean"
+          },
+          "chosen_option": {
+            "anyOf": [
+              {
+                "enum": [
+                  "A",
+                  "B",
+                  "C",
+                  "D",
+                  "E"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen Option"
+          },
+          "difficulty": {
+            "enum": [
+              "EASY",
+              "MEDIUM",
+              "HARD"
+            ],
+            "title": "Difficulty",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "PAST",
+              "PRACTICE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionOut"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "paper_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Year"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passage"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "question_id": {
+            "format": "uuid",
+            "title": "Question Id",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stem": {
+            "title": "Stem",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "written_with_ai": {
+            "title": "Written With Ai",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "question_id",
+          "position",
+          "total",
+          "kind",
+          "written_with_ai",
+          "paper_year",
+          "topic",
+          "difficulty",
+          "passage",
+          "stem",
+          "options",
+          "chosen_option",
+          "bookmarked",
+          "attribution",
+          "result"
+        ],
+        "title": "QuestionOut",
+        "type": "object"
+      },
+      "app__modules__practice__schemas__ResolveIn": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "UPHELD",
+              "DISMISSED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "note"
+        ],
+        "title": "ResolveIn",
+        "type": "object"
+      },
+      "app__modules__practice__schemas__SessionOut": {
+        "properties": {
+          "answered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deadline_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline At"
+          },
+          "examination_id": {
+            "format": "uuid",
+            "title": "Examination Id",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "marked_out_of": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marked Out Of"
+          },
+          "mode": {
+            "enum": [
+              "LEARNING",
+              "MOCK"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "COMPLETED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "examination_id",
+          "subject_id",
+          "mode",
+          "status",
+          "total",
+          "deadline_at",
+          "created_at",
+          "finished_at",
+          "score",
+          "answered",
+          "marked_out_of"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
       "app__modules__question_bank__schemas__PublishIn": {
         "additionalProperties": false,
         "properties": {
@@ -14065,6 +15061,155 @@
           "version"
         ],
         "title": "PublishIn",
+        "type": "object"
+      },
+      "app__modules__question_bank__schemas__QuestionOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_with": {
+            "enum": [
+              "HUMAN",
+              "AI"
+            ],
+            "title": "Created With",
+            "type": "string"
+          },
+          "examination_id": {
+            "format": "uuid",
+            "title": "Examination Id",
+            "type": "string"
+          },
+          "generation_job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generation Job Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "PAST",
+              "PRACTICE"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "paper_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Id"
+          },
+          "paper_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Number"
+          },
+          "published_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Id"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "WITHDRAWN"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subtopic_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtopic Id"
+          },
+          "topic_id": {
+            "format": "uuid",
+            "title": "Topic Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "examination_id",
+          "subject_id",
+          "topic_id",
+          "subtopic_id",
+          "origin",
+          "created_with",
+          "paper_id",
+          "paper_number",
+          "source_id",
+          "status",
+          "published_version_id",
+          "generation_job_id",
+          "created_by",
+          "created_at"
+        ],
+        "title": "QuestionOut",
         "type": "object"
       },
       "app__modules__question_bank__schemas__SourceIn": {
@@ -18690,7 +19835,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_SessionOut_"
+                  "$ref": "#/components/schemas/app__core__schemas__Page_SessionOut___1"
                 }
               }
             },
@@ -24142,7 +25287,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuestionOut"
+                  "$ref": "#/components/schemas/app__modules__question_bank__schemas__QuestionOut"
                 }
               }
             },
@@ -24238,7 +25383,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuestionOut"
+                  "$ref": "#/components/schemas/app__modules__question_bank__schemas__QuestionOut"
                 }
               }
             },
@@ -24397,7 +25542,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuestionOut"
+                  "$ref": "#/components/schemas/app__modules__question_bank__schemas__QuestionOut"
                 }
               }
             },
@@ -25034,6 +26179,139 @@
         ]
       }
     },
+    "/api/v1/admin/question-reports": {
+      "get": {
+        "description": "Oldest first. The reporter's identity is not shown: it does not help to judge the question.",
+        "operationId": "list_reports_api_v1_admin_question_reports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "OPEN",
+                    "UPHELD",
+                    "DISMISSED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "OPEN",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReportOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Reports",
+        "tags": [
+          "admin: question reports"
+        ]
+      }
+    },
+    "/api/v1/admin/question-reports/{report_id}/resolve": {
+      "post": {
+        "operationId": "resolve_api_v1_admin_question_reports__report_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__modules__practice__schemas__ResolveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve",
+        "tags": [
+          "admin: question reports"
+        ]
+      }
+    },
     "/api/v1/admin/receipts": {
       "get": {
         "operationId": "admin_receipts_api_v1_admin_receipts_get",
@@ -25387,7 +26665,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ResolveIn"
+                "$ref": "#/components/schemas/app__modules__payments__schemas__ResolveIn"
               }
             }
           },
@@ -29328,6 +30606,717 @@
         "summary": "Retry Payment",
         "tags": [
           "payments"
+        ]
+      }
+    },
+    "/api/v1/practice/bookmarks": {
+      "get": {
+        "operationId": "bookmarks_api_v1_practice_bookmarks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "examination_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Examination Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subject Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_BookmarkOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bookmarks",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/bookmarks/{question_id}": {
+      "delete": {
+        "operationId": "remove_bookmark_api_v1_practice_bookmarks__question_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Bookmark",
+        "tags": [
+          "examination practice"
+        ]
+      },
+      "put": {
+        "operationId": "add_bookmark_api_v1_practice_bookmarks__question_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Bookmark",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/examinations": {
+      "get": {
+        "operationId": "examinations_api_v1_practice_examinations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExamOut"
+                  },
+                  "title": "Response Examinations Api V1 Practice Examinations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Examinations",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/examinations/{examination_id}/subjects/{subject_id}": {
+      "get": {
+        "operationId": "choices_api_v1_practice_examinations__examination_id__subjects__subject_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "examination_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Examination Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectChoicesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choices",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/progress/{examination_id}": {
+      "get": {
+        "operationId": "progress_api_v1_practice_progress__examination_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "examination_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Examination Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Progress",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/progress/{examination_id}/{subject_id}": {
+      "get": {
+        "operationId": "topic_progress_api_v1_practice_progress__examination_id___subject_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "examination_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Examination Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Topic Progress",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/questions/{question_id}/reports": {
+      "post": {
+        "operationId": "report_api_v1_practice_questions__question_id__reports_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportReceivedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/sessions": {
+      "get": {
+        "operationId": "history_api_v1_practice_sessions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "examination_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Examination Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ACTIVE",
+                    "COMPLETED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__core__schemas__Page_SessionOut___2"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "History",
+        "tags": [
+          "examination practice"
+        ]
+      },
+      "post": {
+        "operationId": "start_api_v1_practice_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/sessions/{session_id}": {
+      "get": {
+        "operationId": "get_session_api_v1_practice_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Session",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/sessions/{session_id}/finish": {
+      "post": {
+        "operationId": "finish_api_v1_practice_sessions__session_id__finish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finish",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/sessions/{session_id}/questions/{position}": {
+      "get": {
+        "operationId": "get_question_api_v1_practice_sessions__session_id__questions__position__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "position",
+            "required": true,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Position",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__modules__practice__schemas__QuestionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Question",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/sessions/{session_id}/questions/{position}/answer": {
+      "put": {
+        "operationId": "answer_api_v1_practice_sessions__session_id__questions__position__answer_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "position",
+            "required": true,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Position",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer",
+        "tags": [
+          "examination practice"
         ]
       }
     },

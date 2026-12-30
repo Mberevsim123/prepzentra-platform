@@ -16,8 +16,8 @@ Read first: [repository assessment](phase0-01-repository-reassessment.md) and [o
 | | Phase 1 as a whole: [question bank record](phase1-question-bank.md) | Approved 2026-12-30 |
 | 2 | [Subscriptions](phase2-subscriptions.md): checkout, verified activation, receipts, expiry, renewal, refunds | Approved 2026-12-30 |
 | 3 | [AI questions](phase3-ai-questions.md): syllabus topics, generation, independent checking, automatic publishing, duplicate and coverage checks | Approved 2026-12-30 |
-| 4 | Practice engine: the full set chosen at the start, one question at a time, marking, progress, bookmarks, revision, reports | Next |
-| 5 | Performance, concurrency, security and backend acceptance | Not started |
+| 4 | [Practice engine](phase4-practice.md): the full set chosen at the start, one question at a time, marking, timed mocks, progress, bookmarks, revision, reports | Done, awaiting approval |
+| 5 | Performance, concurrency, security and backend acceptance | Next |
 | 6 | JAMB, WAEC and NECO sections and the practice interface; correct the JAMB page's CBT claim | Not started |
 | 7 | End-to-end, regression, load and release checks | Not started |
 

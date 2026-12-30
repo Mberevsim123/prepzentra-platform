@@ -65,7 +65,7 @@ purchases and prepares their downloads automatically. Do not regenerate a waterm
 
 * **Access request:** `GET /admin/users/{id}/data-export` (**step-up**). This is recorded as a staff export.
 * **Erasure request:** `POST /admin/users/{id}/erase` with `{"reason", "support_request_id", "confirm": true}`
-  (**step-up**). This removes personal data from the account, the e-mail delivery log and support tickets in a
+  (**step-up**). This removes personal data from the account, the e-mail delivery log, support tickets and practice history in a
   single transaction, and closes the deletion ticket. Orders, payments, refunds, receipts, consent records and
   the audit trail are retained as statutory records. Staff accounts must lose their staff roles first.
 

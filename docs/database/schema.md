@@ -24,42 +24,42 @@ PostgreSQL 16 · UUID primary keys where applicable · `timestamptz` (UTC) · mo
 
 ```mermaid
 erDiagram
-    academic_examination_bodies ||--o{ academic_body_countries : "body_id"
     academic_countries ||--o{ academic_body_countries : "country_id"
+    academic_examination_bodies ||--o{ academic_body_countries : "body_id"
     academic_examination_bodies ||--o{ academic_examinations : "body_id"
     academic_subjects ||--o{ academic_examination_subjects : "subject_id"
     academic_examinations ||--o{ academic_examination_subjects : "examination_id"
     academic_subjects ||--o{ academic_topics : "subject_id"
     academic_topics ||--o{ academic_subtopics : "topic_id"
-    academic_examination_subjects ||--o{ academic_syllabus_versions : "examination_id"
     academic_examination_subjects ||--o{ academic_syllabus_versions : "subject_id"
     users ||--o{ academic_syllabus_versions : "reviewed_by"
     users ||--o{ academic_syllabus_versions : "created_by"
+    academic_examination_subjects ||--o{ academic_syllabus_versions : "examination_id"
     academic_syllabus_versions ||--o{ academic_syllabus_topics : "syllabus_id"
     academic_topics ||--o{ academic_syllabus_topics : "topic_id"
-    academic_subtopics ||--o{ academic_syllabus_subtopics : "subtopic_id"
-    academic_subtopics ||--o{ academic_syllabus_subtopics : "topic_id"
     academic_syllabus_topics ||--o{ academic_syllabus_subtopics : "topic_id"
     academic_syllabus_topics ||--o{ academic_syllabus_subtopics : "syllabus_id"
+    academic_subtopics ||--o{ academic_syllabus_subtopics : "topic_id"
+    academic_subtopics ||--o{ academic_syllabus_subtopics : "subtopic_id"
     academic_syllabus_versions ||--o{ academic_syllabus_snapshots : "syllabus_id"
     academic_syllabus_snapshots ||--o{ academic_syllabus_snapshot_topics : "syllabus_id"
     academic_syllabus_snapshot_topics ||--o{ academic_syllabus_snapshot_subtopics : "topic_id"
     academic_syllabus_snapshot_topics ||--o{ academic_syllabus_snapshot_subtopics : "syllabus_id"
     academic_syllabus_versions ||--o{ academic_evidence : "syllabus_id"
-    users ||--o{ academic_evidence : "reviewed_by"
-    users ||--o{ academic_evidence : "created_by"
     users ||--o{ academic_evidence : "withdrawn_by"
-    agents ||--o{ agent_permissions : "agent_id"
+    users ||--o{ academic_evidence : "created_by"
+    users ||--o{ academic_evidence : "reviewed_by"
     users ||--o{ agent_permissions : "granted_by"
     permissions ||--o{ agent_permissions : "permission_code"
+    agents ||--o{ agent_permissions : "agent_id"
     agents ||--o{ agent_capabilities : "agent_id"
     users ||--o{ agent_controls : "updated_by"
     agent_sessions ||--o{ agent_tasks : "session_id"
     agent_contexts ||--o{ agent_tasks : "context_id"
-    users ||--o{ agent_tasks : "initiated_by"
-    agents ||--o{ agent_tasks : "agent_id"
-    agent_schedules ||--o{ agent_tasks : "schedule_id"
     agent_tasks ||--o{ agent_tasks : "parent_id"
+    agent_schedules ||--o{ agent_tasks : "schedule_id"
+    agents ||--o{ agent_tasks : "agent_id"
+    users ||--o{ agent_tasks : "initiated_by"
     agent_tasks ||--o{ agent_task_steps : "task_id"
     agent_task_steps ||--o{ agent_tool_calls : "step_id"
     agent_tasks ||--o{ agent_tool_calls : "task_id"
@@ -73,18 +73,18 @@ erDiagram
     agent_tasks ||--o{ agent_contexts : "task_id"
     agent_sessions ||--o{ agent_contexts : "session_id"
     users ||--o{ agent_memories : "created_by"
-    agents ||--o{ agent_memories : "agent_id"
-    agent_tasks ||--o{ agent_memories : "source_task_id"
     users ||--o{ agent_memories : "owner_user_id"
+    agent_tasks ||--o{ agent_memories : "source_task_id"
+    agents ||--o{ agent_memories : "agent_id"
     users ||--o{ knowledge_documents : "created_by"
     knowledge_documents ||--o{ knowledge_chunks : "document_id"
-    agent_tasks ||--o{ agent_messages : "to_task_id"
     agents ||--o{ agent_messages : "from_agent_id"
     agent_tasks ||--o{ agent_messages : "from_task_id"
     agents ||--o{ agent_messages : "to_agent_id"
-    users ||--o{ agent_schedules : "created_by"
-    agents ||--o{ agent_schedules : "agent_id"
+    agent_tasks ||--o{ agent_messages : "to_task_id"
     agent_tasks ||--o{ agent_schedules : "last_task_id"
+    agents ||--o{ agent_schedules : "agent_id"
+    users ||--o{ agent_schedules : "created_by"
     agent_tasks ||--o{ agent_events : "task_id"
     agents ||--o{ agent_events : "agent_id"
     users ||--o{ agent_events : "acknowledged_by"
@@ -92,10 +92,10 @@ erDiagram
     agent_tasks ||--o{ research_findings : "found_by_task_id"
     jobs ||--o{ research_findings : "job_id"
     research_sources ||--o{ research_findings : "source_id"
-    users ||--o{ publishing_reviews : "reviewer_id"
-    agent_tasks ||--o{ publishing_reviews : "requested_by_task_id"
     research_findings ||--o{ publishing_reviews : "finding_id"
+    agent_tasks ||--o{ publishing_reviews : "requested_by_task_id"
     jobs ||--o{ publishing_reviews : "job_id"
+    users ||--o{ publishing_reviews : "reviewer_id"
     categories ||--o{ categories : "parent_id"
     institutions ||--o{ products : "institution_id"
     users ||--o{ products : "updated_by"
@@ -103,18 +103,18 @@ erDiagram
     categories ||--o{ products : "category_id"
     employers ||--o{ products : "employer_id"
     users ||--o{ products : "created_by"
+    products ||--o{ product_files : "product_id"
     users ||--o{ product_files : "uploaded_by"
     users ||--o{ product_files : "approved_by"
-    products ||--o{ product_files : "product_id"
     users ||--o{ rights_records : "submitted_by"
-    users ||--o{ rights_records : "reviewed_by"
     products ||--o{ rights_records : "product_id"
-    users ||--o{ previews : "created_by"
+    users ||--o{ rights_records : "reviewed_by"
     users ||--o{ previews : "approved_by"
     products ||--o{ previews : "product_id"
+    users ||--o{ previews : "created_by"
     users ||--o{ carts : "user_id"
-    products ||--o{ cart_items : "product_id"
     carts ||--o{ cart_items : "cart_id"
+    products ||--o{ cart_items : "product_id"
     users ||--o{ discounts : "created_by"
     categories ||--o{ discounts : "category_id"
     users ||--o{ discount_redemptions : "user_id"
@@ -122,21 +122,21 @@ erDiagram
     discounts ||--o{ discount_redemptions : "discount_id"
     users ||--o{ orders : "user_id"
     discounts ||--o{ orders : "discount_id"
-    orders ||--o{ order_items : "order_id"
-    products ||--o{ order_items : "product_id"
     product_files ||--o{ order_items : "file_version_id"
+    products ||--o{ order_items : "product_id"
+    orders ||--o{ order_items : "order_id"
+    users ||--o{ jobs : "updated_by"
     employers ||--o{ jobs : "employer_id"
     users ||--o{ jobs : "created_by"
     job_categories ||--o{ jobs : "job_category_id"
-    users ||--o{ jobs : "updated_by"
-    users ||--o{ pages : "updated_by"
     users ||--o{ pages : "created_by"
+    users ||--o{ pages : "updated_by"
     users ||--o{ content_revisions : "changed_by"
-    order_items ||--o{ entitlements : "order_item_id"
     products ||--o{ entitlements : "product_id"
     orders ||--o{ entitlements : "order_id"
     product_files ||--o{ entitlements : "file_version_id"
     users ||--o{ entitlements : "user_id"
+    order_items ||--o{ entitlements : "order_item_id"
     users ||--o{ download_grants : "user_id"
     entitlements ||--o{ download_grants : "entitlement_id"
     entitlements ||--o{ download_events : "entitlement_id"
@@ -144,10 +144,10 @@ erDiagram
     download_grants ||--o{ download_events : "grant_id"
     users ||--o{ google_identities : "user_id"
     roles ||--o{ user_roles : "role_id"
-    users ||--o{ user_roles : "user_id"
     users ||--o{ user_roles : "assigned_by"
-    permissions ||--o{ role_permissions : "permission_id"
+    users ||--o{ user_roles : "user_id"
     roles ||--o{ role_permissions : "role_id"
+    permissions ||--o{ role_permissions : "permission_id"
     users ||--o{ sessions : "user_id"
     users ||--o{ verification_tokens : "user_id"
     users ||--o{ reset_tokens : "user_id"
@@ -155,63 +155,77 @@ erDiagram
     users ||--o{ mfa_recovery_codes : "user_id"
     users ||--o{ notifications : "user_id"
     users ||--o{ consent_records : "user_id"
+    orders ||--o{ support_requests : "order_id"
     users ||--o{ support_requests : "assigned_to"
     users ||--o{ support_requests : "user_id"
-    orders ||--o{ support_requests : "order_id"
     users ||--o{ payments : "user_id"
     orders ||--o{ payments : "order_id"
-    users ||--o{ refunds : "requested_by"
     users ||--o{ refunds : "approved_by"
     payments ||--o{ refunds : "payment_id"
     orders ||--o{ refunds : "order_id"
+    users ||--o{ refunds : "requested_by"
     orders ||--o{ reconciliation_cases : "order_id"
     payments ||--o{ reconciliation_cases : "payment_id"
     users ||--o{ reconciliation_cases : "resolved_by"
+    users ||--o{ practice_sessions : "user_id"
+    academic_examination_subjects ||--o{ practice_sessions : "subject_id"
+    academic_examination_subjects ||--o{ practice_sessions : "examination_id"
+    practice_sessions ||--o{ practice_items : "session_id"
+    questions ||--o{ practice_items : "question_id"
+    question_versions ||--o{ practice_items : "question_id"
+    question_versions ||--o{ practice_items : "version_id"
+    questions ||--o{ practice_bookmarks : "question_id"
+    users ||--o{ practice_bookmarks : "user_id"
+    question_versions ||--o{ question_reports : "version_id"
+    questions ||--o{ question_reports : "question_id"
+    users ||--o{ question_reports : "user_id"
+    users ||--o{ question_reports : "resolved_by"
+    question_versions ||--o{ question_reports : "question_id"
     users ||--o{ exam_papers : "created_by"
-    academic_examination_subjects ||--o{ exam_papers : "examination_id"
     academic_examination_subjects ||--o{ exam_papers : "subject_id"
-    users ||--o{ question_sources : "created_by"
+    academic_examination_subjects ||--o{ exam_papers : "examination_id"
     users ||--o{ question_sources : "reviewed_by"
-    users ||--o{ questions : "created_by"
-    academic_topics ||--o{ questions : "subject_id"
-    question_versions ||--o{ questions : "published_version_id"
+    users ||--o{ question_sources : "created_by"
+    question_jobs ||--o{ questions : "generation_job_id"
     question_versions ||--o{ questions : "id"
+    academic_subtopics ||--o{ questions : "subtopic_id"
+    academic_examination_subjects ||--o{ questions : "examination_id"
+    question_validations ||--o{ questions : "published_validation_id"
+    question_sources ||--o{ questions : "source_id"
+    academic_topics ||--o{ questions : "subject_id"
+    users ||--o{ questions : "created_by"
+    academic_subtopics ||--o{ questions : "topic_id"
+    question_versions ||--o{ questions : "published_version_id"
     question_validations ||--o{ questions : "published_version_id"
     exam_papers ||--o{ questions : "paper_id"
     question_validations ||--o{ questions : "published_passed"
-    exam_papers ||--o{ questions : "examination_id"
-    exam_papers ||--o{ questions : "subject_id"
-    academic_examination_subjects ||--o{ questions : "subject_id"
     academic_topics ||--o{ questions : "topic_id"
-    question_jobs ||--o{ questions : "generation_job_id"
-    academic_examination_subjects ||--o{ questions : "examination_id"
-    academic_subtopics ||--o{ questions : "subtopic_id"
-    question_validations ||--o{ questions : "published_validation_id"
-    question_sources ||--o{ questions : "source_id"
-    academic_subtopics ||--o{ questions : "topic_id"
-    questions ||--o{ question_versions : "question_id"
+    exam_papers ||--o{ questions : "examination_id"
+    academic_examination_subjects ||--o{ questions : "subject_id"
+    exam_papers ||--o{ questions : "subject_id"
     users ||--o{ question_versions : "created_by"
+    questions ||--o{ question_versions : "question_id"
     question_versions ||--o{ question_validations : "version_id"
     users ||--o{ question_validations : "validator_id"
     academic_examination_subjects ||--o{ exam_practice_settings : "subject_id"
     users ||--o{ exam_practice_settings : "updated_by"
     academic_examination_subjects ||--o{ exam_practice_settings : "examination_id"
-    users ||--o{ syllabus_references : "created_by"
     academic_examination_subjects ||--o{ syllabus_references : "examination_id"
     academic_examination_subjects ||--o{ syllabus_references : "subject_id"
-    academic_examination_subjects ||--o{ exam_topics : "subject_id"
+    users ||--o{ syllabus_references : "created_by"
     academic_topics ||--o{ exam_topics : "subject_id"
-    syllabus_references ||--o{ exam_topics : "reference_id"
     academic_examination_subjects ||--o{ exam_topics : "examination_id"
+    syllabus_references ||--o{ exam_topics : "reference_id"
     academic_topics ||--o{ exam_topics : "topic_id"
-    syllabus_references ||--o{ question_jobs : "reference_id"
+    academic_examination_subjects ||--o{ exam_topics : "subject_id"
     academic_examination_subjects ||--o{ question_jobs : "subject_id"
+    academic_examination_subjects ||--o{ question_jobs : "examination_id"
     exam_topics ||--o{ question_jobs : "examination_id"
     exam_topics ||--o{ question_jobs : "topic_id"
-    academic_examination_subjects ||--o{ question_jobs : "examination_id"
-    users ||--o{ receipts : "user_id"
+    syllabus_references ||--o{ question_jobs : "reference_id"
     orders ||--o{ receipts : "order_id"
     payments ||--o{ receipts : "payment_id"
+    users ||--o{ receipts : "user_id"
     users ||--o{ exam_subscription_plans : "reviewed_by"
     users ||--o{ exam_subscription_plans : "created_by"
     exam_subscription_plans ||--o{ exam_subscription_plan_examinations : "plan_id"
@@ -219,9 +233,9 @@ erDiagram
     orders ||--o{ exam_subscription_orders : "order_id"
     exam_subscription_plans ||--o{ exam_subscription_orders : "plan_id"
     users ||--o{ exam_subscriptions : "user_id"
+    orders ||--o{ exam_subscriptions : "order_id"
     exam_subscription_plans ||--o{ exam_subscriptions : "plan_id"
     payments ||--o{ exam_subscriptions : "payment_id"
-    orders ||--o{ exam_subscriptions : "order_id"
 ```
 
 ## Module: identity
@@ -532,7 +546,7 @@ Indexes: `ix_academic_syllabus_topics_topic_syllabus`
 |---|---|---|---|
 | syllabus_id | CHAR(32) | no | PK, FK → academic_syllabus_topics.syllabus_id |
 | subtopic_id | CHAR(32) | no | PK, FK → academic_subtopics.id |
-| topic_id | CHAR(32) | no | FK → academic_subtopics.topic_id, FK → academic_syllabus_topics.topic_id |
+| topic_id | CHAR(32) | no | FK → academic_syllabus_topics.topic_id, FK → academic_subtopics.topic_id |
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
@@ -1594,8 +1608,8 @@ Constraints: `ck_question_sources_holder_not_blank`, `ck_question_sources_licenc
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | examination_id | CHAR(32) | no | FK → academic_examination_subjects.examination_id, FK → exam_papers.examination_id |
-| subject_id | CHAR(32) | no | FK → exam_papers.subject_id, FK → academic_topics.subject_id, FK → academic_examination_subjects.subject_id |
-| topic_id | CHAR(32) | no | FK → academic_topics.id, FK → academic_subtopics.topic_id |
+| subject_id | CHAR(32) | no | FK → academic_examination_subjects.subject_id, FK → academic_topics.subject_id, FK → exam_papers.subject_id |
+| topic_id | CHAR(32) | no | FK → academic_subtopics.topic_id, FK → academic_topics.id |
 | subtopic_id | CHAR(32) | yes | FK → academic_subtopics.id |
 | origin | VARCHAR(16) | no |  |
 | created_with | VARCHAR(16) | no |  |
@@ -1603,7 +1617,7 @@ Constraints: `ck_question_sources_holder_not_blank`, `ck_question_sources_licenc
 | paper_number | SMALLINT | yes |  |
 | source_id | CHAR(32) | no | FK → question_sources.id |
 | status | VARCHAR(16) | no |  |
-| published_version_id | CHAR(32) | yes | FK → question_versions.id, FK → question_validations.version_id |
+| published_version_id | CHAR(32) | yes | FK → question_validations.version_id, FK → question_versions.id |
 | published_validation_id | CHAR(32) | yes | FK → question_validations.id |
 | published_passed | BOOLEAN | yes | FK → question_validations.passed |
 | published_fingerprint | VARCHAR(64) | yes |  |
@@ -1708,7 +1722,7 @@ Indexes: `ix_syllabus_references_exam_subject`
 |---|---|---|---|
 | examination_id | CHAR(32) | no | PK, FK → academic_examination_subjects.examination_id |
 | topic_id | CHAR(32) | no | PK, FK → academic_topics.id |
-| subject_id | CHAR(32) | no | FK → academic_examination_subjects.subject_id, FK → academic_topics.subject_id |
+| subject_id | CHAR(32) | no | FK → academic_topics.subject_id, FK → academic_examination_subjects.subject_id |
 | outline | VARCHAR(800) | no |  |
 | reference_id | CHAR(32) | no | FK → syllabus_references.id |
 | status | VARCHAR(16) | no |  |
@@ -1724,7 +1738,7 @@ Indexes: `ix_exam_topics_subject_id`
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | kind | VARCHAR(16) | no |  |
-| examination_id | CHAR(32) | no | FK → exam_topics.examination_id, FK → academic_examination_subjects.examination_id |
+| examination_id | CHAR(32) | no | FK → academic_examination_subjects.examination_id, FK → exam_topics.examination_id |
 | subject_id | CHAR(32) | no | FK → academic_examination_subjects.subject_id |
 | topic_id | CHAR(32) | yes | FK → exam_topics.topic_id |
 | reference_id | CHAR(32) | yes | FK → syllabus_references.id |
@@ -1748,6 +1762,81 @@ Indexes: `ix_exam_topics_subject_id`
 Constraints: `ck_question_jobs_kind_valid`, `ck_question_jobs_requested_valid`, `ck_question_jobs_running_has_lease`, `ck_question_jobs_status_valid`, `fk_question_jobs_examination_id_academic_examination_subjects`, `fk_question_jobs_examination_id_exam_topics`, `fk_question_jobs_reference_id_syllabus_references`
 
 Indexes: `ix_question_jobs_status_created`, `ix_question_jobs_topic_finished`, `uq_question_jobs_active_reference`, `uq_question_jobs_active_topic`
+
+## Module: practice
+
+### `practice_sessions`
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| user_id | CHAR(32) | no | FK → users.id |
+| examination_id | CHAR(32) | no | FK → academic_examination_subjects.examination_id |
+| subject_id | CHAR(32) | no | FK → academic_examination_subjects.subject_id |
+| mode | VARCHAR(16) | no |  |
+| status | VARCHAR(16) | no |  |
+| total | SMALLINT | no |  |
+| deadline_at | DATETIME | yes |  |
+| finished_at | DATETIME | yes |  |
+| score | SMALLINT | yes |  |
+| answered | SMALLINT | yes |  |
+| marked_out_of | SMALLINT | yes |  |
+| id | CHAR(32) | no | PK |
+| created_at | DATETIME | no |  |
+| updated_at | DATETIME | no |  |
+
+Constraints: `ck_practice_sessions_mock_has_deadline`, `ck_practice_sessions_mode_valid`, `ck_practice_sessions_result_valid`, `ck_practice_sessions_status_valid`, `ck_practice_sessions_total_valid`, `fk_practice_sessions_examination_id_academic_examination_subjects`, `fk_practice_sessions_user_id_users`
+
+Indexes: `ix_practice_sessions_user_created`, `uq_practice_sessions_active`
+
+### `practice_items`
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| session_id | CHAR(32) | no | PK, FK → practice_sessions.id |
+| position | SMALLINT | no | PK |
+| question_id | CHAR(32) | no | FK → questions.id, FK → question_versions.question_id |
+| version_id | CHAR(32) | no | FK → question_versions.id |
+| option_order | VARCHAR(5) | no |  |
+| chosen_option | VARCHAR(1) | yes |  |
+| is_correct | BOOLEAN | yes |  |
+| answered_at | DATETIME | yes |  |
+
+Constraints: `ck_practice_items_answer_valid`, `ck_practice_items_chosen_option_valid`, `ck_practice_items_option_order_valid`, `fk_practice_items_question_id_questions`, `fk_practice_items_session_id_practice_sessions`, `fk_practice_items_version_id_question_versions`, `uq_practice_items_session_id_question_id`
+
+Indexes: `ix_practice_items_question_id`
+
+### `practice_bookmarks`
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| user_id | CHAR(32) | no | PK, FK → users.id |
+| question_id | CHAR(32) | no | PK, FK → questions.id |
+| created_at | DATETIME | no |  |
+
+Constraints: `fk_practice_bookmarks_question_id_questions`, `fk_practice_bookmarks_user_id_users`
+
+Indexes: `ix_practice_bookmarks_question_id`
+
+### `question_reports`
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| question_id | CHAR(32) | no | FK → question_versions.question_id, FK → questions.id |
+| version_id | CHAR(32) | no | FK → question_versions.id |
+| user_id | CHAR(32) | yes | FK → users.id |
+| reason | VARCHAR(24) | no |  |
+| details | VARCHAR(1000) | yes |  |
+| status | VARCHAR(16) | no |  |
+| resolved_by | CHAR(32) | yes | FK → users.id |
+| resolved_at | DATETIME | yes |  |
+| resolution_note | VARCHAR(500) | yes |  |
+| id | CHAR(32) | no | PK |
+| created_at | DATETIME | no |  |
+| updated_at | DATETIME | no |  |
+
+Constraints: `ck_question_reports_reason_valid`, `ck_question_reports_resolution_valid`, `ck_question_reports_status_valid`, `fk_question_reports_question_id_questions`, `fk_question_reports_resolved_by_users`, `fk_question_reports_user_id_users`, `fk_question_reports_version_id_question_versions`
+
+Indexes: `ix_question_reports_question_id`, `ix_question_reports_status_created`, `uq_question_reports_open`
 
 ## Module: receipts
 

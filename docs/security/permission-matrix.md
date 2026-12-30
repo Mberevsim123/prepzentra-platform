@@ -53,6 +53,7 @@ Deny by default. Privileged permissions require an MFA-verified session, subject
 | `agents.run` | Start agent tasks and view own tasks |  | ✓ | ✓ |  |  | ✓ |  | ✓ |
 | `agents.approve` | Approve or reject agent actions awaiting human approval |  |  | ✓ |  |  | ✓ |  | ✓ |
 | `agents.manage` | Activate agents and operate the agent kill switch |  |  |  |  |  | ✓ |  | ✓ |
+| `practice.use` | Practise examination questions with a subscription | ✓ |  |  |  |  |  |  | ✓ |
 | `assistant.use` | Ask the PrepZentra assistant about own orders and the catalogue | ✓ |  |  |  |  |  |  | ✓ |
 
 Every staff member also holds the `customer` role for their own purchases.

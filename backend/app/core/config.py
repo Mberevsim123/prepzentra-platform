@@ -241,6 +241,9 @@ class Settings(BaseSettings):
     QUESTION_JOB_MAX_ATTEMPTS: int = 3
     QUESTION_AI_MAX_OUTPUT_TOKENS: int = 8000
 
+    # Candidate practice
+    PRACTICE_DAILY_QUESTIONS: int = 600            # questions given to one candidate in 24 hours (stops bulk copying)
+    PRACTICE_MOCK_SECONDS_PER_QUESTION: int = 60
     # Customer assistant: the only agent customers may talk to
     AGENT_CUSTOMER_AGENT: str = "support"
     # Web research (SSRF-safe fetch; docs/agents.md §9)

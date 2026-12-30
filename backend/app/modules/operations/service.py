@@ -133,6 +133,7 @@ async def data_export(db: AsyncSession, user_id: uuid.UUID, actor_id: uuid.UUID 
     from app.modules.fulfilment import service as fulfilment
     from app.modules.identity import service as identity
     from app.modules.payments import service as payments
+    from app.modules.practice import service as practice
     from app.modules.receipts import service as receipts
     from app.modules.subscriptions import access as subscriptions
 
@@ -152,6 +153,7 @@ async def data_export(db: AsyncSession, user_id: uuid.UUID, actor_id: uuid.UUID 
                               "used_count", "download_limit", "created_at"),
         "exam_subscriptions": _rows(await subscriptions.subscriptions_for_export(db, user_id), "id", "plan_id", "status",
                                     "starts_at", "ends_at", "created_at"),
+        "exam_practice": await practice.export_for(db, user_id),
         "consents": _rows(await ConsentRepository(db).history(user_id), "purpose", "granted", "policy_version",
                           "created_at"),
         "support_requests": _rows(await SupportRepository(db).recent_for_user(user_id, limit=1000), "id", "category",
@@ -184,9 +186,11 @@ async def erase_account(db: AsyncSession, actor: Any, user_id: uuid.UUID, reason
     free text. Orders, payments, receipts and their buyer snapshots are retained as statutory financial records."""
     from app.modules.identity import service as identity
     from app.modules.notifications import service as notifications
+    from app.modules.practice import service as practice
 
     await identity.anonymise_user(db, actor, user_id, reason)
     erased = {"notifications": await notifications.erase_user(db, user_id),
+              "practice_sessions": await practice.erase_user(db, user_id),
               "support_requests": await SupportRepository(db).erase_for_user(user_id)}
     if support_request_id is not None:
         req = await SupportRepository(db).get_for_update(support_request_id)
