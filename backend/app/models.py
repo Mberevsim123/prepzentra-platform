@@ -12,5 +12,6 @@ from app.modules.identity.models import *  # noqa: F401,F403
 from app.modules.notifications.models import *  # noqa: F401,F403
 from app.modules.operations.models import *  # noqa: F401,F403
 from app.modules.payments.models import *  # noqa: F401,F403
+from app.modules.question_bank.models import *  # noqa: F401,F403
 from app.modules.receipts.models import *  # noqa: F401,F403
 from app.modules.subscriptions.models import *  # noqa: F401,F403

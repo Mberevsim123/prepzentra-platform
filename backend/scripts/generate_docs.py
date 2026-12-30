@@ -29,6 +29,7 @@ OWNERS = {
     "commerce": ["carts", "cart_items", "orders", "order_items", "discounts", "discount_redemptions"],
     "payments": ["payments", "refunds", "financial_idempotency", "webhook_events", "reconciliation_cases"],
     "subscriptions": ["exam_subscription_plans", "exam_subscription_plan_examinations"],
+    "question bank": ["exam_papers", "question_sources", "questions", "question_versions", "question_validations"],
     "receipts": ["receipts"],
     "fulfilment": ["entitlements", "download_grants", "download_events"],
     "notifications": ["notifications"],

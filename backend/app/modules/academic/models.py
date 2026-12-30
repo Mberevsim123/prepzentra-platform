@@ -99,6 +99,7 @@ class ExaminationSubject(Timestamps, Base):
     __tablename__ = "academic_examination_subjects"
     __table_args__ = (
         CheckConstraint(check_in("status", ("ACTIVE", "ARCHIVED")), name="status_valid"),
+        CheckConstraint("length(trim(display_name)) > 0", name="display_name_not_blank"),
         Index("ix_academic_examination_subjects_subject_exam", "subject_id", "examination_id"),
     )
 
@@ -108,6 +109,7 @@ class ExaminationSubject(Timestamps, Base):
     subject_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("academic_subjects.id", ondelete="RESTRICT"), primary_key=True
     )
+    display_name: Mapped[str | None] = mapped_column(String(200))  # this exam's own name, e.g. "Use of English"
     status: Mapped[str] = mapped_column(String(16), default="ACTIVE", nullable=False)
 
 
@@ -115,6 +117,7 @@ class Topic(UUIDPk, Timestamps, Base):
     __tablename__ = "academic_topics"
     __table_args__ = (
         UniqueConstraint("subject_id", "code"),
+        UniqueConstraint("id", "subject_id"),
         CheckConstraint("code ~ '^[A-Z0-9]+(-[A-Z0-9]+)*$'", name="code_format"),
         CheckConstraint("length(trim(name)) > 0", name="name_not_blank"),
         CheckConstraint(check_in("status", ("ACTIVE", "ARCHIVED")), name="status_valid"),

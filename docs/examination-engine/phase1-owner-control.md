@@ -1,6 +1,6 @@
 # Task 1.2: owner control
 
-**Status:** done on branch `examination-practice`, to be approved with the rest of phase 1.
+**Status:** done on branch `examination-practice`, reported with [phase 1](phase1-question-bank.md).
 
 ## Problem and solution
 

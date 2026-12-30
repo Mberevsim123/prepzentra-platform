@@ -34,6 +34,7 @@ def api_routers() -> list[APIRouter]:
     from app.modules.payments.router import admin_router as finance_admin
     from app.modules.payments.router import router as payments_router
     from app.modules.payments.router import webhook_router
+    from app.modules.question_bank.router import admin_router as question_bank_admin
     from app.modules.receipts.router import admin_router as receipts_admin
     from app.modules.receipts.router import router as receipts_router
     from app.modules.search.router import router as search_router
@@ -43,4 +44,5 @@ def api_routers() -> list[APIRouter]:
         commerce_router, payments_router, receipts_router, fulfilment_router, webhook_router, email_webhook_router,
         admin_router, catalogue_admin, content_admin, finance_admin, fulfilment_admin, receipts_admin,
         notifications_admin, ai_admin, agents_admin, assistant_router, academic_router, academic_admin, subscription_admin,
+        question_bank_admin,
     ]

@@ -12,6 +12,9 @@ Deny by default. Privileged permissions require an MFA-verified session, subject
 | `academic.evidence.read` | View academic source and rights evidence references |  |  | ✓ |  |  | ✓ |  | ✓ |
 | `academic.evidence.submit` | Submit academic source and rights evidence for review |  |  | ✓ |  |  |  |  | ✓ |
 | `academic.evidence.review` | Attest and withdraw academic source and rights evidence |  |  |  |  |  | ✓ |  | ✓ |
+| `questions.read` | View the question bank, including answers |  | ✓ | ✓ |  |  |  |  | ✓ |
+| `questions.write` | Add papers, sources, questions and new question versions |  | ✓ | ✓ |  |  |  |  | ✓ |
+| `questions.review` | Approve sources, check answers, publish and withdraw questions |  |  | ✓ |  |  |  |  | ✓ |
 | `jobs.create` | Create and edit draft recruitment posts |  | ✓ | ✓ |  |  |  |  | ✓ |
 | `jobs.publish` | Publish, schedule and archive recruitment posts |  |  | ✓ |  |  |  |  | ✓ |
 | `pages.manage` | Create and edit pages |  | ✓ | ✓ |  |  |  |  | ✓ |

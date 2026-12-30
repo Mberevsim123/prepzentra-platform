@@ -1,6 +1,6 @@
 """Operational CLI: `python -m app.cli <command>`.
 
-  seed                         Upsert roles and permissions (idempotent; run on every deploy after migrations)
+  seed                         Upsert roles, permissions, agents, examinations and subjects (idempotent; run on every deploy after migrations)
   create-user EMAIL ROLE...    Create a verified staff/customer account; password read from PZ_NEW_PASSWORD or prompt
   drain-outbox                 Process all due outbox events once
   reconcile                    Run payment reconciliation once
@@ -24,6 +24,7 @@ from app.core.security import password_problems
 
 
 async def _seed() -> None:
+    from app.modules.academic.exam_setup import seed_examinations
     from app.modules.agents.service import seed_agents
     from app.modules.identity.seed import seed_rbac
 
@@ -31,9 +32,10 @@ async def _seed() -> None:
         async with engine.begin() as conn:
             await conn.run_sync(seed_rbac)  # seed_rbac is synchronous: it is shared with the Alembic migrations
             await conn.run_sync(seed_agents)
+            await conn.run_sync(seed_examinations)
     finally:
         await engine.dispose()
-    print("roles, permissions and agents seeded")
+    print("roles, permissions, agents and examinations seeded")
 
 
 def _create_user(args: list[str]) -> None:

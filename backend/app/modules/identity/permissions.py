@@ -12,6 +12,9 @@ PERMISSIONS: dict[str, str] = {
     "academic.evidence.read": "View academic source and rights evidence references",
     "academic.evidence.submit": "Submit academic source and rights evidence for review",
     "academic.evidence.review": "Attest and withdraw academic source and rights evidence",
+    "questions.read": "View the question bank, including answers",
+    "questions.write": "Add papers, sources, questions and new question versions",
+    "questions.review": "Approve sources, check answers, publish and withdraw questions",
     # content
     "jobs.create": "Create and edit draft recruitment posts",
     "jobs.publish": "Publish, schedule and archive recruitment posts",
@@ -80,7 +83,7 @@ ROLES: dict[str, dict] = {
         "description": "Create and edit draft content",
         "privileged": True,
         "permissions": ["admin.access", "products.read", "products.create", "products.update", "jobs.create",
-                        "pages.manage", "agents.run"],
+                        "pages.manage", "agents.run", "questions.read", "questions.write"],
     },
     "publisher": {
         "description": "Approve and publish content",
@@ -88,6 +91,7 @@ ROLES: dict[str, dict] = {
         "permissions": [
             "admin.access", "products.read", "products.update", "products.publish", "jobs.create", "jobs.publish",
             "pages.manage", "pages.publish", "catalogue.manage", "academic.evidence.read", "academic.evidence.submit", "agents.run", "agents.approve",
+            "questions.read", "questions.write", "questions.review",
         ],
     },
     "finance_officer": {

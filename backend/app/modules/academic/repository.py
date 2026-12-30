@@ -427,7 +427,20 @@ class AcademicRepository:
                     )
                 )
             )
-        return await paginate(db, stmt.order_by(Subject.name, Subject.id), params)
+        page = await paginate(db, stmt.order_by(Subject.name, Subject.id), params)
+        if active_only and examination_id is not None:
+            links = await db.execute(
+                select(ExaminationSubject.subject_id, ExaminationSubject.display_name).where(
+                    ExaminationSubject.examination_id == examination_id,
+                    ExaminationSubject.display_name.is_not(None),
+                )
+            )
+            names = {row.subject_id: row.display_name for row in links}
+            page["items"] = [
+                {"id": s.id, "code": s.code, "name": names.get(s.id, s.name), "status": s.status}
+                for s in page["items"]
+            ]
+        return page
 
     async def examination_subjects(
         self, db: AsyncSession, params: PageParams, examination_id: uuid.UUID
