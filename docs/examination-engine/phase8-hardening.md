@@ -14,7 +14,7 @@ Real calls to Paystack with the test key, no real money:
 | Successful card | Access to that examination only, with a receipt |
 | The same confirmation again | No second period |
 | Customer never comes back to the site | Found by reconciliation; an early renewal adds a second period |
-| Refund | Accepted by Paystack. It stayed "processing" on their side, so access was correctly kept. The end of a refund is proven only against the simulated Paystack |
+| Refund of one of two paid periods | Access was kept while Paystack was processing. When Paystack finished, the server recorded it by itself and ended one period; the other stayed active |
 
 Charges were made through Paystack's API with its test cards. Typing a card on Paystack's page was not automated, because the page blocks automated browsers. The owner should do that once by hand.
 
