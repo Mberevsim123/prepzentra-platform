@@ -2,6 +2,7 @@
 
 A question is published only when its newest version has passed an answer check made by someone other than its author,
 and its source is approved and in date. The super admin may do each step on their own work, but no step is skipped.
+AI questions follow the same rules: another AI provider checks them, then `publish` runs with no staff actor.
 """
 
 from __future__ import annotations
@@ -231,7 +232,8 @@ async def validate_version(
     return record
 
 
-async def publish(db: AsyncSession, question_id: uuid.UUID, number: int, actor_id: uuid.UUID) -> Question:
+async def publish(db: AsyncSession, question_id: uuid.UUID, number: int, actor_id: uuid.UUID | None) -> Question:
+    """`actor_id` is None only for the background job, which publishes questions that passed the AI check."""
     unlocked = await repo.get_question(db, question_id)
     if unlocked is None:
         raise NotFound("Question not found.")

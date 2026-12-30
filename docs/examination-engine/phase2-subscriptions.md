@@ -1,6 +1,6 @@
 # Phase 2: subscriptions
 
-**Status:** built on branch `examination-practice`, awaiting owner approval. Backend only; candidate and staff screens come in phase 6.
+**Status:** built on branch `examination-practice`; approved 2026-12-30. Backend only; candidate and staff screens come in phase 6.
 
 ## How a candidate subscribes
 

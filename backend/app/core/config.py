@@ -231,12 +231,23 @@ class Settings(BaseSettings):
     # Alerts
     AGENT_ALERT_MIN_TASKS: int = 3                 # failure-rate alerts need at least this many tasks in the hour
     AGENT_ALERT_FAILURE_RATE: float = 0.5
+
+    # Exam question generation (docs/examination-engine/phase3-ai-questions.md). It counts towards the daily limit
+    # above and stops earlier, so the other agents can still work.
+    QUESTION_AI_DAILY_BUDGET_USD: float = 4.0
+    QUESTION_BATCH_SIZE: int = 5              # questions per job
+    QUESTION_JOB_CONCURRENCY: int = 2         # jobs running at once, all workers together
+    QUESTION_JOB_QUEUE_LIMIT: int = 10
+    QUESTION_JOB_MAX_ATTEMPTS: int = 3
+    QUESTION_AI_MAX_OUTPUT_TOKENS: int = 8000
+
     # Customer assistant: the only agent customers may talk to
     AGENT_CUSTOMER_AGENT: str = "support"
     # Web research (SSRF-safe fetch; docs/agents.md §9)
     WEB_USER_AGENT: str = "PrepZentraResearchBot/1.0 (+https://prepzentra.com/bot)"
     WEB_FETCH_TIMEOUT_SECONDS: float = 10.0
     WEB_FETCH_MAX_BYTES: int = 2_000_000
+    WEB_FETCH_MAX_PDF_BYTES: int = 15_000_000
     WEB_FETCH_MAX_REDIRECTS: int = 3
     WEB_DOMAIN_MIN_INTERVAL_SECONDS: float = 5.0   # politeness per domain
     WEB_BLOCKED_DOMAINS: list[str] = []

@@ -160,17 +160,23 @@ class VersionOut(ResponseModel):
     correct_option: OptionLabel
     explanation: str
     difficulty: str
-    created_by: uuid.UUID
+    created_by: uuid.UUID | None
+    ai_provider: str | None
+    ai_model: str | None
     created_at: datetime
 
 
 class ValidationOut(ResponseModel):
     id: uuid.UUID
     version_id: uuid.UUID
-    validator_id: uuid.UUID
-    chosen_option: OptionLabel
+    method: Literal["HUMAN", "AI"]
+    validator_id: uuid.UUID | None
+    ai_provider: str | None
+    ai_model: str | None
+    chosen_option: OptionLabel | None
     single_answer: bool
     explanation_correct: bool
+    quality_ok: bool | None
     passed: bool
     owner_validated: bool
     notes: str | None
@@ -190,7 +196,8 @@ class QuestionOut(ResponseModel):
     source_id: uuid.UUID
     status: QuestionStatus
     published_version_id: uuid.UUID | None
-    created_by: uuid.UUID
+    generation_job_id: uuid.UUID | None
+    created_by: uuid.UUID | None
     created_at: datetime
 
 

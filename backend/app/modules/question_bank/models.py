@@ -140,6 +140,11 @@ class Question(UUIDPk, Timestamps, Base):
             "(origin = 'PRACTICE' AND paper_id IS NULL AND paper_number IS NULL)",
             name="origin_consistent",
         ),
+        CheckConstraint(
+            "(created_with = 'AI' AND generation_job_id IS NOT NULL AND created_by IS NULL) OR "
+            "(created_with = 'HUMAN' AND generation_job_id IS NULL AND created_by IS NOT NULL)",
+            name="author_valid",
+        ),
         CheckConstraint("paper_number BETWEEN 1 AND 500", name="paper_number_valid"),
         CheckConstraint(check_in("status", ("DRAFT", "PUBLISHED", "WITHDRAWN")), name="status_valid"),
         CheckConstraint(
@@ -151,6 +156,7 @@ class Question(UUIDPk, Timestamps, Base):
         ),
         Index("ix_questions_selection", "examination_id", "subject_id", "topic_id", "status"),
         Index("ix_questions_source_id", "source_id"),
+        Index("ix_questions_generation_job_id", "generation_job_id"),
         # Real papers do repeat questions between years; practice questions must not.
         Index(
             "uq_questions_practice_fingerprint",
@@ -178,7 +184,8 @@ class Question(UUIDPk, Timestamps, Base):
     published_validation_id: Mapped[uuid.UUID | None] = mapped_column()
     published_passed: Mapped[bool | None] = mapped_column(Boolean)
     published_fingerprint: Mapped[str | None] = mapped_column(String(64))
-    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    generation_job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("question_jobs.id", ondelete="RESTRICT"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))  # empty for AI
 
 
 _PAIRS = [(a, b) for i, a in enumerate("abcde") for b in "abcde"[i + 1 :]]
@@ -203,6 +210,10 @@ class QuestionVersion(UUIDPk, Base):
             "correct_option IN ('A', 'B', 'C', 'D') OR (correct_option = 'E' AND option_e IS NOT NULL)",
             name="correct_option_valid",
         ),
+        CheckConstraint(
+            "(created_by IS NULL) = (ai_provider IS NOT NULL) AND (ai_provider IS NULL) = (ai_model IS NULL)",
+            name="author_valid",
+        ),
         CheckConstraint(check_in("difficulty", ("EASY", "MEDIUM", "HARD")), name="difficulty_valid"),
     )
 
@@ -219,7 +230,9 @@ class QuestionVersion(UUIDPk, Base):
     explanation: Mapped[str] = mapped_column(Text, nullable=False)
     difficulty: Mapped[str] = mapped_column(String(16), nullable=False)
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
-    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    ai_provider: Mapped[str | None] = mapped_column(String(32))
+    ai_model: Mapped[str | None] = mapped_column(String(80))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))  # empty for AI
     created_at: Mapped[datetime] = mapped_column(default=utcnow, nullable=False)
 
 
@@ -230,17 +243,32 @@ class QuestionValidation(UUIDPk, Base):
     __table_args__ = (
         UniqueConstraint("id", "version_id", "passed"),
         CheckConstraint("chosen_option IN ('A', 'B', 'C', 'D', 'E')", name="chosen_option_valid"),
-        CheckConstraint("NOT passed OR (single_answer AND explanation_correct)", name="passed_consistent"),
+        CheckConstraint(
+            "NOT passed OR (chosen_option IS NOT NULL AND single_answer AND explanation_correct "
+            "AND quality_ok IS NOT FALSE)",
+            name="passed_consistent",
+        ),
+        CheckConstraint(
+            "(method = 'HUMAN' AND validator_id IS NOT NULL AND chosen_option IS NOT NULL "
+            "AND ai_provider IS NULL AND ai_model IS NULL AND quality_ok IS NULL) OR "
+            "(method = 'AI' AND validator_id IS NULL AND ai_provider IS NOT NULL AND ai_model IS NOT NULL "
+            "AND quality_ok IS NOT NULL AND NOT owner_validated)",
+            name="method_valid",
+        ),
         Index("ix_question_validations_version_created", "version_id", "created_at"),
     )
 
     version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("question_versions.id", ondelete="RESTRICT"), nullable=False
     )
-    validator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
-    chosen_option: Mapped[str] = mapped_column(String(1), nullable=False)
+    method: Mapped[str] = mapped_column(String(16), default="HUMAN", server_default=text("'HUMAN'"), nullable=False)
+    validator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    ai_provider: Mapped[str | None] = mapped_column(String(32))  # never the provider that wrote the question
+    ai_model: Mapped[str | None] = mapped_column(String(80))
+    chosen_option: Mapped[str | None] = mapped_column(String(1))  # an AI check may find no correct option
     single_answer: Mapped[bool] = mapped_column(Boolean, nullable=False)
     explanation_correct: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    quality_ok: Mapped[bool | None] = mapped_column(Boolean)  # AI checks: on topic, clear, exam standard, not repeated
     passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
     owner_validated: Mapped[bool] = mapped_column(Boolean, nullable=False)  # super admin checked their own question
     notes: Mapped[str | None] = mapped_column(String(1000))

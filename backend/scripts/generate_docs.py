@@ -31,6 +31,7 @@ OWNERS = {
     "subscriptions": ["exam_subscription_plans", "exam_subscription_plan_examinations",
                       "exam_subscription_orders", "exam_subscriptions"],
     "question bank": ["exam_papers", "question_sources", "questions", "question_versions", "question_validations"],
+    "question generation": ["exam_practice_settings", "syllabus_references", "exam_topics", "question_jobs"],
     "receipts": ["receipts"],
     "fulfilment": ["entitlements", "download_grants", "download_events"],
     "notifications": ["notifications"],

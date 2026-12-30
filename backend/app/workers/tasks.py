@@ -107,6 +107,12 @@ async def purge_agent_data() -> dict[str, int]:
     return await purge()
 
 
+async def run_question_jobs() -> int:
+    from app.modules.question_generation.pipeline import run_jobs
+
+    return await run_jobs()
+
+
 async def monitor_research_sources() -> dict[str, int]:
     from app.modules.agents.research import monitor_sources
 
@@ -142,6 +148,7 @@ SCHEDULE: dict[str, tuple[float, Job]] = {
     "agents-run": (3.0, run_agent_tasks),          # no-op unless AGENTS_ENABLED and the kill switch is released
     "agents-maintain": (60.0, maintain_agent_tasks),
     "agents-schedules": (60.0, run_agent_schedules),
+    "question-jobs": (15.0, run_question_jobs),    # exam questions, made ahead of time; same switches as agents
     "agents-purge": (86400.0, purge_agent_data),
     "research-monitor": (1800.0, monitor_research_sources),   # deterministic source checks (no AI)
     "research-expire": (3600.0, expire_research_findings),

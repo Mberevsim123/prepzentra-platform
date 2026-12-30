@@ -145,3 +145,23 @@ def seed_examinations(conn: Connection) -> None:
                 ),
                 {"label": names.get(code), "body_id": body_id, "exam": exam, "subject": code},
             )
+        _seed_practice_settings(conn, body, exam)
+
+
+def _seed_practice_settings(conn: Connection, body: str, exam: str) -> None:
+    """Questions per practice session. JAMB sets 60 in Use of English and 40 elsewhere. The WAEC and NECO numbers are
+    our starting values, not official ones. Generation starts switched off, and staff changes are never overwritten."""
+    conn.execute(
+        text(
+            "INSERT INTO exam_practice_settings "
+            "(examination_id, subject_id, session_size, bank_target, auto_generate, created_at, updated_at) "
+            "SELECT es.examination_id, es.subject_id, n.size, n.size * 5, false, now(), now() "
+            "FROM academic_examination_subjects es "
+            "JOIN academic_examinations e ON e.id = es.examination_id "
+            "JOIN academic_examination_bodies b ON b.id = e.body_id "
+            "JOIN academic_subjects s ON s.id = es.subject_id "
+            "CROSS JOIN LATERAL (SELECT CASE WHEN s.code = :english THEN 60 WHEN b.code = 'JAMB' THEN 40 ELSE 50 END "
+            "AS size) n WHERE b.code = :body AND e.code = :exam ON CONFLICT DO NOTHING"
+        ),
+        {"body": body, "exam": exam, "english": "ENGLISH"},
+    )
