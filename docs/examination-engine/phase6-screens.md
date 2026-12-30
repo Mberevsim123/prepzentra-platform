@@ -1,6 +1,6 @@
 # Phase 6: examination sections, practice screens and staff screens
 
-**Status:** built on branch `examination-practice`, awaiting owner approval.
+**Status:** built on branch `examination-practice`, approved 2026-12-30.
 
 ## Candidate screens
 

@@ -13,7 +13,8 @@ PAYSTACK_SECRET_KEY=sk_test_staging WEBHOOK_URL=https://staging-api…/api/v1/we
 export PZ_NEW_PASSWORD='Acceptance-Pass-2026!'
 for u in "editor@acceptance.example.com editor" "publisher@acceptance.example.com publisher" \
          "finance1@acceptance.example.com finance_officer" "finance2@acceptance.example.com finance_officer" \
-         "customer@acceptance.example.com"; do python -m app.cli create-user $u; done
+         "owner@acceptance.example.com super_admin" \
+         "customer@acceptance.example.com" "candidate@acceptance.example.com"; do python -m app.cli create-user $u; done
 # 4. Run
 BASE_URL=https://staging-api… PAYSTACK_MOCK=http://<sandbox>:8099 python scripts/e2e_acceptance.py
 ```

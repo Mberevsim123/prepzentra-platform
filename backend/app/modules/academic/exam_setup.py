@@ -112,7 +112,7 @@ def seed_examinations(conn: Connection) -> None:
         values = [":id", "'ACTIVE'", "now()", "now()", *(f":{c}" for c in columns)]
         conn.execute(
             text(
-                f"INSERT INTO {table} ({', '.join(names)}) VALUES ({', '.join(values)}) ON CONFLICT DO NOTHING"  # noqa: S608
+                f"INSERT INTO {table} ({', '.join(names)}) VALUES ({', '.join(values)}) ON CONFLICT DO NOTHING"  # noqa: S608  # nosec B608 - fixed table and column names
             ),
             {"id": uuid.uuid4(), **columns},
         )

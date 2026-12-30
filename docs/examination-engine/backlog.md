@@ -18,14 +18,13 @@ Read first: [repository assessment](phase0-01-repository-reassessment.md) and [o
 | 3 | [AI questions](phase3-ai-questions.md): syllabus topics, generation, independent checking, automatic publishing, duplicate and coverage checks | Approved 2026-12-30 |
 | 4 | [Practice engine](phase4-practice.md): the full set chosen at the start, one question at a time, marking, timed mocks, progress, bookmarks, revision, reports | Approved 2026-12-30 |
 | 5 | [Performance, concurrency and security](phase5-performance-security.md) | Approved 2026-12-30 |
-| 6 | [Screens](phase6-screens.md): JAMB, WAEC and NECO sections, plans, practice, progress and staff pages | Done, awaiting approval |
-| 7 | End-to-end, regression (including buying a PDF pack), load and release checks | Next |
+| 6 | [Screens](phase6-screens.md): JAMB, WAEC and NECO sections, plans, practice, progress and staff pages | Approved 2026-12-30 |
+| 7 | [Final checks and release checklist](phase7-release-readiness.md) | Done, awaiting approval. Load on the real server needs a test server |
 
 ## Before the first deployment
 
 - Confirm that production's database is at migration `0018` or earlier. If it is later, stop: the removal needs its own migration.
 - Check the NECO subject list against the timetable on neco.gov.ng.
-- Run the full test suite once, after phase 7's code is complete.
 - Add credit to Anthropic or OpenAI, replace the retired `gpt-5` model name, and repeat the [AI trial](phase3-trial.md) before switching a subject on.
 - Measure speed on the real server, see [phase 5](phase5-performance-security.md).
 - Decide the refund wording for subscriptions, and create the plans.

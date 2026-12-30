@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -301,6 +302,10 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires CLAMAV_HOST for malware scanning")
             if self.EMAIL_PROVIDER not in ("http", "smtp", "gmail"):
                 raise ValueError("Production requires a transactional email provider")
+            local = [n for n in ("FRONTEND_BASE_URL", "PAYMENT_CALLBACK_URL")
+                     if urlsplit(getattr(self, n)).hostname in (None, "localhost", "127.0.0.1", "::1")]
+            if local:  # sign-in, email links and the return from Paystack would lead nowhere
+                raise ValueError(f"Production requires the website's real address in: {', '.join(local)}")
             if self.SMS_PROVIDER == "console":
                 raise ValueError("Production requires SMS_PROVIDER=termii (or none)")
         if self.IDEMPOTENCY_RETENTION_DAYS < 7:

@@ -71,7 +71,14 @@ jobs:
       - name: Static security analysis (bandit)
         run: pip install bandit==1.8.6 && bandit -q -r app -ll
       - name: Dependency vulnerability scan (pip-audit)
-        run: pip install pip-audit==2.9.0 && pip-audit -r requirements.lock --strict
+        # Two advisories without a patched release (checked 2026-12-30), both in functions this app never calls:
+        #   GHSA-g75f-g53v-794x  bleach.linkify(parse_email=True)    GHSA-rr9w-vmjp-9cg9  Pillow ImageMath
+        # Remove each line as soon as a fixed version exists.
+        run: |
+          pip install pip-audit==2.9.0
+          pip-audit -r requirements.lock --strict \
+            --ignore-vuln GHSA-g75f-g53v-794x \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   # ---------------------------------------------------------------------------------------------- frontend
   frontend:
