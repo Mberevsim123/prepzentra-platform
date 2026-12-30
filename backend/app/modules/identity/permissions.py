@@ -111,7 +111,7 @@ ROLES: dict[str, dict] = {
         "privileged": True,
         "permissions": [
             "admin.access", "products.read", "catalogue.manage", "academic.evidence.read", "academic.evidence.review", "users.read", "users.manage", "users.security",
-            "roles.assign", "privacy.manage", "operations.manage", "support.manage", "entitlements.read",
+            "privacy.manage", "operations.manage", "support.manage", "entitlements.read",
             "entitlements.manage", "notifications.read", "receipts.manage", "reports.read", "ai.use",
             "agents.read", "agents.run", "agents.approve", "agents.manage",
         ],
@@ -122,7 +122,8 @@ ROLES: dict[str, dict] = {
         "permissions": ["admin.access", "audit.read"],
     },
     # Owner account: every permission. Only a super administrator can grant, remove or act on this role
-    # (identity.service._guard_super_admin), so administrators cannot escalate themselves through roles.assign.
+    # (identity.service._guard_super_admin), and only they
+    # assign any role (owner's decision, 2026-12-30).
     SUPER_ADMIN: {
         "description": "Full platform access (owner account)",
         "privileged": True,

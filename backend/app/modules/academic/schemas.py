@@ -152,6 +152,7 @@ class SyllabusOut(ResponseModel):
     created_by: uuid.UUID
     reviewed_by: uuid.UUID | None
     reviewed_at: datetime | None
+    owner_approved: bool
 
 
 class SyllabusTopicOut(ResponseModel):
@@ -209,6 +210,7 @@ class AcademicEvidenceOut(AcademicEvidenceIn):
     created_by: uuid.UUID
     reviewed_by: uuid.UUID | None
     reviewed_at: datetime | None
+    owner_approved: bool
     withdrawn_by: uuid.UUID | None
     withdrawn_at: datetime | None
     created_at: datetime

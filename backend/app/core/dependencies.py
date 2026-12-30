@@ -40,6 +40,15 @@ class Principal:
         return settings.SUPER_ADMIN_MFA_EXEMPT and SUPER_ADMIN in self.roles and not self.session.mfa_required
 
     @property
+    def mfa_satisfied(self) -> bool:
+        """Signed in with a verified second factor, or the exempt super admin."""
+        return self.mfa_exempt or (self.session.mfa_required and self.session.mfa_verified_at is not None)
+
+    @property
+    def is_super_admin(self) -> bool:
+        return SUPER_ADMIN in self.roles
+
+    @property
     def is_privileged(self) -> bool:
         return any(r != "customer" for r in self.roles)
 

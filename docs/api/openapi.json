@@ -92,6 +92,10 @@
             "title": "Id",
             "type": "string"
           },
+          "owner_approved": {
+            "title": "Owner Approved",
+            "type": "boolean"
+          },
           "permitted_use": {
             "enum": [
               "REFERENCE",
@@ -213,6 +217,7 @@
           "created_by",
           "reviewed_by",
           "reviewed_at",
+          "owner_approved",
           "withdrawn_by",
           "withdrawn_at",
           "created_at",
@@ -3206,6 +3211,10 @@
             "title": "Name",
             "type": "string"
           },
+          "owner_approved": {
+            "title": "Owner Approved",
+            "type": "boolean"
+          },
           "price_kobo": {
             "title": "Price Kobo",
             "type": "integer"
@@ -3263,7 +3272,8 @@
           "created_by",
           "created_at",
           "reviewed_by",
-          "reviewed_at"
+          "reviewed_at",
+          "owner_approved"
         ],
         "title": "ExamSubscriptionPlanOut",
         "type": "object"
@@ -10919,6 +10929,10 @@
             "title": "Id",
             "type": "string"
           },
+          "owner_approved": {
+            "title": "Owner Approved",
+            "type": "boolean"
+          },
           "reviewed_at": {
             "anyOf": [
               {
@@ -10980,7 +10994,8 @@
           "status",
           "created_by",
           "reviewed_by",
-          "reviewed_at"
+          "reviewed_at",
+          "owner_approved"
         ],
         "title": "SyllabusOut",
         "type": "object"

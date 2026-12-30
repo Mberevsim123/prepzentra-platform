@@ -1,6 +1,6 @@
 # Task 1.1: remove institution, programme and admission code
 
-**Status:** done on branch `examination-practice`, awaiting owner approval.
+**Status:** done on branch `examination-practice`, approved by the owner on 2026-12-30.
 
 ## Problem and solution
 

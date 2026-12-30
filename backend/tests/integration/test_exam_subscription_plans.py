@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import func, select
 
+from app.core.config import settings
 from app.modules.audit.models import AuditEvent
 from app.modules.subscriptions.models import ExamSubscriptionPlan
 from tests.db import SessionLocal
@@ -36,7 +37,7 @@ def test_create_and_list_drafts_are_restricted_and_audited(client):
         assert event.actor_id == finance.user_id
 
 
-def test_plan_validation_and_mfa(client):
+def test_plan_validation_and_mfa(client, monkeypatch):
     finance = make_staff(client, ["finance_officer"])
     for data in (
         {**PLAN, "name": "  "},
@@ -53,9 +54,10 @@ def test_plan_validation_and_mfa(client):
     result = client.post(API + PATH, headers={"Authorization": f"Bearer {token}"}, json=PLAN)
     assert result.status_code == 403
     create_user("subscription-owner@example.com", roles=["super_admin"])
+    monkeypatch.setattr(settings, "SUPER_ADMIN_MFA_EXEMPT", False)
     owner_token = login(client, "subscription-owner@example.com")["access_token"]
     result = client.post(API + PATH, headers={"Authorization": f"Bearer {owner_token}"}, json=PLAN)
-    assert result.status_code == 403
+    assert result.status_code == 403  # the owner's exemption is a setting, not a gap
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(ExamSubscriptionPlan)) == 0
 

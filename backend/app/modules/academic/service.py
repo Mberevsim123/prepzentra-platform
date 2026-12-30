@@ -102,8 +102,9 @@ class AcademicEvidenceService:
         return await self.repository.create(db, values, actor_id)
 
     async def transition(
-        self, db: AsyncSession, evidence_id: uuid.UUID, actor_id: uuid.UUID, *, withdraw: bool
+        self, db: AsyncSession, evidence_id: uuid.UUID, actor_id: uuid.UUID, *, withdraw: bool, is_owner: bool = False
     ):
+        """`is_owner`: the super admin may attest evidence they submitted; it is marked and audited."""
         item = await self.repository.lock(db, evidence_id)
         if item is None:
             raise NotFound("Academic evidence not found.")
@@ -116,11 +117,13 @@ class AcademicEvidenceService:
         else:
             if item.status != "DRAFT":
                 raise Conflict("Only draft evidence can be attested.")
-            if item.created_by == actor_id:
+            own = item.created_by == actor_id
+            if own and not is_owner:
                 raise Forbidden("A different staff member must review the evidence.")
             if item.valid_until <= now:
                 raise Conflict("Expired evidence cannot be attested.")
             item.status, item.reviewed_by, item.reviewed_at = "ATTESTED", actor_id, now
+            item.owner_approved = own
             action = "academic.evidence.attested"
         return await self.repository.save_review(db, item, actor_id, action=action)
 
@@ -206,8 +209,9 @@ class SyllabusService:
         await self.repository.write_subtopic(db, syllabus_id, topic_id, subtopic_id, actor_id, remove=remove)
 
     async def transition(
-        self, db: AsyncSession, syllabus_id: uuid.UUID, actor_id: uuid.UUID, *, archive: bool
+        self, db: AsyncSession, syllabus_id: uuid.UUID, actor_id: uuid.UUID, *, archive: bool, is_owner: bool = False
     ):
+        """`is_owner`: the super admin may approve a syllabus they drafted; it is marked and audited."""
         syllabus = await self.repository.lock_syllabus(db, syllabus_id)
         if syllabus is None:
             raise NotFound("Syllabus version not found.")
@@ -219,7 +223,8 @@ class SyllabusService:
         else:
             if syllabus.status != "DRAFT":
                 raise Conflict("Only draft syllabuses can be approved.")
-            if syllabus.created_by == actor_id:
+            own = syllabus.created_by == actor_id
+            if own and not is_owner:
                 raise Forbidden("A different staff member must review the draft.")
             association = await self.repository.lock_association(
                 db, syllabus.examination_id, syllabus.subject_id
@@ -241,6 +246,7 @@ class SyllabusService:
                 raise Conflict("All mapped subtopics must be active for approval.")
             await self.repository.write_snapshot(db, syllabus.id, topics, subtopics)
             syllabus.status, syllabus.reviewed_by, syllabus.reviewed_at = "APPROVED", actor_id, utcnow()
+            syllabus.owner_approved = own
             action = "academic.syllabus.approved"
         return await self.repository.save_review(db, syllabus, actor_id, action=action)
 

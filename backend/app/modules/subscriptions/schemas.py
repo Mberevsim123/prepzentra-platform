@@ -39,6 +39,7 @@ class ExamSubscriptionPlanOut(ResponseModel):
     created_at: datetime
     reviewed_by: uuid.UUID | None
     reviewed_at: datetime | None
+    owner_approved: bool
 
 
 class ExamSubscriptionPlanScopeOut(ResponseModel):

@@ -68,6 +68,7 @@ class AcademicEvidenceRepository:
             actor_id=actor_id,
             resource_type="academic_evidence",
             resource_id=item.id,
+            details={"owner_approved": True} if item.owner_approved else None,
         )
         await db.commit()
         return item
@@ -268,7 +269,12 @@ class SyllabusRepository:
         self, db: AsyncSession, syllabus: SyllabusVersion, actor_id: uuid.UUID, *, action: str
     ):
         audit.record(
-            db, action=action, actor_id=actor_id, resource_type="academic_syllabus", resource_id=syllabus.id
+            db,
+            action=action,
+            actor_id=actor_id,
+            resource_type="academic_syllabus",
+            resource_id=syllabus.id,
+            details={"owner_approved": True} if syllabus.owner_approved else None,
         )
         await db.commit()
         return syllabus

@@ -34,7 +34,8 @@ class ExamSubscriptionPlanService:
             raise NotFound("Subscription plan not found.")
         return scope
 
-    async def transition(self, db: AsyncSession, plan_id: uuid.UUID, actor_id: uuid.UUID, *, archive: bool):
+    async def transition(self, db: AsyncSession, plan_id: uuid.UUID, actor_id: uuid.UUID, *, archive: bool, is_owner: bool = False):
+        """`is_owner`: the super admin may approve a plan they created; it is marked and audited."""
         plan = await self.repository.lock(db, plan_id)
         if plan is None:
             raise NotFound("Subscription plan not found.")
@@ -46,7 +47,8 @@ class ExamSubscriptionPlanService:
         else:
             if plan.status != "DRAFT":
                 raise Conflict("Only draft plans can be approved.")
-            if plan.created_by == actor_id:
+            own = plan.created_by == actor_id
+            if own and not is_owner:
                 raise Forbidden("A different manager must approve this plan.")
             scope = await self.repository.get_scope(db, plan.id)
             ids = scope["examination_ids"]
@@ -59,6 +61,7 @@ class ExamSubscriptionPlanService:
                 )
             plan.status = "APPROVED"
             plan.reviewed_by = actor_id
+            plan.owner_approved = own
             plan.reviewed_at = utcnow()
             action = "exam_subscription.plan.approved"
         return await self.repository.save_transition(db, plan, actor_id, action)

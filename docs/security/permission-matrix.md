@@ -41,7 +41,7 @@ Deny by default. Privileged permissions require an MFA-verified session, subject
 | `privacy.manage` | Fulfil data-subject access and erasure requests |  |  |  |  |  | ✓ |  | ✓ |
 | `notifications.read` | Read the e-mail delivery log |  |  |  |  | ✓ | ✓ |  | ✓ |
 | `admin.access` | Open the staff dashboard |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `roles.assign` | Assign and remove roles |  |  |  |  |  | ✓ |  | ✓ |
+| `roles.assign` | Assign and remove roles |  |  |  |  |  |  |  | ✓ |
 | `audit.read` | Read audit records |  |  |  |  |  |  | ✓ | ✓ |
 | `support.manage` | Handle support requests |  |  |  |  | ✓ | ✓ |  | ✓ |
 | `operations.manage` | Manage outbox, failed events and operations |  |  |  |  |  | ✓ |  | ✓ |

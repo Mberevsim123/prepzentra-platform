@@ -6,13 +6,15 @@
 
 Only the super admin assigns roles to staff.
 
-Consequences, to be implemented in task 1.2:
+Consequences, implemented in [task 1.2](phase1-owner-control.md):
 
-- The `administrator` role loses `roles.assign`, which it holds today.
-- The super admin may approve their own subscription plans and syllabuses. Every such approval is audited. Other roles still need a second person.
+- The `administrator` role loses `roles.assign`. The service also refuses role changes by anyone but the super admin.
+- The super admin may approve their own subscription plans, syllabuses and rights evidence. Every such approval is marked on the record and audited. Other roles still need a second person.
 - The super admin's authority does not replace answer checking. A question still needs a recorded validation before publication.
 
-Not yet decided: whether the super admin needs MFA to manage plans and evidence. Those routes require it today, although the super admin is exempt elsewhere.
+The super admin does not need two-factor authentication, including for plans and evidence. `SUPER_ADMIN_MFA_EXEMPT=false` restores the requirement. All other staff still need it.
+
+Resulting risk: the super admin's password alone gives full control of the platform, including prices and staff roles.
 
 ## 2. Content comes from openly licensed sources
 

@@ -57,7 +57,7 @@ purchases and prepares their downloads automatically. Do not regenerate a waterm
 | Verification e-mail expired | `POST /admin/users/{id}/verification/resend` | users.manage |
 | Lost authenticator (MFA) | `POST /admin/users/{id}/mfa/reset` (**step-up**, signs the user out everywhere) | users.security |
 | Suspend / reactivate, sign out everywhere | `POST /admin/users/{id}/status` · `/sessions/revoke` | users.manage |
-| Roles | `POST /admin/users/{id}/roles` (**step-up**) | roles.assign |
+| Roles | `POST /admin/users/{id}/roles` (**step-up**) | roles.assign (super admin only) |
 
 ## Data-protection requests (administrator)
 

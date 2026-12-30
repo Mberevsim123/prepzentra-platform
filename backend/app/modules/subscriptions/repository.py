@@ -75,7 +75,12 @@ class ExamSubscriptionPlanRepository:
         self, db: AsyncSession, plan: ExamSubscriptionPlan, actor_id: uuid.UUID, action: str
     ) -> ExamSubscriptionPlan:
         audit.record(
-            db, action=action, actor_id=actor_id, resource_type="exam_subscription_plan", resource_id=plan.id
+            db,
+            action=action,
+            actor_id=actor_id,
+            resource_type="exam_subscription_plan",
+            resource_id=plan.id,
+            details={"owner_approved": True} if plan.owner_approved else None,
         )
         await db.commit()
         return plan

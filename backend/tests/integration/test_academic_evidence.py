@@ -131,11 +131,10 @@ def test_permissions(client):
     assert reviewer.post(f"{EVIDENCE}/{uuid.uuid4()}/attest").status_code == 404
 
 
-def test_super_admin_exemption_does_not_bypass_evidence_mfa(client, monkeypatch):
-    monkeypatch.setattr(settings, "SUPER_ADMIN_MFA_EXEMPT", True)
+def test_evidence_needs_mfa_when_the_owner_exemption_is_off(client, monkeypatch):
+    monkeypatch.setattr(settings, "SUPER_ADMIN_MFA_EXEMPT", False)
     create_user("evidence-owner@example.com", roles=["super_admin"])
     issued = login(client, "evidence-owner@example.com")
-    assert issued["mfa_required"] is False
     response = client.get(API + EVIDENCE, headers={"Authorization": f"Bearer {issued['access_token']}"})
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "MFA_ENROLLMENT_REQUIRED"

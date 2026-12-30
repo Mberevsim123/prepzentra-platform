@@ -22,7 +22,7 @@ router = APIRouter(prefix="/admin/exam-subscription-plans", tags=["admin: examin
 async def require_plan_manager(
     principal: Principal = Depends(require_permission("subscriptions.plans.manage")),
 ) -> Principal:
-    if not principal.session.mfa_required or principal.session.mfa_verified_at is None:
+    if not principal.mfa_satisfied:
         raise Forbidden(
             "Verified MFA is required to manage subscription plans.", code="MFA_ENROLLMENT_REQUIRED"
         )
@@ -64,7 +64,9 @@ class ExamSubscriptionPlanRoutes:
         principal: Principal = Depends(require_plan_manager),
         db: AsyncSession = Depends(get_db),
     ):
-        return await plan_service.transition(db, plan_id, principal.user.id, archive=False)
+        return await plan_service.transition(
+            db, plan_id, principal.user.id, archive=False, is_owner=principal.is_super_admin
+        )
 
     @staticmethod
     @router.post("/{plan_id}/archive", response_model=ExamSubscriptionPlanOut)

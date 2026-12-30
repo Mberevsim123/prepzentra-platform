@@ -43,7 +43,7 @@ admin_router = APIRouter(prefix="/admin/academic", tags=["admin: academic catalo
 
 def require_evidence_permission(permission: str):
     async def dependency(principal: Principal = Depends(require_permission(permission))) -> Principal:
-        if not principal.session.mfa_required or principal.session.mfa_verified_at is None:
+        if not principal.mfa_satisfied:
             raise Forbidden("MFA is required for academic evidence.", code="MFA_ENROLLMENT_REQUIRED")
         return principal
 
@@ -77,7 +77,7 @@ class AcademicAdministrationRoutes:
         db: AsyncSession = Depends(get_db),
     ):
         return await service.academic_evidence_service.transition(
-            db, evidence_id, principal.user.id, withdraw=False
+            db, evidence_id, principal.user.id, withdraw=False, is_owner=principal.is_super_admin
         )
 
     @staticmethod
@@ -226,7 +226,9 @@ class AcademicAdministrationRoutes:
         principal: Principal = Depends(require_permission("catalogue.manage")),
         db: AsyncSession = Depends(get_db),
     ):
-        return await service.syllabus_service.transition(db, syllabus_id, principal.user.id, archive=False)
+        return await service.syllabus_service.transition(
+            db, syllabus_id, principal.user.id, archive=False, is_owner=principal.is_super_admin
+        )
 
     @staticmethod
     @admin_router.post("/syllabus-versions/{syllabus_id}/archive", response_model=SyllabusOut)

@@ -4,12 +4,14 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -158,9 +160,9 @@ class SyllabusVersion(UUIDPk, Timestamps, Base):
         CheckConstraint("length(trim(rights_reference)) > 0", name="rights_not_blank"),
         CheckConstraint(check_in("status", ("DRAFT", "APPROVED", "ARCHIVED")), name="status_valid"),
         CheckConstraint(
-            "(status = 'DRAFT' AND reviewed_by IS NULL AND reviewed_at IS NULL) OR "
+            "(status = 'DRAFT' AND reviewed_by IS NULL AND reviewed_at IS NULL AND NOT owner_approved) OR "
             "(status IN ('APPROVED', 'ARCHIVED') AND reviewed_by IS NOT NULL AND "
-            "reviewed_at IS NOT NULL AND reviewed_by <> created_by)",
+            "reviewed_at IS NOT NULL AND (reviewed_by <> created_by) <> owner_approved)",
             name="review_valid",
         ),
     )
@@ -174,6 +176,9 @@ class SyllabusVersion(UUIDPk, Timestamps, Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     reviewed_at: Mapped[datetime | None] = mapped_column()
+    owner_approved: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )  # the super admin approved a record they created
 
 
 class SyllabusTopic(Timestamps, Base):
@@ -269,10 +274,11 @@ class AcademicEvidence(UUIDPk, Timestamps, Base):
         CheckConstraint("length(trim(territory)) > 0", name="territory_not_blank"),
         CheckConstraint("valid_until > valid_from", name="valid_interval"),
         CheckConstraint(
-            "(status = 'DRAFT' AND reviewed_by IS NULL AND reviewed_at IS NULL AND withdrawn_by IS NULL AND withdrawn_at IS NULL) OR "
-            "(status = 'ATTESTED' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND reviewed_by <> created_by "
+            "(status = 'DRAFT' AND reviewed_by IS NULL AND reviewed_at IS NULL AND withdrawn_by IS NULL AND withdrawn_at IS NULL "
+            "AND NOT owner_approved) OR "
+            "(status = 'ATTESTED' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND (reviewed_by <> created_by) <> owner_approved "
             "AND withdrawn_by IS NULL AND withdrawn_at IS NULL) OR "
-            "(status = 'WITHDRAWN' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND reviewed_by <> created_by "
+            "(status = 'WITHDRAWN' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND (reviewed_by <> created_by) <> owner_approved "
             "AND withdrawn_by IS NOT NULL AND withdrawn_at IS NOT NULL)",
             name="review_state_valid",
         ),
@@ -293,6 +299,9 @@ class AcademicEvidence(UUIDPk, Timestamps, Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     reviewed_at: Mapped[datetime | None] = mapped_column()
+    owner_approved: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )  # the super admin approved a record they created
     withdrawn_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     withdrawn_at: Mapped[datetime | None] = mapped_column()
 

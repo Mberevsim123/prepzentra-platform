@@ -1,15 +1,15 @@
 # Examination practice backlog
 
-The brief is candidate practice for JAMB, WAEC and NECO: past questions, interactive practice and subscriptions. Work goes one task at a time, and each task stops for owner approval. Institutions, programmes and admissions are out of scope.
+The brief is candidate practice for JAMB, WAEC and NECO: past questions, interactive practice and subscriptions. Work goes one phase at a time. Each phase runs only its own tests and stops for owner approval; the full test suite runs once, when every phase is complete (owner's decision, 2026-12-30). Institutions, programmes and admissions are out of scope.
 
 Read first: [repository assessment](phase0-01-repository-reassessment.md) and [owner decisions](adr-0002-owner-decisions.md). The [previous backlog](backlog-2026-12-24.md) is kept for history.
 
 | Task | Outcome | Status |
 | --- | --- | --- |
 | 0.1 | Repository assessment | Approved 2026-12-30 |
-| 1.1 | [Remove institution, programme and admission code](phase1-remove-admissions.md) | Done, awaiting approval |
-| 1.2 | Owner control: only the super admin assigns roles, and can approve their own plans and syllabuses | Next |
-| 1.3 | JAMB, WAEC and NECO set up with officially sourced subject lists | Not started |
+| 1.1 | [Remove institution, programme and admission code](phase1-remove-admissions.md) | Approved 2026-12-30 |
+| 1.2 | [Owner control](phase1-owner-control.md): only the super admin assigns roles, and can approve their own plans, syllabuses and evidence | Done; reported with phase 1 |
+| 1.3 | JAMB, WAEC and NECO set up with officially sourced subject lists | Next |
 | 1.4 | Papers: body, year, sitting and subject | Not started |
 | 1.5 | Questions, immutable versions, four options, one correct answer, explanation | Not started |
 | 1.6 | Question sources, licences and validation records, with publication blocked without them | Not started |

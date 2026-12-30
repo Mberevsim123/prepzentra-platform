@@ -21,7 +21,7 @@ export const ROLE_PERMISSIONS = {
     "entitlements.read", "notifications.read",
   ],
   administrator: [
-    "admin.access", "products.read", "catalogue.manage", "users.read", "users.manage", "users.security", "roles.assign",
+    "admin.access", "products.read", "catalogue.manage", "users.read", "users.manage", "users.security",
     "privacy.manage", "operations.manage", "support.manage", "entitlements.read", "entitlements.manage",
     "notifications.read", "receipts.manage", "reports.read", "ai.use",
     "agents.read", "agents.run", "agents.approve", "agents.manage",

@@ -1,4 +1,4 @@
-"""Super admin (and administrators) create staff accounts and grant roles from the console."""
+"""Only the super admin creates staff accounts and grants roles."""
 
 from __future__ import annotations
 
@@ -51,4 +51,4 @@ def test_staff_creation_is_restricted(client):
     assert editor.post("/admin/staff", {"email": "y@example.com", "full_name": "Y Z", "roles": ["editor"]}).status_code == 403
     admin = make_staff(client, ["administrator"])
     r = admin.post("/admin/staff", {"email": owner.email, "full_name": "Owner", "roles": ["editor"]})
-    assert r.status_code == 403  # nobody but the super admin acts on the super admin's account
+    assert r.status_code == 403
