@@ -6,15 +6,20 @@
  */
 
 export const ROLE_PERMISSIONS = {
-  customer: ["cart.manage_own", "orders.read_own", "payments.create_own", "payments.read_own", "receipts.read_own", "downloads.redeem", "assistant.use"],
-  editor: ["admin.access", "products.read", "products.create", "products.update", "jobs.create", "pages.manage", "agents.run"],
+  customer: ["cart.manage_own", "orders.read_own", "payments.create_own", "payments.read_own", "receipts.read_own", "downloads.redeem", "practice.use", "assistant.use"],
+  editor: [
+    "admin.access", "products.read", "products.create", "products.update", "jobs.create", "pages.manage", "agents.run",
+    "questions.read", "questions.write",
+  ],
   publisher: [
     "admin.access", "products.read", "products.update", "products.publish", "jobs.create", "jobs.publish",
     "pages.manage", "pages.publish", "catalogue.manage", "agents.run", "agents.approve",
+    "academic.evidence.read", "academic.evidence.submit", "questions.read", "questions.write", "questions.review",
   ],
   finance_officer: [
     "admin.access", "orders.read_all", "orders.manage", "payments.read_all", "payments.reconcile", "refunds.create",
     "refunds.approve", "receipts.read_all", "receipts.manage", "reports.read", "discounts.manage", "entitlements.read",
+    "subscriptions.plans.manage",
   ],
   support_officer: [
     "admin.access", "users.read", "orders.read_all", "orders.manage", "receipts.read_all", "support.manage",
@@ -25,6 +30,7 @@ export const ROLE_PERMISSIONS = {
     "privacy.manage", "operations.manage", "support.manage", "entitlements.read", "entitlements.manage",
     "notifications.read", "receipts.manage", "reports.read", "ai.use",
     "agents.read", "agents.run", "agents.approve", "agents.manage",
+    "academic.evidence.read", "academic.evidence.review",
   ],
   audit_reader: ["admin.access", "audit.read"],
   // Owner account: every permission. Only a super admin can grant it or act on a super admin's account.
@@ -36,7 +42,8 @@ export const ROLE_PERMISSIONS = {
     "discounts.manage", "downloads.redeem", "entitlements.read", "entitlements.manage", "users.read", "users.manage",
     "users.security", "privacy.manage", "notifications.read", "admin.access", "roles.assign", "audit.read",
     "support.manage", "operations.manage", "ai.use", "agents.read", "agents.run", "agents.approve", "agents.manage",
-    "assistant.use",
+    "practice.use", "assistant.use", "subscriptions.plans.manage", "questions.read", "questions.write", "questions.review",
+    "academic.evidence.read", "academic.evidence.submit", "academic.evidence.review",
   ],
 } as const;
 

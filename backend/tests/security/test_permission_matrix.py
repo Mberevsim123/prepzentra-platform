@@ -22,6 +22,7 @@ PUBLIC = {
     ("GET", f"{API}/academic/countries"), ("GET", f"{API}/academic/examination-bodies"),
     ("GET", f"{API}/academic/examinations"),
     ("GET", f"{API}/exam-subscription-plans"),  # approved plans and prices only
+    ("GET", f"{API}/practice/catalogue"),  # examinations and subjects only: no questions, no counts
     ("GET", f"{API}/academic/subjects"),
     ("GET", f"{API}/academic/topics"), ("GET", f"{API}/academic/subtopics"),
     ("POST", f"{API}/auth/register"), ("POST", f"{API}/auth/login"), ("POST", f"{API}/auth/verify-email"),

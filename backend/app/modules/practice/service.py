@@ -61,17 +61,23 @@ async def _subjects(db: AsyncSession) -> list[dict[str, Any]]:
     return rows
 
 
-async def examinations(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
-    allowed = {a["examination_id"]: a["has_access"] for a in await access.my_access(db, user_id)}
+async def catalogue(db: AsyncSession) -> list[dict[str, Any]]:
+    """Every examination and subject, for anyone. Says whether a subject has questions, not how many."""
     out: dict[str, dict[str, Any]] = {}
     for r in await _subjects(db):
         exam = out.setdefault(r["examination_id"], {
             "examination_id": r["examination_id"], "code": r["code"], "body": r["body"], "name": r["exam_name"],
-            "has_access": allowed.get(uuid.UUID(r["examination_id"]), False), "subjects": []})
+            "subjects": []})
         exam["subjects"].append({"subject_id": r["subject_id"], "name": r["name"], "session_size": r["session_size"],
-                                 "available": r["available"],
-                                 "mock_minutes": -(-r["session_size"] * r["mock_seconds_per_question"] // 60), "ready": r["available"] >= r["session_size"]})
+                                 "available": r["available"], "has_questions": r["available"] > 0,
+                                 "mock_minutes": -(-r["session_size"] * r["mock_seconds_per_question"] // 60),
+                                 "ready": r["available"] >= r["session_size"]})
     return list(out.values())
+
+
+async def examinations(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
+    allowed = {str(a["examination_id"]): a["has_access"] for a in await access.my_access(db, user_id)}
+    return [{**exam, "has_access": allowed.get(exam["examination_id"], False)} for exam in await catalogue(db)]
 
 
 async def choices(db: AsyncSession, examination_id: uuid.UUID, subject_id: uuid.UUID) -> dict[str, Any]:

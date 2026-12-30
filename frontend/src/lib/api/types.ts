@@ -189,6 +189,7 @@ export interface OrderItem {
 
 export interface Order {
   id: UUID;
+  sale_kind: "DIGITAL_PRODUCT" | "EXAM_SUBSCRIPTION";
   order_reference: string;
   status: OrderStatus;
   currency: string;
@@ -199,7 +200,9 @@ export interface Order {
   created_at: ISODateTime;
   expires_at: ISODateTime;
   paid_at: ISODateTime | null;
+  /** Empty for a subscription, which is described by `subscription` instead. */
   items: OrderItem[];
+  subscription: { plan_id: UUID; plan_name_snapshot: string; price_kobo: number; duration_days: number } | null;
 }
 
 export type PaymentStatus =

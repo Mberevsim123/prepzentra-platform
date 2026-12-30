@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.dependencies import Principal, require_permission
 from app.core.pagination import paginate
-from app.core.rate_limit import hit
+from app.core.rate_limit import hit, rate_limit
 from app.core.schemas import Page, PageParams
 from app.modules.practice import repository as repo
 from app.modules.practice import service
@@ -23,6 +23,7 @@ from app.modules.practice.schemas import (
     BookmarkOut,
     ExamOut,
     ProgressOut,
+    PublicExamOut,
     QuestionOut,
     ReportIn,
     ReportOut,
@@ -37,6 +38,8 @@ from app.modules.practice.schemas import (
 
 router = APIRouter(prefix="/practice", tags=["examination practice"])
 admin_router = APIRouter(prefix="/admin/question-reports", tags=["admin: question reports"])
+
+public_router = APIRouter(prefix="/practice", tags=["examination practice"])
 
 candidate = require_permission("practice.use")
 can_review = require_permission("questions.review")
@@ -57,6 +60,12 @@ reading = limited("read", 120, 60)
 answering = limited("answer", 60, 60)
 starting = limited("start", 30, 3600)
 reporting = limited("report", 20, 3600)
+
+
+@public_router.get("/catalogue", response_model=list[PublicExamOut],
+                   dependencies=[Depends(rate_limit("practice_catalogue", 300, 60))])
+async def catalogue(db: AsyncSession = Depends(get_db)):
+    return await service.catalogue(db)
 
 
 @router.get("/examinations", response_model=list[ExamOut])

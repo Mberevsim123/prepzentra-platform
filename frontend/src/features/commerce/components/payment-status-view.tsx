@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, CircleX, Clock3, LibraryBig, Loader2, ReceiptText, RotateCcw } from "lucide-react";
+import { CircleCheck, CircleX, Clock3, GraduationCap, LibraryBig, Loader2, ReceiptText, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -8,10 +8,10 @@ import { PaymentStatusBadge } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Alert, Card } from "@/components/ui/primitives";
 import { RequireAuth } from "@/features/auth/require-auth";
-import type { Payment, PaymentStatus } from "@/lib/api/types";
+import type { Order, Payment, PaymentStatus } from "@/lib/api/types";
 import { settleIdempotencyKey } from "@/lib/idempotency";
 import { formatDateTime, formatNaira } from "@/lib/utils";
-import { getPayment, recallPayment } from "../api";
+import { getOrder, getPayment, recallPayment } from "../api";
 import { useCart } from "../cart-provider";
 import { usePayOrder } from "../use-pay-order";
 
@@ -39,6 +39,7 @@ function PaymentStatus() {
   const { reload: reloadCart } = useCart();
   const { retry, paying, error: payError } = usePayOrder();
   const [payment, setPayment] = React.useState<Payment | null>(null);
+  const [order, setOrder] = React.useState<Order | null>(null);
   const [missing, setMissing] = React.useState(false);
   const [polls, setPolls] = React.useState(0);
   const [checking, setChecking] = React.useState(false);
@@ -83,6 +84,13 @@ function PaymentStatus() {
     }
   }, [payment, settled, status, reloadCart]);
 
+  // What was bought decides the words and where to go next; the payment itself does not say.
+  const orderId = payment?.order_id;
+  React.useEffect(() => {
+    if (orderId) getOrder(orderId).then(setOrder, () => undefined);
+  }, [orderId]);
+  const practice = order?.sale_kind === "EXAM_SUBSCRIPTION";
+
   if (!reference || missing) {
     return (
       <StatusCard icon={<CircleX className="size-7" />} tone="danger" title="We couldn't find this payment">
@@ -113,13 +121,23 @@ function PaymentStatus() {
   if (status === "SUCCEEDED") {
     return (
       <StatusCard icon={<CircleCheck className="size-7" />} tone="success" title="Payment confirmed">
-        <p>Your materials are in your library. Any PDF still being prepared will be available when it is ready. A receipt has been issued to your account.</p>
+        <p>
+          {practice
+            ? "Your examination practice subscription is ready. A receipt has been issued to your account."
+            : "Your materials are in your library. Any PDF still being prepared will be available when it is ready. A receipt has been issued to your account."}
+        </p>
         <PaymentFacts payment={payment} />
         <Actions>
           <Button asChild>
-            <Link href="/account/library">
-              <LibraryBig /> Go to my library
-            </Link>
+            {practice ? (
+              <Link href="/account/practice">
+                <GraduationCap /> Go to my practice
+              </Link>
+            ) : (
+              <Link href="/account/library">
+                <LibraryBig /> Go to my library
+              </Link>
+            )}
           </Button>
           <Button asChild variant="outline">
             <Link href="/account/receipts">
@@ -162,7 +180,7 @@ function PaymentStatus() {
     >
       <p>
         {gaveUp
-          ? "Some banks take a few minutes to confirm. Please don't pay again — we'll unlock your materials automatically once Paystack confirms."
+          ? "Some banks take a few minutes to confirm. Please don't pay again — we'll unlock your purchase automatically once Paystack confirms."
           : "Please keep this page open. We're waiting for confirmation from Paystack."}
       </p>
       <PaymentFacts payment={payment} />

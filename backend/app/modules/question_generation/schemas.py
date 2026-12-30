@@ -75,6 +75,7 @@ class CoverageOut(ResponseModel):
     published: int
     session_size: int
     bank_target: int
+    mock_seconds_per_question: int
     auto_generate: bool
     ready: bool  # enough published questions for one full session
 

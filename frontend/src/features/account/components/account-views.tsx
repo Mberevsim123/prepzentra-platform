@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Download, FileText, LibraryBig, ReceiptText, ShoppingBag } from "lucide-react";
+import { ArrowRight, Download, FileText, GraduationCap, LibraryBig, ReceiptText, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
@@ -88,6 +88,15 @@ export function AccountOverview() {
           </li>
         ))}
       </ul>
+
+      <Link href="/account/practice" className="mt-4 flex items-center gap-4 rounded-lg border border-border bg-white p-5 shadow-card transition-colors hover:border-sun-400">
+        <GraduationCap className="size-6 shrink-0 text-emerald-700" aria-hidden />
+        <span className="flex-1">
+          <span className="block font-semibold text-navy-950">My practice</span>
+          <span className="block text-sm text-slate-600">JAMB, WAEC and NECO subscription, sessions and scores</span>
+        </span>
+        <ArrowRight className="size-5 text-slate-500" aria-hidden />
+      </Link>
 
       <section aria-labelledby="recent-materials" className="mt-10">
         <div className="mb-4 flex items-center justify-between">
@@ -238,7 +247,7 @@ export function OrdersView() {
                       {o.order_reference}
                     </Link>
                     <p className="mt-0.5 text-xs text-slate-600">
-                      {o.items.length} item{o.items.length === 1 ? "" : "s"}
+                      {o.subscription ? `Practice: ${o.subscription.plan_name_snapshot}` : `${o.items.length} item${o.items.length === 1 ? "" : "s"}`}
                     </p>
                   </td>
                   <td className="hidden px-4 py-3.5 text-slate-700 sm:table-cell">{formatDate(o.created_at)}</td>
@@ -315,6 +324,16 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         <Card>
           <h2 className="border-b border-border px-5 py-4 text-base font-semibold text-navy-950">Items</h2>
           <ul className="divide-y divide-border">
+            {o.subscription ? (
+              <li className="flex items-center gap-3 px-5 py-4 text-sm">
+                <GraduationCap className="size-5 shrink-0 text-navy-700" aria-hidden />
+                <span className="flex-1 text-navy-950">
+                  {o.subscription.plan_name_snapshot}
+                  <span className="block text-slate-600">{o.subscription.duration_days} days of examination practice</span>
+                </span>
+                <Price kobo={o.subscription.price_kobo} />
+              </li>
+            ) : null}
             {o.items.map((i) => (
               <li key={i.id} className="flex items-center gap-3 px-5 py-4 text-sm">
                 <FileText className="size-5 shrink-0 text-navy-700" aria-hidden />
@@ -336,7 +355,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           {o.status === "PAID" ? (
             <div className="mt-5 grid gap-2">
               <Button asChild size="sm">
-                <Link href="/account/library">Open my materials</Link>
+                {o.subscription ? <Link href="/account/practice">Go to my practice</Link> : <Link href="/account/library">Open my materials</Link>}
               </Button>
               <Button asChild size="sm" variant="outline">
                 <Link href="/account/receipts">View receipt</Link>

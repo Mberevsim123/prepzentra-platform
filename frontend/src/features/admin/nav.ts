@@ -9,11 +9,13 @@ import {
   DownloadCloud,
   FileText,
   FolderTree,
+  GraduationCap,
   Images,
   KeyRound,
   LayoutDashboard,
   LibraryBig,
   LifeBuoy,
+  ListChecks,
   Mail,
   ReceiptText,
   RotateCcw,
@@ -47,6 +49,13 @@ export const ADMIN_NAV: { group: string; items: NavItem[] }[] = [
       { href: "/admin/review-queue", label: "Review queue", icon: ClipboardCheck, anyOf: ["products.read"] },
       { href: "/admin/taxonomy", label: "Categories & partners", icon: FolderTree, anyOf: ["catalogue.manage", "jobs.create"] },
       { href: "/admin/media", label: "Media library", icon: Images, anyOf: ["products.read"] },
+    ],
+  },
+  {
+    group: "Examination practice",
+    items: [
+      { href: "/admin/question-bank", label: "Question bank", icon: ListChecks, anyOf: ["questions.read"] },
+      { href: "/admin/practice-plans", label: "Practice plans", icon: GraduationCap, anyOf: ["subscriptions.plans.manage"] },
     ],
   },
   {

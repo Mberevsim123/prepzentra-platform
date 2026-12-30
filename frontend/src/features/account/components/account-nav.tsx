@@ -1,12 +1,13 @@
 "use client";
 
-import { Bot, LayoutDashboard, LibraryBig, Lock, ReceiptText, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
+import { Bot, GraduationCap, LayoutDashboard, LibraryBig, Lock, ReceiptText, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
   { href: "/account", label: "Overview", icon: LayoutDashboard },
+  { href: "/account/practice", label: "My practice", icon: GraduationCap },
   { href: "/account/library", label: "My materials", icon: LibraryBig },
   { href: "/account/orders", label: "Orders", icon: ShoppingBag },
   { href: "/account/receipts", label: "Receipts", icon: ReceiptText },

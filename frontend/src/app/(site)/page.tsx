@@ -11,6 +11,8 @@ import {
   Eye,
   FileCheck2,
   GraduationCap,
+  NotebookPen,
+  PencilRuler,
   LayoutGrid,
   Landmark,
   Library,
@@ -119,6 +121,8 @@ const POPULAR = [
   { label: "Aptitude tests", href: "/aptitude-tests" },
   { label: "School of Nursing", href: "/nursing" },
   { label: "JAMB", href: "/jamb" },
+  { label: "WAEC", href: "/waec" },
+  { label: "NECO", href: "/neco" },
   { label: "Civil service", href: "/civil-service" },
   { label: "Scholarships", href: "/scholarships" },
 ];
@@ -164,7 +168,9 @@ const WHY: { icon: LucideIcon; title: string; body: string }[] = [
 const CLOSING_LINKS = [
   { label: "Aptitude test packs", href: "/aptitude-tests" },
   { label: "School of Nursing past questions", href: "/nursing" },
-  { label: "JAMB", href: "/jamb" },
+  { label: "JAMB practice", href: "/jamb" },
+  { label: "WAEC practice", href: "/waec" },
+  { label: "NECO practice", href: "/neco" },
   { label: "Latest recruitment updates", href: "/blog" },
   { label: "Browse every material", href: "/materials" },
 ];
@@ -195,11 +201,13 @@ export default async function HomePage() {
   type Tile = { href: string; label: string; icon: LucideIcon; meta: string; tone: keyof typeof TILE_TONES; bodies: SlideLogo[] };
   const updatesMeta = (n: number, none: string) => (n ? `${n} update${n === 1 ? "" : "s"}` : none);
   const tiles: Tile[] = [
+    { href: "/jamb", label: "JAMB", icon: GraduationCap, meta: jambCount ? `Online practice · ${materialsLabel(jambCount)}` : "Online practice", tone: "sky", bodies: EXAM_BODIES.jamb! },
+    { href: "/waec", label: "WAEC", icon: NotebookPen, meta: "Online practice", tone: "amber", bodies: EXAM_BODIES.waec! },
+    { href: "/neco", label: "NECO", icon: PencilRuler, meta: "Online practice", tone: "green", bodies: [] },
     { href: "/aptitude-tests", label: "Aptitude tests", icon: BrainCircuit, meta: materialsLabel(aptitudeCount), tone: "indigo", bodies: EXAM_BODIES.aptitude! },
     { href: "/scholarships", label: "Scholarships", icon: Award, meta: updatesMeta(scholarshipPosts, "Updates posted as they open"), tone: "amber", bodies: EXAM_BODIES.scholarships! },
     { href: "/nursing", label: "School of Nursing", icon: Stethoscope, meta: materialsLabel(nursingCount), tone: "teal", bodies: EXAM_BODIES.nursing! },
     { href: "/civil-service", label: "Civil service", icon: Landmark, meta: materialsLabel(civilCount), tone: "green", bodies: EXAM_BODIES.civil! },
-    { href: "/jamb", label: "JAMB", icon: GraduationCap, meta: materialsLabel(jambCount), tone: "sky", bodies: EXAM_BODIES.jamb! },
     { href: "/blog", label: "Recruitment updates", icon: Briefcase, meta: jobs.total ? `${jobs.total} open update${jobs.total === 1 ? "" : "s"}` : "Updates posted as they open", tone: "rose", bodies: EXAM_BODIES.updates! },
   ];
 
@@ -327,7 +335,7 @@ export default async function HomePage() {
           <SectionHeading
             id="exams"
             title="Prepare for the exams that decide your next step"
-            description="Aptitude CBTs from SHL, Dragnet, Workforce and TestGorilla, School of Nursing entrance, JAMB UTME, civil service exams and scholarships."
+            description="Aptitude CBTs from SHL, Dragnet, Workforce and TestGorilla, School of Nursing entrance, civil service exams and scholarships, with online practice for JAMB, WAEC and NECO."
             action={
               <Link href="/materials" className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-800 hover:underline underline-offset-4">
                 View all categories <ArrowRight className="size-4" aria-hidden />
@@ -346,7 +354,7 @@ export default async function HomePage() {
                   {/* The employers, schools and exam bodies this category prepares for, one logo at a time. */}
                   <span className={`block h-1.5 ${t.bar}`} aria-hidden />
                   <span aria-hidden className="block border-b border-border">
-                    <LogoSlider logos={bodies} delay={i * 450} className="h-32" />
+                    {bodies.length ? <LogoSlider logos={bodies} delay={i * 450} className="h-32" /> : <span className={`flex h-32 items-center justify-center text-3xl font-bold ${t.arrow}`}>{label}</span>}
                   </span>
                   <span className="flex flex-1 items-center justify-between gap-2 p-3 sm:gap-3 sm:p-4">
                     <span className={`hidden size-10 shrink-0 items-center justify-center rounded-full sm:flex ${t.chip}`} aria-hidden>

@@ -1,6 +1,6 @@
 # Phase 5: performance, concurrency and security
 
-**Status:** built on branch `examination-practice`, awaiting owner approval. Backend only.
+**Status:** built on branch `examination-practice`, approved 2026-12-30. Backend only.
 
 ## Mock examination time
 

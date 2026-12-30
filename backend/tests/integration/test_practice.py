@@ -388,3 +388,13 @@ def test_mock_time_follows_the_examination(ada, bank, owner):
     body = {"session_size": 40, "bank_target": 200, "auto_generate": False}
     assert owner.put(url, body).json()["mock_seconds_per_question"] == 40  # unchanged when left out
     assert owner.put(url, {**body, "mock_seconds_per_question": 90}).json()["mock_seconds_per_question"] == 90
+
+
+def test_the_public_list_shows_subjects_but_no_counts(client, bank):
+    r = client.get(f"{settings.API_PREFIX}{P}/catalogue")
+    assert r.status_code == 200 and "public" in r.headers["cache-control"]
+    exams = {e["body"]: {s["name"]: s for s in e["subjects"]} for e in r.json()}
+    assert set(exams) == {"JAMB", "WAEC", "NECO"}
+    maths = exams["JAMB"]["Mathematics"]
+    assert maths["has_questions"] and maths["ready"] and "available" not in maths
+    assert not exams["JAMB"]["Physics"]["has_questions"] and "has_access" not in r.text

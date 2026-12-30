@@ -1996,6 +1996,10 @@
             "title": "Examination Id",
             "type": "string"
           },
+          "mock_seconds_per_question": {
+            "title": "Mock Seconds Per Question",
+            "type": "integer"
+          },
           "published": {
             "title": "Published",
             "type": "integer"
@@ -2031,6 +2035,7 @@
           "published",
           "session_size",
           "bank_target",
+          "mock_seconds_per_question",
           "auto_generate",
           "ready"
         ],
@@ -9926,6 +9931,82 @@
           "last_answered_at"
         ],
         "title": "ProgressRow",
+        "type": "object"
+      },
+      "PublicExamOut": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "examination_id": {
+            "format": "uuid",
+            "title": "Examination Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/PublicSubjectOut"
+            },
+            "title": "Subjects",
+            "type": "array"
+          }
+        },
+        "required": [
+          "examination_id",
+          "code",
+          "body",
+          "name",
+          "subjects"
+        ],
+        "title": "PublicExamOut",
+        "type": "object"
+      },
+      "PublicSubjectOut": {
+        "properties": {
+          "has_questions": {
+            "title": "Has Questions",
+            "type": "boolean"
+          },
+          "mock_minutes": {
+            "title": "Mock Minutes",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "session_size": {
+            "title": "Session Size",
+            "type": "integer"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "name",
+          "session_size",
+          "mock_minutes",
+          "has_questions",
+          "ready"
+        ],
+        "title": "PublicSubjectOut",
         "type": "object"
       },
       "QuestionDetailOut": {
@@ -30774,6 +30855,31 @@
           }
         },
         "summary": "Add Bookmark",
+        "tags": [
+          "examination practice"
+        ]
+      }
+    },
+    "/api/v1/practice/catalogue": {
+      "get": {
+        "operationId": "catalogue_api_v1_practice_catalogue_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicExamOut"
+                  },
+                  "title": "Response Catalogue Api V1 Practice Catalogue Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalogue",
         "tags": [
           "examination practice"
         ]

@@ -51,7 +51,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       // Signed-in areas must never be cached by shared caches.
-      { source: "/(account|admin|checkout|cart)(.*)", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
+      { source: "/(account|admin|checkout|cart|practice/subjects|practice/sessions)(.*)", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
     ];
   },
 };

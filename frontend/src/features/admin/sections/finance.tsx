@@ -57,7 +57,7 @@ export function OrdersSection() {
         columns={[
           { header: "Reference", cell: (o) => <Mono>{o.order_reference}</Mono> },
           { header: "Created", cell: (o) => formatDateTime(o.created_at) },
-          { header: "Items", cell: (o) => o.items?.length ?? 0 },
+          { header: "Items", cell: (o) => (o.subscription ? "Practice plan" : (o.items?.length ?? 0)) },
           { header: "Status", cell: (o) => <StatusPill status={o.status} /> },
           { header: "Total (₦)", align: "right", cell: (o) => <span className="font-semibold tabular-nums">{formatAmount(o.total_kobo)}</span> },
           { header: "Actions", srHeader: true, align: "right", className: "w-12", cell: (o) => <OrderActions order={o} onChanged={list.reload} /> },
@@ -86,7 +86,7 @@ function OrderActions({ order, onChanged, layout = "menu" }: { order: Order; onC
   const cancel = useDialog();
   const unpaid = ["PENDING_PAYMENT", "EXPIRED", "CANCELLED"].includes(order.status);
   const canComplete = unpaid && can("orders.manage") && can("payments.reconcile");
-  const canAccess = can("entitlements.manage");
+  const canAccess = can("entitlements.manage") && !order.subscription; // materials only; plans are ended under Practice plans
   const canCancel = order.status === "PENDING_PAYMENT" && can("orders.manage");
   if (!canComplete && !canAccess && !canCancel) return layout === "buttons" ? <p className="text-sm text-slate-600">No actions available for your role.</p> : null;
 
@@ -94,7 +94,7 @@ function OrderActions({ order, onChanged, layout = "menu" }: { order: Order; onC
     const r = await exec("complete", () => api.completeOrder(order.id, {}));
     if (!r) return;
     if (r.outcome === "verified") {
-      toast.success("Paystack confirmed the payment. The order is paid and the downloads are unlocked.");
+      toast.success("Paystack confirmed the payment. The order is paid and the customer has access.");
       onChanged();
     } else if (owner) {
       offline.open(true);
@@ -157,7 +157,7 @@ function OrderActions({ order, onChanged, layout = "menu" }: { order: Order; onC
         submitLabel={`Mark paid (${money(order.total_kobo)})`}
         onSubmit={async (v) => {
           const r = await exec("offline", () => api.completeOrder(order.id, { manual: true, note: String(v.note) }),
-            "Offline payment recorded. The order is paid and the downloads are unlocked.");
+            "Offline payment recorded. The order is paid and the customer has access.");
           if (r) onChanged();
           return !!r;
         }}
@@ -225,6 +225,7 @@ function OrderDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
       </DrawerSection>
       <DrawerSection title="Items">
         <ul className="divide-y divide-border text-sm">
+          {order.subscription ? <li className="flex justify-between gap-3 py-2"><span>{order.subscription.plan_name_snapshot} ({order.subscription.duration_days} days of practice)</span><span className="tabular-nums">{money(order.subscription.price_kobo)}</span></li> : null}
           {order.items?.map((i) => <li key={i.id} className="flex justify-between gap-3 py-2"><span>{i.product_title_snapshot}</span><span className="tabular-nums">{money(i.unit_price_kobo)}</span></li>)}
         </ul>
       </DrawerSection>

@@ -34,6 +34,23 @@ class ExamOut(ResponseModel):
     subjects: list[SubjectOut]
 
 
+class PublicSubjectOut(ResponseModel):
+    subject_id: uuid.UUID
+    name: str
+    session_size: int
+    mock_minutes: int
+    has_questions: bool
+    ready: bool
+
+
+class PublicExamOut(ResponseModel):
+    examination_id: uuid.UUID
+    code: str
+    body: str
+    name: str
+    subjects: list[PublicSubjectOut]
+
+
 class TopicChoiceOut(ResponseModel):
     topic_id: uuid.UUID
     name: str

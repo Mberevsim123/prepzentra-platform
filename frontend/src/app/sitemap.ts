@@ -15,7 +15,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     listProducts({ page_size: 100 }).catch(() => empty),
     listJobs({ page_size: 100 }).catch(() => empty),
   ]);
-  const fixed = ["", "/materials", "/nursing", "/aptitude-tests", "/blog", "/about", "/faq", "/contact"].map((p) => ({
+  const fixed = ["", "/jamb", "/waec", "/neco", "/practice/plans", "/materials", "/nursing", "/aptitude-tests", "/blog", "/about", "/faq", "/contact"].map((p) => ({
     url: `${base}${p}`,
     changeFrequency: "daily" as const,
   }));

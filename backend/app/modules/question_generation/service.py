@@ -100,7 +100,7 @@ async def coverage(db: AsyncSession, *, body: str | None = None) -> list[dict[st
         select(s.examination_id, s.subject_id, ExaminationBody.code.label("body"),
                func.coalesce(ExaminationSubject.display_name, Subject.name).label("subject"),
                func.coalesce(topics.c.n, 0).label("topics"), func.coalesce(published.c.n, 0).label("published"),
-               s.session_size, s.bank_target, s.auto_generate)
+               s.session_size, s.bank_target, s.mock_seconds_per_question, s.auto_generate)
         .join(ExaminationSubject, (ExaminationSubject.examination_id == s.examination_id)
               & (ExaminationSubject.subject_id == s.subject_id))
         .join(Examination, Examination.id == s.examination_id)

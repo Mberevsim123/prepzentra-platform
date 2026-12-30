@@ -7,6 +7,15 @@ import { phoneLink, whatsappLink } from "@/lib/support";
 
 const COLUMNS = [
   {
+    title: "Examinations",
+    links: [
+      { href: "/jamb", label: "JAMB" },
+      { href: "/waec", label: "WAEC" },
+      { href: "/neco", label: "NECO" },
+      { href: "/practice/plans", label: "Practice plans" },
+    ],
+  },
+  {
     title: "Materials",
     links: [
       { href: "/nursing", label: "School of Nursing" },
@@ -76,7 +85,7 @@ export function SiteFooter() {
               </li>
             </ul>
           </div>
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-5">
             {COLUMNS.map((col) => (
               <nav key={col.title} aria-label={col.title}>
                 <h2 className="text-sm font-semibold text-white">{col.title}</h2>

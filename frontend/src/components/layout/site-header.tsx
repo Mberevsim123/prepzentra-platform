@@ -12,7 +12,9 @@ import {
   Library,
   LogOut,
   Menu,
+  NotebookPen,
   Newspaper,
+  PencilRuler,
   Receipt,
   Search,
   ShieldCheck,
@@ -45,11 +47,13 @@ import { cn } from "@/lib/utils";
 
 /** Main navigation: the desktop bar under the search and the mobile menu. FAQ and support live in the footer. */
 export const NAV = [
+  { href: "/jamb", label: "JAMB", icon: GraduationCap },
+  { href: "/waec", label: "WAEC", icon: NotebookPen },
+  { href: "/neco", label: "NECO", icon: PencilRuler },
   { href: "/aptitude-tests", label: "Aptitude Tests", icon: BrainCircuit },
   { href: "/scholarships", label: "Scholarships", icon: Award },
   { href: "/nursing", label: "School of Nursing", icon: Stethoscope },
   { href: "/civil-service", label: "Civil Service", icon: Landmark },
-  { href: "/jamb", label: "JAMB", icon: GraduationCap },
   { href: "/blog", label: "Blog", icon: Newspaper },
 ] as const;
 
@@ -135,6 +139,9 @@ function AccountMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => router.push("/account")}>
           <LayoutDashboard /> Dashboard
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => router.push("/account/practice")}>
+          <GraduationCap /> My practice
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => router.push("/account/library")}>
           <Library /> My library
@@ -284,14 +291,14 @@ export function SiteHeader() {
       </Container>
       <nav aria-label="Primary" className="hidden border-t border-border lg:block">
         <Container>
-          <ul className="flex h-12 items-center justify-center gap-4 xl:gap-8">
+          <ul className="flex h-12 items-center justify-center xl:gap-3">
             {CATEGORY_BAR.map(({ href, label, icon: Icon }) => (
               <li key={href}>
                 <Link
                   href={href}
                   aria-current={isActive(href) ? "page" : undefined}
                   className={cn(
-                    "relative flex h-12 items-center gap-2.5 px-3 text-[15px] font-semibold text-navy-900 hover:text-navy-950",
+                    "relative flex h-12 items-center gap-2 whitespace-nowrap px-2.5 text-sm xl:px-3 xl:text-[15px] font-semibold text-navy-900 hover:text-navy-950",
                     "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent hover:after:bg-slate-300",
                     isActive(href) && "font-bold text-navy-950 after:h-[3px] after:bg-sun-500 hover:after:bg-sun-500",
                   )}

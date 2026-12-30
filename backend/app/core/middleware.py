@@ -29,7 +29,7 @@ _DOCS_CSP = b"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.
 # Anonymous catalogue reads: identical for every visitor (no session-dependent fields), so browsers and a CDN may
 # reuse them briefly. Everything else under the API (accounts, cart, admin, errors) stays `no-store`.
 _PUBLIC_CACHEABLE = re.compile(
-    r"^/(products(/[a-z0-9-]+)?|categories|institutions|employers|jobs(/[a-z0-9-]+)?|job-categories|pages/[a-z0-9-]+|search)$")
+    r"^/(products(/[a-z0-9-]+)?|categories|institutions|employers|jobs(/[a-z0-9-]+)?|job-categories|pages/[a-z0-9-]+|search|exam-subscription-plans|practice/catalogue)$")
 _PUBLIC_CACHE = b"public, max-age=60, stale-while-revalidate=300"
 
 
