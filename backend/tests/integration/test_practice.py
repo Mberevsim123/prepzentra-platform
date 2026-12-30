@@ -373,3 +373,18 @@ def test_no_ai_is_called(ada, bank):
         respond(ada, s, n)
     set_gateway(None)
     assert ai.requests == []
+
+
+def test_mock_time_follows_the_examination(ada, bank, owner):
+    from datetime import datetime
+
+    exams = {e["body"]: {s["name"]: s for s in e["subjects"]} for e in ada.get(f"{P}/examinations").json()}
+    assert exams["JAMB"]["Mathematics"]["mock_minutes"] == 4  # 5 questions at 40 seconds, rounded up
+    assert next(s for n, s in exams["WAEC"].items() if "Mathematics" in n and "Further" not in n)["mock_minutes"] == 5
+    s = begin(ada, bank, mode="MOCK")
+    allowed = datetime.fromisoformat(s["deadline_at"]) - datetime.fromisoformat(s["created_at"])
+    assert 199 < allowed.total_seconds() <= 200
+    url = f"/admin/question-generation/subjects/{bank['examination_id']}/{bank['subject_id']}"
+    body = {"session_size": 40, "bank_target": 200, "auto_generate": False}
+    assert owner.put(url, body).json()["mock_seconds_per_question"] == 40  # unchanged when left out
+    assert owner.put(url, {**body, "mock_seconds_per_question": 90}).json()["mock_seconds_per_question"] == 90

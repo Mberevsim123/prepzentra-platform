@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+psycopg://prepzendra:prepzendra@localhost:5432/prepzendra"
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 10
+    DB_POOL_TIMEOUT_SECONDS: int = 8  # when overloaded, say "try again" soon instead of hanging
     DB_STATEMENT_TIMEOUT_MS: int = 15000
     # NullPool: open a fresh connection per session. Used where each job runs in its own event loop
     # (Celery tasks, the test client), because pooled asyncio connections must not cross event loops.
@@ -243,7 +244,7 @@ class Settings(BaseSettings):
 
     # Candidate practice
     PRACTICE_DAILY_QUESTIONS: int = 600            # questions given to one candidate in 24 hours (stops bulk copying)
-    PRACTICE_MOCK_SECONDS_PER_QUESTION: int = 60
+    PRACTICE_SUBJECTS_CACHE_SECONDS: int = 60
     # Customer assistant: the only agent customers may talk to
     AGENT_CUSTOMER_AGENT: str = "support"
     # Web research (SSRF-safe fetch; docs/agents.md §9)

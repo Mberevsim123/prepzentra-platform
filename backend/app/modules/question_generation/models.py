@@ -40,12 +40,16 @@ class PracticeSetting(Timestamps, Base):
         _exam_subject(),
         CheckConstraint("session_size BETWEEN 5 AND 100", name="session_size_valid"),
         CheckConstraint("bank_target BETWEEN session_size AND 5000", name="bank_target_valid"),
+        CheckConstraint("mock_seconds_per_question BETWEEN 15 AND 300", name="mock_time_valid"),
     )
 
     examination_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     subject_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     session_size: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     bank_target: Mapped[int] = mapped_column(Integer, nullable=False)
+    mock_seconds_per_question: Mapped[int] = mapped_column(
+        SmallInteger, default=60, server_default=text("60"), nullable=False
+    )
     auto_generate: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
 

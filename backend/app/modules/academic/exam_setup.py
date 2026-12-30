@@ -150,12 +150,13 @@ def seed_examinations(conn: Connection) -> None:
 
 def _seed_practice_settings(conn: Connection, body: str, exam: str) -> None:
     """Questions per practice session. JAMB sets 60 in Use of English and 40 elsewhere. The WAEC and NECO numbers are
-    our starting values, not official ones. Generation starts switched off, and staff changes are never overwritten."""
+    our starting values, not official ones. Mocks follow
+    the UTME's pace for JAMB (180 questions in two hours, or 40 seconds each) and allow a minute elsewhere. Generation starts switched off, and staff changes are never overwritten."""
     conn.execute(
         text(
             "INSERT INTO exam_practice_settings "
-            "(examination_id, subject_id, session_size, bank_target, auto_generate, created_at, updated_at) "
-            "SELECT es.examination_id, es.subject_id, n.size, n.size * 5, false, now(), now() "
+            "(examination_id, subject_id, session_size, bank_target, mock_seconds_per_question, auto_generate, created_at, updated_at) "
+            "SELECT es.examination_id, es.subject_id, n.size, n.size * 5, CASE WHEN b.code = 'JAMB' THEN 40 ELSE 60 END, false, now(), now() "
             "FROM academic_examination_subjects es "
             "JOIN academic_examinations e ON e.id = es.examination_id "
             "JOIN academic_examination_bodies b ON b.id = e.body_id "

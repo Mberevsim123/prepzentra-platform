@@ -1,5 +1,5 @@
 """Lightweight performance smoke tests (plan §20.7). Real targets are agreed from launch traffic estimates and
-measured with the load scripts in `scripts/loadtest.py` against staging; these guard against regressions."""
+measured with the load scripts in `scripts/loadtest_practice.py` against staging; these guard against regressions."""
 
 from __future__ import annotations
 

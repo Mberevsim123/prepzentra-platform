@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import json
 import random
 import uuid
 from datetime import timedelta
@@ -20,6 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import Conflict, Forbidden, NotFound, RateLimited
+from app.core.logging import get_logger
+from app.core.redis import get_redis
 from app.core.time import utcnow
 from app.modules.audit import service as audit
 from app.modules.practice import repository as repo
@@ -29,6 +32,8 @@ from app.modules.question_bank.repository import exam_subject_active
 from app.modules.question_generation.models import PracticeSetting
 from app.modules.subscriptions import access
 
+log = get_logger(__name__)
+
 
 async def _require_access(db: AsyncSession, user_id: uuid.UUID, examination_id: uuid.UUID) -> None:
     if not await access.has_access(db, user_id, examination_id):
@@ -37,15 +42,35 @@ async def _require_access(db: AsyncSession, user_id: uuid.UUID, examination_id: 
 
 
 # ------------------------------------------------------------------------------- choosing
+SUBJECTS_KEY = "practice:subjects"
+
+
+async def _subjects(db: AsyncSession) -> list[dict[str, Any]]:
+    """The subject list with question counts, the same for everyone, so it is kept in Redis for a minute. Nothing about
+    the candidate is in it, and starting a session always reads the database. Without Redis it is simply slower."""
+    try:
+        if (kept := await get_redis().get(SUBJECTS_KEY)) is not None:
+            return json.loads(kept)
+    except Exception as exc:  # noqa: BLE001 - a cache must never stop practice
+        log.warning("practice_cache_unavailable", error=type(exc).__name__)
+    rows = [{k: str(v) if isinstance(v, uuid.UUID) else v for k, v in r.items()} for r in await repo.subjects(db)]
+    try:
+        await get_redis().set(SUBJECTS_KEY, json.dumps(rows), ex=settings.PRACTICE_SUBJECTS_CACHE_SECONDS)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("practice_cache_unavailable", error=type(exc).__name__)
+    return rows
+
+
 async def examinations(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, Any]]:
     allowed = {a["examination_id"]: a["has_access"] for a in await access.my_access(db, user_id)}
-    out: dict[uuid.UUID, dict[str, Any]] = {}
-    for r in await repo.subjects(db):
+    out: dict[str, dict[str, Any]] = {}
+    for r in await _subjects(db):
         exam = out.setdefault(r["examination_id"], {
             "examination_id": r["examination_id"], "code": r["code"], "body": r["body"], "name": r["exam_name"],
-            "has_access": allowed.get(r["examination_id"], False), "subjects": []})
+            "has_access": allowed.get(uuid.UUID(r["examination_id"]), False), "subjects": []})
         exam["subjects"].append({"subject_id": r["subject_id"], "name": r["name"], "session_size": r["session_size"],
-                                 "available": r["available"], "ready": r["available"] >= r["session_size"]})
+                                 "available": r["available"],
+                                 "mock_minutes": -(-r["session_size"] * r["mock_seconds_per_question"] // 60), "ready": r["available"] >= r["session_size"]})
     return list(out.values())
 
 
@@ -84,7 +109,7 @@ async def start(db: AsyncSession, user_id: uuid.UUID, data: SessionIn) -> dict[s
     if await repo.served_since(db, user_id, now - timedelta(days=1)) + len(picked) > settings.PRACTICE_DAILY_QUESTIONS:
         raise RateLimited("You have reached today's practice limit. Please continue tomorrow.",
                           code="DAILY_PRACTICE_LIMIT")
-    allowed = timedelta(seconds=settings.PRACTICE_MOCK_SECONDS_PER_QUESTION * len(picked))
+    allowed = timedelta(seconds=(setting.mock_seconds_per_question if setting else 60) * len(picked))
     session = PracticeSession(id=uuid.uuid4(), user_id=user_id, examination_id=data.examination_id,
                               subject_id=data.subject_id, mode=data.mode, total=len(picked),
                               deadline_at=now + allowed if data.mode == "MOCK" else None)
@@ -221,9 +246,7 @@ async def answer(db: AsyncSession, user_id: uuid.UUID, session_id: uuid.UUID, po
             raise Conflict("You have already answered this question.", code="ALREADY_ANSWERED")
         item.chosen_option, item.is_correct, item.answered_at = stored, stored == version.correct_option, utcnow()
         await db.flush()
-        if session.mode == "LEARNING" and all(
-            s.chosen_option or not s.showable for s in await repo.item_states(db, session.id)
-        ):
+        if session.mode == "LEARNING" and not await repo.anything_left(db, session.id):
             await _complete(db, session)
         await db.commit()
     return {"chosen_option": option, "session_completed": session.status == "COMPLETED",

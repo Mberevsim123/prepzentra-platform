@@ -38,6 +38,7 @@ async def subjects(db: AsyncSession) -> Sequence[Any]:
         select(Examination.id.label("examination_id"), Examination.code, ExaminationBody.code.label("body"),
                Examination.name.label("exam_name"), Subject.id.label("subject_id"),
                func.coalesce(es.display_name, Subject.name).label("name"), PracticeSetting.session_size,
+               PracticeSetting.mock_seconds_per_question,
                func.coalesce(available.c.n, 0).label("available"))
         .select_from(es)
         .join(Examination, Examination.id == es.examination_id)
@@ -126,6 +127,13 @@ async def item_states(db: AsyncSession, session_id: uuid.UUID) -> Sequence[Any]:
         .join(Question, Question.id == PracticeItem.question_id)
         .join(QuestionSource, QuestionSource.id == Question.source_id)
         .where(PracticeItem.session_id == session_id).order_by(PracticeItem.position))).all()
+
+
+async def anything_left(db: AsyncSession, session_id: uuid.UUID) -> bool:
+    return bool(await db.scalar(select(
+        select(PracticeItem.position).join(Question, Question.id == PracticeItem.question_id)
+        .join(QuestionSource, QuestionSource.id == Question.source_id)
+        .where(PracticeItem.session_id == session_id, PracticeItem.chosen_option.is_(None), showable()).exists())))
 
 
 async def get_item(db: AsyncSession, session: PracticeSession, position: int) -> Any | None:

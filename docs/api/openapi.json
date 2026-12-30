@@ -11918,6 +11918,19 @@
             "title": "Bank Target",
             "type": "integer"
           },
+          "mock_seconds_per_question": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 15.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mock Seconds Per Question"
+          },
           "session_size": {
             "maximum": 100.0,
             "minimum": 5.0,
@@ -11948,6 +11961,10 @@
             "title": "Examination Id",
             "type": "string"
           },
+          "mock_seconds_per_question": {
+            "title": "Mock Seconds Per Question",
+            "type": "integer"
+          },
           "session_size": {
             "title": "Session Size",
             "type": "integer"
@@ -11963,6 +11980,7 @@
           "subject_id",
           "session_size",
           "bank_target",
+          "mock_seconds_per_question",
           "auto_generate"
         ],
         "title": "SettingOut",
@@ -12232,6 +12250,10 @@
             "title": "Available",
             "type": "integer"
           },
+          "mock_minutes": {
+            "title": "Mock Minutes",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -12254,6 +12276,7 @@
           "subject_id",
           "name",
           "session_size",
+          "mock_minutes",
           "available",
           "ready"
         ],
@@ -14381,7 +14404,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/app__modules__agents__schemas__SessionOut"
+              "$ref": "#/components/schemas/app__modules__practice__schemas__SessionOut"
             },
             "title": "Items",
             "type": "array"
@@ -14412,7 +14435,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/app__modules__practice__schemas__SessionOut"
+              "$ref": "#/components/schemas/app__modules__agents__schemas__SessionOut"
             },
             "title": "Items",
             "type": "array"
@@ -19835,7 +19858,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__core__schemas__Page_SessionOut___1"
+                  "$ref": "#/components/schemas/app__core__schemas__Page_SessionOut___2"
                 }
               }
             },
@@ -31054,7 +31077,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__core__schemas__Page_SessionOut___2"
+                  "$ref": "#/components/schemas/app__core__schemas__Page_SessionOut___1"
                 }
               }
             },

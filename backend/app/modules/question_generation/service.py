@@ -43,7 +43,7 @@ async def save_setting(db: AsyncSession, examination_id: uuid.UUID, subject_id: 
     if setting is None:
         setting = PracticeSetting(examination_id=examination_id, subject_id=subject_id)
         db.add(setting)
-    for key, value in data.model_dump().items():
+    for key, value in data.model_dump(exclude_none=True).items():
         setattr(setting, key, value)
     setting.updated_by = actor_id
     if data.auto_generate:
@@ -55,7 +55,7 @@ async def save_setting(db: AsyncSession, examination_id: uuid.UUID, subject_id: 
                                   status="APPROVED", created_by=actor_id, reviewed_by=actor_id, reviewed_at=utcnow(),
                                   owner_approved=True))
     audit.record(db, action="question_generation.setting_changed", actor_id=actor_id, resource_type="exam_subject",
-                 resource_id=subject_id, details={"examination_id": str(examination_id), **data.model_dump()})
+                 resource_id=subject_id, details={"examination_id": str(examination_id), **data.model_dump(exclude_none=True)})
     await db.commit()
     return setting
 

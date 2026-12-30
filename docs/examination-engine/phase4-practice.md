@@ -1,6 +1,6 @@
 # Phase 4: practice engine
 
-**Status:** built on branch `examination-practice`, awaiting owner approval. Backend only; candidate screens come in phase 6. One engine serves JAMB, WAEC and NECO.
+**Status:** built on branch `examination-practice`, approved 2026-12-30. Backend only; candidate screens come in phase 6. One engine serves JAMB, WAEC and NECO.
 
 ## How a session works
 
@@ -14,7 +14,7 @@
 | Length | Up to one full session | Exactly one full session, or a whole past paper |
 | Right answer and explanation | Straight after each answer | Only when the mock ends |
 | Changing an answer | No | Yes, until the end |
-| Time limit | None | One minute per question, kept by the server |
+| Time limit | None | Set per subject, kept by the server: 40 seconds per question for JAMB, 60 for WAEC and NECO |
 | Ends | After the last answer, or when the candidate finishes | When the candidate finishes, or when time is up |
 
 A candidate has one unfinished session per subject and must continue or finish it before starting another.
@@ -51,14 +51,14 @@ Practice history is included in a candidate's data export. Erasing an account de
 
 Candidate routes are under `/practice`: `examinations`, `sessions`, `progress`, `bookmarks` and `questions/{id}/reports`. Staff use `/admin/question-reports`. Details are in the [API reference](../api/openapi.json).
 
-Settings: `PRACTICE_DAILY_QUESTIONS` (600) and `PRACTICE_MOCK_SECONDS_PER_QUESTION` (60). Session sizes are set per subject, see [phase 3](phase3-ai-questions.md).
+Setting: `PRACTICE_DAILY_QUESTIONS` (600). Session sizes and mock times are set per subject, see [phase 3](phase3-ai-questions.md).
 
 ## Limits
 
 - A mock covers one subject. A combined four-subject JAMB mock is not built.
-- One minute per question is our starting value, not an official time.
+- One minute per question for WAEC and NECO is our starting value, not an official time.
 - Finishing early shows the answers to the remaining questions.
-- Speed with many candidates at once is measured in phase 5.
+- Speed with many candidates at once is covered in [phase 5](phase5-performance-security.md).
 
 ## Tests
 

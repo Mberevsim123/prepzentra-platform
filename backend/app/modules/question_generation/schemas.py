@@ -16,6 +16,7 @@ class SettingIn(StrictModel):
     session_size: int = Field(ge=5, le=100)
     bank_target: int = Field(ge=5, le=5_000)
     auto_generate: bool
+    mock_seconds_per_question: int | None = Field(default=None, ge=15, le=300)  # left out: not changed
 
     @model_validator(mode="after")
     def target_covers_a_session(self):
@@ -29,6 +30,7 @@ class SettingOut(ResponseModel):
     subject_id: uuid.UUID
     session_size: int
     bank_target: int
+    mock_seconds_per_question: int
     auto_generate: bool
 
 

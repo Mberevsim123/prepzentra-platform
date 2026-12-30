@@ -193,11 +193,11 @@ def session_is_live(s: UserSession) -> bool:
 
 async def resolve_session(db: AsyncSession, token: str) -> tuple[UserSession, User] | None:
     """Authenticate an opaque session token: live session + usable account, else None."""
-    s = await SessionRepository(db).by_token_hash(hash_token(token))
-    if s is None or not session_is_live(s):
+    found = await SessionRepository(db).with_user(hash_token(token))
+    if found is None or not session_is_live(found[0]):
         return None
-    user = await UserRepository(db).get(s.user_id)
-    if user is None or user.status in (UserStatus.SUSPENDED, UserStatus.DELETED):
+    s, user = found
+    if user.status in (UserStatus.SUSPENDED, UserStatus.DELETED):
         return None
     now = utcnow()
     if (now - s.last_seen_at).total_seconds() > 60:

@@ -16,9 +16,9 @@ Read first: [repository assessment](phase0-01-repository-reassessment.md) and [o
 | | Phase 1 as a whole: [question bank record](phase1-question-bank.md) | Approved 2026-12-30 |
 | 2 | [Subscriptions](phase2-subscriptions.md): checkout, verified activation, receipts, expiry, renewal, refunds | Approved 2026-12-30 |
 | 3 | [AI questions](phase3-ai-questions.md): syllabus topics, generation, independent checking, automatic publishing, duplicate and coverage checks | Approved 2026-12-30 |
-| 4 | [Practice engine](phase4-practice.md): the full set chosen at the start, one question at a time, marking, timed mocks, progress, bookmarks, revision, reports | Done, awaiting approval |
-| 5 | Performance, concurrency, security and backend acceptance | Next |
-| 6 | JAMB, WAEC and NECO sections and the practice interface; correct the JAMB page's CBT claim | Not started |
+| 4 | [Practice engine](phase4-practice.md): the full set chosen at the start, one question at a time, marking, timed mocks, progress, bookmarks, revision, reports | Approved 2026-12-30 |
+| 5 | [Performance, concurrency and security](phase5-performance-security.md) | Done, awaiting approval |
+| 6 | JAMB, WAEC and NECO sections and the practice interface; correct the JAMB page's CBT claim | Next |
 | 7 | End-to-end, regression, load and release checks | Not started |
 
 ## Before the first deployment
@@ -27,4 +27,5 @@ Read first: [repository assessment](phase0-01-repository-reassessment.md) and [o
 - Check the NECO subject list against the timetable on neco.gov.ng.
 - Run the full test suite once, after phase 7's code is complete.
 - Add credit to Anthropic or OpenAI, replace the retired `gpt-5` model name, and repeat the [AI trial](phase3-trial.md) before switching a subject on.
+- Measure speed on the real server, see [phase 5](phase5-performance-security.md).
 - Get legal advice on candidates under 18.

@@ -20,6 +20,7 @@ class SubjectOut(ResponseModel):
     subject_id: uuid.UUID
     name: str
     session_size: int
+    mock_minutes: int
     available: int
     ready: bool  # enough questions for one full session
 

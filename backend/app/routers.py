@@ -44,11 +44,12 @@ def api_routers() -> list[APIRouter]:
     from app.modules.search.router import router as search_router
     from app.modules.subscriptions.router import router as subscription_router
 
+    # Routes are tried in this order, so the busiest come first.
     return [
-        identity_router, google_identity_router, operations_router, catalogue_router, content_router, search_router,
+        practice_router, identity_router, google_identity_router, operations_router, catalogue_router, content_router, search_router,
         commerce_router, payments_router, receipts_router, fulfilment_router, webhook_router, email_webhook_router,
         admin_router, catalogue_admin, content_admin, finance_admin, fulfilment_admin, receipts_admin,
         notifications_admin, ai_admin, agents_admin, assistant_router, academic_router, academic_admin, subscription_plan_admin,
         question_bank_admin, question_generation_admin, subscription_admin, subscription_router,
-        practice_router, question_report_admin,
+        question_report_admin,
     ]
