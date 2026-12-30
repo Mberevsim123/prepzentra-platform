@@ -56,6 +56,13 @@ async def expire_orders() -> int:
         return await _expire(db)
 
 
+async def notify_subscription_expiry() -> int:
+    from app.modules.subscriptions.access import notify_expiry
+
+    async with SessionLocal() as db:
+        return await notify_expiry(db)
+
+
 async def release_expired_grants() -> int:
     from app.modules.fulfilment.service import release_expired_grants as _release
 
@@ -128,6 +135,7 @@ SCHEDULE: dict[str, tuple[float, Job]] = {
     "expire-jobs": (900.0, expire_jobs),
     "auto-previews": (30.0, ensure_previews),  # live materials with a PDF but no preview get one within moments
     "expire-orders": (300.0, expire_orders),
+    "subscription-notices": (900.0, notify_subscription_expiry),
     "release-expired-grants": (600.0, release_expired_grants),
     "purge-idempotency": (86400.0, purge_idempotency),
     "purge-expired-tokens": (86400.0, purge_expired_tokens),

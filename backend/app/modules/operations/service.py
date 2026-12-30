@@ -134,6 +134,7 @@ async def data_export(db: AsyncSession, user_id: uuid.UUID, actor_id: uuid.UUID 
     from app.modules.identity import service as identity
     from app.modules.payments import service as payments
     from app.modules.receipts import service as receipts
+    from app.modules.subscriptions import access as subscriptions
 
     u = await identity.get_user(db, user_id)
     out = {
@@ -149,6 +150,8 @@ async def data_export(db: AsyncSession, user_id: uuid.UUID, actor_id: uuid.UUID 
                           "issued_at"),
         "entitlements": _rows(await fulfilment.entitlements_for_export(db, user_id), "id", "product_id", "status",
                               "used_count", "download_limit", "created_at"),
+        "exam_subscriptions": _rows(await subscriptions.subscriptions_for_export(db, user_id), "id", "plan_id", "status",
+                                    "starts_at", "ends_at", "created_at"),
         "consents": _rows(await ConsentRepository(db).history(user_id), "purpose", "granted", "policy_version",
                           "created_at"),
         "support_requests": _rows(await SupportRepository(db).recent_for_user(user_id, limit=1000), "id", "category",

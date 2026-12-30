@@ -60,6 +60,13 @@ class OrderItemOut(ResponseModel):
     discount_kobo: int
 
 
+class OrderSubscriptionOut(ResponseModel):
+    plan_id: uuid.UUID
+    plan_name_snapshot: str
+    price_kobo: int
+    duration_days: int
+
+
 class OrderOut(ResponseModel):
     id: uuid.UUID
     sale_kind: Literal["DIGITAL_PRODUCT", "EXAM_SUBSCRIPTION"]
@@ -74,6 +81,7 @@ class OrderOut(ResponseModel):
     expires_at: datetime
     paid_at: datetime | None
     items: list[OrderItemOut] = []
+    subscription: OrderSubscriptionOut | None = None  # set when sale_kind is EXAM_SUBSCRIPTION
 
 
 class DiscountIn(StrictModel):

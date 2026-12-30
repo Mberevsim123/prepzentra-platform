@@ -26,3 +26,7 @@ The owner's words were "use open source bodies". This is applied as follows:
 - Original questions are labelled as original practice, never as past questions.
 
 If no openly licensed past papers are found, the past-question sections launch empty and practice launches with original questions.
+
+## 3. Early renewals add to the current period
+
+Approved on 2026-12-30 with phase 2: a candidate who renews early loses no paid days. The new period starts when the current one ends. The exact rules are in the [phase 2 record](phase2-subscriptions.md).

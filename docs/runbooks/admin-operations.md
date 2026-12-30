@@ -31,6 +31,8 @@ purchases and prepares their downloads automatically. Do not regenerate a waterm
 
 | Situation | What to do |
 |---|---|
+| "I paid for exam practice but can't use it" | `GET /admin/exam-subscriptions?user_id=…` shows each period. If the payment is missing, verify it as in the next row; that also starts the subscription. | orders.read_all |
+| End exam access without a refund | `POST /admin/exam-subscriptions/{id}/revoke` (**step-up**). To return the money too, refund the payment instead. | subscriptions.plans.manage |
 | "I paid but got nothing" | `GET /admin/payments?user_id=…` → `POST /admin/payments/{id}/verify`. This asks Paystack directly; if the charge succeeded, the order is fulfilled. It can never mark an unpaid order as paid. |
 | Investigate a payment | `GET /admin/payments/{id}`: payment, refunds, reconciliation cases and the provider's webhook events together. |
 | Webhook was ignored (e.g. arrived early) | `GET /admin/webhooks?status=IGNORED` → `POST /admin/webhooks/{id}/reprocess`. This is safe to repeat: processing always re-verifies with Paystack. |

@@ -76,7 +76,8 @@ async def on_order_created(db: AsyncSession, p: dict[str, Any], ev: OutboxEvent)
     if user:
         await send_email(db, template="order_confirmation", recipient=user.email, user_id=user.user_id,
                    dedupe_key=f"order_created:{p['order_id']}",
-                   context={"name": user.full_name, "order_reference": p["order_reference"], "total_kobo": p["total_kobo"]})
+                   context={"name": user.full_name, "order_reference": p["order_reference"], "total_kobo": p["total_kobo"],
+                            "sale_kind": p.get("sale_kind")})
 
 
 @handles("payment.succeeded")
@@ -88,7 +89,19 @@ async def on_payment_succeeded(db: AsyncSession, p: dict[str, Any], ev: OutboxEv
                    context={"name": user.full_name, "order_reference": p["order_reference"], "amount_kobo": p["amount_kobo"]})
         await send_sms(db, template="payment_confirmation", phone=user.phone, user_id=user.user_id,
                        dedupe_key=f"sms:payment_ok:{p['payment_id']}",
-                       context={"order_reference": p["order_reference"], "amount_kobo": p["amount_kobo"]})
+                       context={"order_reference": p["order_reference"], "amount_kobo": p["amount_kobo"],
+                                "sale_kind": p.get("sale_kind")})
+
+
+@handles("subscription.activated", "subscription.expiring", "subscription.expired")
+async def on_subscription_change(db: AsyncSession, p: dict[str, Any], ev: OutboxEvent) -> None:
+    user = await _user(db, p["user_id"])
+    if user:
+        template = ev.event_type.replace(".", "_")
+        await send_email(db, template=template, recipient=user.email, user_id=user.user_id,
+                         dedupe_key=f"{template}:{p['subscription_id']}",
+                         context={"name": user.full_name, "plan_name": p["plan_name"], "starts_at": p["starts_at"],
+                                  "ends_at": p["ends_at"]})
 
 
 @handles("receipt.generated")

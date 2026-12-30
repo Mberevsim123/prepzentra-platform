@@ -10,9 +10,16 @@ from app.modules.audit.models import AuditEvent
 from app.modules.subscriptions.models import ExamSubscriptionPlan
 from tests.db import SessionLocal
 from tests.helpers import API, create_user, login, make_customer, make_staff
+from tests.subscriptions import seed_exams
 
 PATH = "/admin/exam-subscription-plans"
 PLAN = {"name": "Practice draft", "price_kobo": 120000, "duration_days": 30}
+
+
+def offered(client) -> list[str]:
+    """Plans the public can buy, with the examinations set up so that an empty list means something."""
+    seed_exams()
+    return [p["id"] for p in client.get(API + "/exam-subscription-plans").json()]
 
 
 def test_create_and_list_drafts_are_restricted_and_audited(client):
@@ -30,7 +37,7 @@ def test_create_and_list_drafts_are_restricted_and_audited(client):
     assert item["status"] == "DRAFT" and item["currency"] == "NGN"
     assert item["created_by"] == str(finance.user_id)
     assert finance.get(PATH).json()["items"][0]["id"] == item["id"]
-    assert client.get(API + "/exam-subscription-plans").status_code == 404
+    assert offered(client) == []  # a draft is never on sale
     with SessionLocal() as db:
         event = db.scalar(select(AuditEvent).where(AuditEvent.resource_id == item["id"]))
         assert event.action == "exam_subscription.plan.created"
@@ -91,9 +98,10 @@ def test_independent_plan_review_and_archive(client):
     assert approved.json()["status"] == "APPROVED"
     assert approved.json()["reviewed_by"] == str(reviewer.user_id)
     assert reviewer.post(path + "/approve").status_code == 409
-    assert client.get(API + "/exam-subscription-plans").status_code == 404
+    assert offered(client) == [item["id"]]
     archived = author.post(path + "/archive")
     assert archived.status_code == 200 and archived.json()["status"] == "ARCHIVED"
+    assert offered(client) == []
     assert reviewer.post(path + "/approve").status_code == 409
     with SessionLocal() as db:
         events = set(db.scalars(select(AuditEvent.action).where(AuditEvent.resource_id == item["id"])))

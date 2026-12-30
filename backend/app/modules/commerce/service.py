@@ -31,7 +31,13 @@ from app.modules.commerce.models import (
     OrderStatus,
 )
 from app.modules.commerce.repository import CartRepository, DiscountRepository, OrderRepository
-from app.modules.commerce.schemas import CartItemOut, CartOut, OrderItemOut, OrderOut
+from app.modules.commerce.schemas import (
+    CartItemOut,
+    CartOut,
+    OrderItemOut,
+    OrderOut,
+    OrderSubscriptionOut,
+)
 from app.modules.fulfilment import service as fulfilment
 
 MIN_CHARGE_KOBO = catalogue.MIN_PUBLISHED_PRICE_KOBO
@@ -294,6 +300,22 @@ async def checkout(db: AsyncSession, user: Any, expected_total_kobo: int | None)
     return order
 
 
+async def create_subscription_order(db: AsyncSession, user: Any, price_kobo: int, plan_id: uuid.UUID) -> Order:
+    """An unpaid subscription order. It never carries PDF items or discount codes; the caller adds its terms and
+    commits."""
+    order = await OrderRepository(db).add_and_flush(Order(
+        user_id=user.id, sale_kind="EXAM_SUBSCRIPTION", order_reference=await _order_reference(db),
+        status=OrderStatus.PENDING_PAYMENT, subtotal_kobo=price_kobo, discount_kobo=0, total_kobo=price_kobo,
+        currency=settings.CURRENCY, buyer_email_snapshot=user.email, buyer_name_snapshot=user.full_name,
+        expires_at=utcnow() + timedelta(minutes=settings.ORDER_PAYMENT_WINDOW_MINUTES)))
+    await emit(db, "order.created", {"order_id": order.id, "user_id": user.id, "order_reference": order.order_reference,
+                                     "total_kobo": order.total_kobo, "sale_kind": order.sale_kind},
+               dedupe_key=f"order.created:{order.id}")
+    audit.record(db, action="commerce.subscription_checkout", actor_id=user.id, resource_type="order",
+                 resource_id=order.id, details={"total_kobo": order.total_kobo, "plan_id": str(plan_id)})
+    return order
+
+
 async def release_discount(db: AsyncSession, order: Order) -> None:
     repo = DiscountRepository(db)
     red = await repo.redemption_for_order(order.id)
@@ -359,10 +381,18 @@ async def expire_orders(db: AsyncSession) -> int:
 # ------------------------------------------------------------------------------------------- orders: reads / public API
 async def orders_out(db: AsyncSession, orders: Sequence[Order]) -> list[OrderOut]:
     items = await OrderRepository(db).items_by_order(o.id for o in orders)  # one query per page
+    subscribed = [o.id for o in orders if o.sale_kind == "EXAM_SUBSCRIPTION"]
+    lines = {}
+    if subscribed:
+        from app.modules.subscriptions.access import order_lines  # subscriptions → commerce at import time
+
+        lines = await order_lines(db, subscribed)
     out = []
     for o in orders:
         dto = OrderOut.model_validate(o)
         dto.items = [OrderItemOut.model_validate(i) for i in items.get(o.id, [])]
+        if o.id in lines:
+            dto.subscription = OrderSubscriptionOut.model_validate(lines[o.id])
         out.append(dto)
     return out
 

@@ -1,6 +1,6 @@
 # Phase 1: examination structure and question bank
 
-**Status:** built on branch `examination-practice`, awaiting owner approval. Earlier parts of the phase: [removing admissions code](phase1-remove-admissions.md) and [owner control](phase1-owner-control.md).
+**Status:** built on branch `examination-practice`, approved by the owner on 2026-12-30. Earlier parts of the phase: [removing admissions code](phase1-remove-admissions.md) and [owner control](phase1-owner-control.md).
 
 ## Examinations and subjects
 

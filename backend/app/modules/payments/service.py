@@ -266,7 +266,7 @@ async def initialise_payment(db: AsyncSession, user_id: uuid.UUID, email: str, o
     order = await commerce.lock_owned_order(db, order_id, user_id)
     if order is None:
         raise NotFound("Order not found.")
-    _require_digital_order(order)
+    await _require_known_order(db, order)
     if order.status != OrderStatus.PENDING_PAYMENT:
         raise Conflict("Order is not awaiting payment.", code="ORDER_NOT_PAYABLE", details={"status": order.status})
     if order.expires_at <= utcnow():
@@ -540,6 +540,7 @@ async def confirm_payment(db: AsyncSession, payment_id: uuid.UUID, info: Transac
     """Apply a provider-verified successful charge atomically (plan §12.2 steps 13–20)."""
     from app.modules.fulfilment.service import create_entitlements
     from app.modules.receipts.service import issue_receipt
+    from app.modules.subscriptions.access import activate
 
     # Keep the settlement boundary safe even if a future caller omits the
     # provider-status check performed by reconciliation.
@@ -548,7 +549,7 @@ async def confirm_payment(db: AsyncSession, payment_id: uuid.UUID, info: Transac
 
     p0 = await PaymentRepository(db).get(payment_id)
     order = await commerce.get_order(db, p0.order_id, lock=True)
-    _require_digital_order(order)
+    await _require_known_order(db, order)
     p = await PaymentRepository(db).get_for_update(payment_id)
     await db.refresh(p)
     if p.status in SETTLED_PAYMENT_STATES:
@@ -599,11 +600,17 @@ async def confirm_payment(db: AsyncSession, payment_id: uuid.UUID, info: Transac
     commerce.transition_order(order, OrderStatus.PAID)
     order.paid_at = p.paid_at
     await commerce.consume_discount(db, order)
-    items = await commerce.order_items(db, order.id)
-    entitlements = await create_entitlements(db, order, items)
+    items: list[Any]
+    if _is_subscription(order):  # grants exam practice only, never PDF materials
+        entitlements = []
+        _, items = await activate(db, order, p)
+    else:
+        items = await commerce.order_items(db, order.id)
+        entitlements = await create_entitlements(db, order, items)
     receipt = await issue_receipt(db, order, p, items)
     await emit(db, "payment.succeeded", {"payment_id": p.id, "order_id": order.id, "user_id": order.user_id,
-                                   "order_reference": order.order_reference, "amount_kobo": p.amount_kobo},
+                                   "order_reference": order.order_reference, "amount_kobo": p.amount_kobo,
+                                   "sale_kind": order.sale_kind},
          dedupe_key=f"payment.succeeded:{p.id}")
     await emit(db, "receipt.issued", {"receipt_id": receipt.id, "user_id": order.user_id}, dedupe_key=f"receipt.issued:{receipt.id}")
     for ent in entitlements:
@@ -698,7 +705,7 @@ async def request_refund(db: AsyncSession, actor_id: uuid.UUID, payment_id: uuid
     if p0 is None:
         raise NotFound("Payment not found.")
     order = await commerce.get_order(db, p0.order_id, lock=True)
-    _require_digital_order(order)
+    await _require_known_order(db, order)
     p = await PaymentRepository(db).get_for_update(payment_id)
     if p.status not in (PaymentStatus.SUCCEEDED, PaymentStatus.PARTIALLY_REFUNDED) or p.verified_at is None:
         raise Conflict("Only verified, settled payments can be refunded.", code="PAYMENT_NOT_REFUNDABLE")
@@ -728,7 +735,7 @@ async def decide_refund(db: AsyncSession, actor_id: uuid.UUID, refund_id: uuid.U
     if r0 is None:
         raise NotFound("Refund not found.")
     order = await commerce.get_order(db, r0.order_id, lock=True)
-    _require_digital_order(order)
+    await _require_known_order(db, order)
     await PaymentRepository(db).get_for_update(r0.payment_id)
     r = await RefundRepository(db).get_for_update(refund_id)
     await db.refresh(r)
@@ -807,10 +814,11 @@ async def sync_refund(db: AsyncSession, refund_id: uuid.UUID) -> None:
 
 async def _complete_refund(db: AsyncSession, refund_id: uuid.UUID) -> None:
     from app.modules.fulfilment.service import revoke_order_entitlements
+    from app.modules.subscriptions.access import revoke_for_order
 
     r0 = await RefundRepository(db).get(refund_id)
     order = await commerce.get_order(db, r0.order_id, lock=True)
-    _require_digital_order(order)
+    await _require_known_order(db, order)
     p = await PaymentRepository(db).get_for_update(r0.payment_id)
     r = await RefundRepository(db).get_for_update(refund_id)
     await db.refresh(r)
@@ -826,7 +834,10 @@ async def _complete_refund(db: AsyncSession, refund_id: uuid.UUID) -> None:
     if p.allocated and order.status in (OrderStatus.PAID, OrderStatus.PARTIALLY_REFUNDED):
         commerce.transition_order(order, OrderStatus.REFUNDED if full else OrderStatus.PARTIALLY_REFUNDED)
         if full and r.revoke_access:
-            await revoke_order_entitlements(db, order.id, reason=f"refund {r.reference}")
+            if _is_subscription(order):
+                await revoke_for_order(db, order.user_id, order.id, f"refund {r.reference}")
+            else:
+                await revoke_order_entitlements(db, order.id, reason=f"refund {r.reference}")
     await emit(db, "refund.completed", {"refund_id": r.id, "user_id": order.user_id, "order_reference": order.order_reference,
                                   "amount_kobo": r.amount_kobo, "status": "COMPLETED"}, dedupe_key=f"refund.completed:{r.id}")
     audit.record(db, action="refunds.completed", resource_type="refund", resource_id=r.id,
@@ -870,10 +881,22 @@ async def resolve_case(db: AsyncSession, actor_id: uuid.UUID, case_id: uuid.UUID
 MANUAL_PROVIDER = "manual"
 
 
+def _is_subscription(order: Any) -> bool:
+    return order.sale_kind == "EXAM_SUBSCRIPTION"
+
+
+async def _require_known_order(db: AsyncSession, order: Any) -> None:
+    """A subscription order must say which plan it sells before any money moves on it."""
+    from app.modules.subscriptions.access import order_lines
+
+    if _is_subscription(order) and order.id not in await order_lines(db, [order.id]):
+        raise Conflict("This order type cannot be processed: its plan is missing.", code="ORDER_KIND_UNSUPPORTED")
+
+
 def _require_digital_order(order: Any) -> None:
-    """Prevent subscription orders reaching PDF payment and fulfillment paths."""
+    """Keep subscription orders out of actions that hand out or remove PDF materials."""
     if order.sale_kind != "DIGITAL_PRODUCT":
-        raise Conflict("This order type is not yet enabled for payment.", code="ORDER_KIND_UNSUPPORTED")
+        raise Conflict("This order type has no downloadable materials.", code="ORDER_KIND_UNSUPPORTED")
 
 
 async def admin_complete_order(db: AsyncSession, actor_id: uuid.UUID, order_id: uuid.UUID, *, manual: bool, note: str | None,
@@ -884,7 +907,7 @@ async def admin_complete_order(db: AsyncSession, actor_id: uuid.UUID, order_id: 
     order = await commerce.get_order(db, order_id)
     if order is None:
         raise NotFound("Order not found.")
-    _require_digital_order(order)
+    await _require_known_order(db, order)
     if order.status not in (OrderStatus.PENDING_PAYMENT, OrderStatus.EXPIRED, OrderStatus.CANCELLED):
         raise Conflict("Only unpaid orders can be completed.", code="ORDER_NOT_PENDING", details={"status": order.status})
 

@@ -24,7 +24,7 @@ def set_kind(order_id, kind):
         db.commit()
 
 
-def test_existing_orders_are_digital_and_subscription_payment_is_disabled(client):
+def test_existing_orders_are_digital_and_a_subscription_order_without_a_plan_cannot_be_paid(client):
     (product,) = catalogue(client)
     customer = make_customer(client)
     order = checkout(customer, [product])

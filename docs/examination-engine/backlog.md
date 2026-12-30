@@ -13,9 +13,9 @@ Read first: [repository assessment](phase0-01-repository-reassessment.md) and [o
 | 1.4 | Papers: body, year, sitting and subject | Done |
 | 1.5 | Questions, immutable versions, four options, one correct answer, explanation | Done |
 | 1.6 | Question sources, licences and validation records, with publication blocked without them | Done |
-| | Phase 1 as a whole: [question bank record](phase1-question-bank.md) | Awaiting approval |
-| 2 | Subscription checkout, verified activation, receipts, expiry, renewal, refunds | Next; plans and order types exist |
-| 3 | AI research, generation, independent checking, duplicate and coverage checks | Not started |
+| | Phase 1 as a whole: [question bank record](phase1-question-bank.md) | Approved 2026-12-30 |
+| 2 | [Subscriptions](phase2-subscriptions.md): checkout, verified activation, receipts, expiry, renewal, refunds | Done, awaiting approval |
+| 3 | AI research, generation, independent checking, duplicate and coverage checks | Next |
 | 4 | Practice engine: sessions, marking, progress, bookmarks, revision, reports | Not started |
 | 5 | Performance, concurrency, security and backend acceptance | Not started |
 | 6 | JAMB, WAEC and NECO sections and the practice interface; correct the JAMB page's CBT claim | Not started |

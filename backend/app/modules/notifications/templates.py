@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from html import escape
 from typing import Any
 
@@ -31,6 +32,12 @@ def _naira(kobo: int) -> str:
     return naira(kobo)
 
 
+def _day(iso: str) -> str:
+    """Nigerian time, e.g. 5 March 2027, 14:30."""
+    d = datetime.fromisoformat(iso).astimezone(timezone(timedelta(hours=1)))
+    return f"{d.day} {d:%B %Y, %H:%M}"
+
+
 _SMS_SECURITY = {
     "account_locked": "your account was locked after repeated failed sign-ins",
     "mfa_enabled": "two-factor authentication was turned on",
@@ -45,7 +52,8 @@ def render_sms(template: str, ctx: dict[str, Any]) -> str:
     brand = settings.SELLER_NAME
     if template == "payment_confirmation":
         return (f"{brand}: payment of {_naira(ctx['amount_kobo'])} for order {ctx['order_reference']} confirmed. "
-                "Your materials are in My Library.")
+                + ("Your exam practice is active." if ctx.get("sale_kind") == "EXAM_SUBSCRIPTION"
+                   else "Your materials are in My Library."))
     if template == "refund_status":
         return (f"{brand}: your refund of {_naira(ctx['amount_kobo'])} for order {ctx['order_reference']} is "
                 f"{ctx['status'].lower()}.")
@@ -98,11 +106,28 @@ def render(template: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
     elif template == "order_confirmation":
         subject = f"Order {ctx['order_reference']} received"
         text, html = _wrap("Order received", [f"Hi {name}, we received your order {ctx['order_reference']} for "
-                                              f"{_naira(ctx['total_kobo'])}. Complete payment to access your materials."])
+                                              f"{_naira(ctx['total_kobo'])}. Complete payment to "
+                                              + ("start your exam practice." if ctx.get("sale_kind") == "EXAM_SUBSCRIPTION"
+                                                 else "access your materials.")])
     elif template == "payment_confirmation":
         subject = f"Payment confirmed — {ctx['order_reference']}"
         text, html = _wrap("Payment confirmed", [f"Hi {name}, your payment of {_naira(ctx['amount_kobo'])} for order "
                                                  f"{ctx['order_reference']} was verified."], ("View order", f"{fe}/account/orders"))
+    elif template == "subscription_activated":
+        subject = "Your exam practice subscription is confirmed"
+        text, html = _wrap("Subscription confirmed", [
+            f"Hi {name}, your {ctx['plan_name']} subscription runs from {_day(ctx['starts_at'])} to {_day(ctx['ends_at'])}.",
+            "It does not renew by itself, and we will not charge you again unless you buy another period."])
+    elif template == "subscription_expiring":
+        subject = "Your exam practice subscription ends soon"
+        text, html = _wrap("Subscription ending soon", [
+            f"Hi {name}, your {ctx['plan_name']} subscription ends on {_day(ctx['ends_at'])}.",
+            "If you renew before then, the new period starts when this one ends, so you lose no days."])
+    elif template == "subscription_expired":
+        subject = "Your exam practice subscription has ended"
+        text, html = _wrap("Subscription ended", [
+            f"Hi {name}, your {ctx['plan_name']} subscription ended on {_day(ctx['ends_at'])}.",
+            "You can renew at any time. PDF materials you bought are still in your library."])
     elif template == "receipt_available":
         subject = f"Your receipt {ctx['receipt_number']}"
         text, html = _wrap("Receipt available", [f"Receipt {ctx['receipt_number']} for order {ctx['order_reference']} is "

@@ -9,14 +9,19 @@ from app.core.database import get_db
 from app.core.dependencies import Principal, require_permission
 from app.core.exceptions import Forbidden
 from app.core.schemas import Page, PageParams
+from app.modules.payments.guards import staff_financial
+from app.modules.subscriptions import access
 from app.modules.subscriptions.schemas import (
+    AdminSubscriptionOut,
     ExamSubscriptionPlanIn,
     ExamSubscriptionPlanOut,
     ExamSubscriptionPlanScopeOut,
+    SubscriptionRevokeIn,
 )
 from app.modules.subscriptions.service import plan_service
 
 router = APIRouter(prefix="/admin/exam-subscription-plans", tags=["admin: examination subscriptions"])
+subscriptions_router = APIRouter(prefix="/admin/exam-subscriptions", tags=["admin: examination subscriptions"])
 
 
 async def require_plan_manager(
@@ -76,3 +81,24 @@ class ExamSubscriptionPlanRoutes:
         db: AsyncSession = Depends(get_db),
     ):
         return await plan_service.transition(db, plan_id, principal.user.id, archive=True)
+
+
+@subscriptions_router.get("", response_model=Page[AdminSubscriptionOut])
+async def list_subscriptions(
+    params: PageParams = Depends(),
+    user_id: uuid.UUID | None = None,
+    _principal: Principal = Depends(require_permission("orders.read_all")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await access.list_subscriptions(db, params, user_id)
+
+
+@subscriptions_router.post("/{subscription_id}/revoke", response_model=AdminSubscriptionOut)
+async def revoke_subscription(
+    subscription_id: uuid.UUID,
+    body: SubscriptionRevokeIn,
+    principal: Principal = Depends(staff_financial("subscriptions.plans.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    """End access without a refund. To return the money as well, refund the payment instead."""
+    return await access.admin_revoke(db, principal.user.id, subscription_id, body.reason)

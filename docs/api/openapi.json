@@ -277,6 +277,89 @@
         "title": "AdminExaminationOut",
         "type": "object"
       },
+      "AdminSubscriptionOut": {
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "order_reference": {
+            "title": "Order Reference",
+            "type": "string"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "price_kobo": {
+            "title": "Price Kobo",
+            "type": "integer"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ACTIVE",
+              "UPCOMING",
+              "EXPIRED",
+              "REVOKED"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "plan_id",
+          "plan_name",
+          "price_kobo",
+          "order_id",
+          "order_reference",
+          "state",
+          "starts_at",
+          "ends_at",
+          "revoked_at",
+          "user_id"
+        ],
+        "title": "AdminSubscriptionOut",
+        "type": "object"
+      },
       "AgentCreateIn": {
         "additionalProperties": false,
         "properties": {
@@ -3096,6 +3179,48 @@
         "title": "EventOut",
         "type": "object"
       },
+      "ExamAccessOut": {
+        "properties": {
+          "access_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Until"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "examination_id": {
+            "format": "uuid",
+            "title": "Examination Id",
+            "type": "string"
+          },
+          "has_access": {
+            "title": "Has Access",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "examination_id",
+          "code",
+          "name",
+          "has_access",
+          "access_until"
+        ],
+        "title": "ExamAccessOut",
+        "type": "object"
+      },
       "ExamOverview": {
         "additionalProperties": false,
         "properties": {
@@ -3158,8 +3283,8 @@
             "type": "string"
           },
           "price_kobo": {
-            "exclusiveMinimum": 0.0,
             "maximum": 1000000000.0,
+            "minimum": 5000.0,
             "title": "Price Kobo",
             "type": "integer"
           },
@@ -3391,6 +3516,30 @@
           "body_id"
         ],
         "title": "ExaminationOut",
+        "type": "object"
+      },
+      "ExaminationRef": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "ExaminationRef",
         "type": "object"
       },
       "ExaminationSubjectOut": {
@@ -5670,6 +5819,16 @@
             "title": "Status",
             "type": "string"
           },
+          "subscription": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderSubscriptionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "subtotal_kobo": {
             "title": "Subtotal Kobo",
             "type": "integer"
@@ -5694,6 +5853,35 @@
           "paid_at"
         ],
         "title": "OrderOut",
+        "type": "object"
+      },
+      "OrderSubscriptionOut": {
+        "properties": {
+          "duration_days": {
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "plan_name_snapshot": {
+            "title": "Plan Name Snapshot",
+            "type": "string"
+          },
+          "price_kobo": {
+            "title": "Price Kobo",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plan_id",
+          "plan_name_snapshot",
+          "price_kobo",
+          "duration_days"
+        ],
+        "title": "OrderSubscriptionOut",
         "type": "object"
       },
       "OutboxOut": {
@@ -5960,6 +6148,37 @@
           "total"
         ],
         "title": "Page[AdminExaminationOut]",
+        "type": "object"
+      },
+      "Page_AdminSubscriptionOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSubscriptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "Page[AdminSubscriptionOut]",
         "type": "object"
       },
       "Page_ApprovalOut_": {
@@ -6921,6 +7140,37 @@
           "total"
         ],
         "title": "Page[SourceOut]",
+        "type": "object"
+      },
+      "Page_SubscriptionOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "Page[SubscriptionOut]",
         "type": "object"
       },
       "Page_SubtopicOut_": {
@@ -10967,6 +11217,219 @@
           "subject_ids"
         ],
         "title": "SubjectSelectionCheckOut",
+        "type": "object"
+      },
+      "SubscriptionCheckoutIn": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_price_kobo": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reject checkout if the price differs",
+            "title": "Expected Price Kobo"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "SubscriptionCheckoutIn",
+        "type": "object"
+      },
+      "SubscriptionOfferOut": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "duration_days": {
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "examinations": {
+            "items": {
+              "$ref": "#/components/schemas/ExaminationRef"
+            },
+            "title": "Examinations",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price_kobo": {
+            "title": "Price Kobo",
+            "type": "integer"
+          },
+          "scope_kind": {
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ],
+            "title": "Scope Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "price_kobo",
+          "currency",
+          "duration_days",
+          "scope_kind",
+          "examinations"
+        ],
+        "title": "SubscriptionOfferOut",
+        "type": "object"
+      },
+      "SubscriptionOut": {
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "order_reference": {
+            "title": "Order Reference",
+            "type": "string"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "price_kobo": {
+            "title": "Price Kobo",
+            "type": "integer"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ACTIVE",
+              "UPCOMING",
+              "EXPIRED",
+              "REVOKED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "plan_id",
+          "plan_name",
+          "price_kobo",
+          "order_id",
+          "order_reference",
+          "state",
+          "starts_at",
+          "ends_at",
+          "revoked_at"
+        ],
+        "title": "SubscriptionOut",
+        "type": "object"
+      },
+      "SubscriptionQuoteOut": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "extends_current": {
+            "title": "Extends Current",
+            "type": "boolean"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "price_kobo": {
+            "title": "Price Kobo",
+            "type": "integer"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "price_kobo",
+          "currency",
+          "starts_at",
+          "ends_at",
+          "extends_current"
+        ],
+        "title": "SubscriptionQuoteOut",
+        "type": "object"
+      },
+      "SubscriptionRevokeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "SubscriptionRevokeIn",
         "type": "object"
       },
       "SubtopicIn": {
@@ -19391,6 +19854,134 @@
         ]
       }
     },
+    "/api/v1/admin/exam-subscriptions": {
+      "get": {
+        "operationId": "list_subscriptions_api_v1_admin_exam_subscriptions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AdminSubscriptionOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Subscriptions",
+        "tags": [
+          "admin: examination subscriptions"
+        ]
+      }
+    },
+    "/api/v1/admin/exam-subscriptions/{subscription_id}/revoke": {
+      "post": {
+        "description": "End access without a refund. To return the money as well, refund the payment instead.",
+        "operationId": "revoke_subscription_api_v1_admin_exam_subscriptions__subscription_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionRevokeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSubscriptionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Subscription",
+        "tags": [
+          "admin: examination subscriptions"
+        ]
+      }
+    },
     "/api/v1/admin/files/uploads": {
       "post": {
         "operationId": "upload_file_api_v1_admin_files_uploads_post",
@@ -26268,6 +26859,90 @@
         ]
       }
     },
+    "/api/v1/exam-subscription-plans": {
+      "get": {
+        "operationId": "list_offers_api_v1_exam_subscription_plans_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionOfferOut"
+                  },
+                  "title": "Response List Offers Api V1 Exam Subscription Plans Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Offers",
+        "tags": [
+          "examination subscriptions"
+        ]
+      }
+    },
+    "/api/v1/exam-subscriptions/checkout": {
+      "post": {
+        "operationId": "checkout_api_v1_exam_subscriptions_checkout_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionCheckoutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Checkout",
+        "tags": [
+          "examination subscriptions"
+        ]
+      }
+    },
     "/api/v1/institutions": {
       "get": {
         "operationId": "list_institutions_api_v1_institutions_get",
@@ -26783,6 +27458,131 @@
         "summary": "My Entitlements",
         "tags": [
           "fulfilment"
+        ]
+      }
+    },
+    "/api/v1/me/exam-access": {
+      "get": {
+        "operationId": "my_access_api_v1_me_exam_access_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExamAccessOut"
+                  },
+                  "title": "Response My Access Api V1 Me Exam Access Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Access",
+        "tags": [
+          "examination subscriptions"
+        ]
+      }
+    },
+    "/api/v1/me/exam-subscriptions": {
+      "get": {
+        "operationId": "my_subscriptions_api_v1_me_exam_subscriptions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SubscriptionOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "My Subscriptions",
+        "tags": [
+          "examination subscriptions"
+        ]
+      }
+    },
+    "/api/v1/me/exam-subscriptions/quote": {
+      "get": {
+        "operationId": "quote_api_v1_me_exam_subscriptions_quote_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionQuoteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quote",
+        "tags": [
+          "examination subscriptions"
         ]
       }
     },

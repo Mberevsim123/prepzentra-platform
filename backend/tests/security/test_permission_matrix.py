@@ -21,6 +21,7 @@ PUBLIC = {
     ("GET", f"{API}/stats"),  # site-wide totals only (no per-user data)
     ("GET", f"{API}/academic/countries"), ("GET", f"{API}/academic/examination-bodies"),
     ("GET", f"{API}/academic/examinations"),
+    ("GET", f"{API}/exam-subscription-plans"),  # approved plans and prices only
     ("GET", f"{API}/academic/subjects"),
     ("GET", f"{API}/academic/topics"), ("GET", f"{API}/academic/subtopics"),
     ("POST", f"{API}/auth/register"), ("POST", f"{API}/auth/login"), ("POST", f"{API}/auth/verify-email"),
