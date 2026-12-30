@@ -9,6 +9,9 @@ PERMISSIONS: dict[str, str] = {
     "products.update": "Update draft products, prices and files",
     "products.publish": "Approve rights/files and publish products",
     "catalogue.manage": "Manage categories, institutions and employers",
+    "academic.evidence.read": "View academic source and rights evidence references",
+    "academic.evidence.submit": "Submit academic source and rights evidence for review",
+    "academic.evidence.review": "Attest and withdraw academic source and rights evidence",
     # content
     "jobs.create": "Create and edit draft recruitment posts",
     "jobs.publish": "Publish, schedule and archive recruitment posts",
@@ -28,6 +31,7 @@ PERMISSIONS: dict[str, str] = {
     "receipts.read_all": "Read all receipts",
     "receipts.manage": "Regenerate receipt documents",
     "orders.manage": "Cancel unpaid orders on a customer's behalf",
+    "subscriptions.plans.manage": "Create and review examination subscription plans",
     "reports.read": "Read financial and operational reports",
     "discounts.manage": "Manage discount codes",
     # fulfilment
@@ -83,7 +87,7 @@ ROLES: dict[str, dict] = {
         "privileged": True,
         "permissions": [
             "admin.access", "products.read", "products.update", "products.publish", "jobs.create", "jobs.publish",
-            "pages.manage", "pages.publish", "catalogue.manage", "agents.run", "agents.approve",
+            "pages.manage", "pages.publish", "catalogue.manage", "academic.evidence.read", "academic.evidence.submit", "agents.run", "agents.approve",
         ],
     },
     "finance_officer": {
@@ -92,7 +96,7 @@ ROLES: dict[str, dict] = {
         "permissions": [
             "admin.access", "orders.read_all", "orders.manage", "payments.read_all", "payments.reconcile",
             "refunds.create", "refunds.approve", "receipts.read_all", "receipts.manage", "reports.read",
-            "discounts.manage", "entitlements.read",
+            "discounts.manage", "entitlements.read", "subscriptions.plans.manage",
         ],
     },
     "support_officer": {
@@ -106,7 +110,7 @@ ROLES: dict[str, dict] = {
         "description": "Manage authorised system operations",
         "privileged": True,
         "permissions": [
-            "admin.access", "products.read", "catalogue.manage", "users.read", "users.manage", "users.security",
+            "admin.access", "products.read", "catalogue.manage", "academic.evidence.read", "academic.evidence.review", "users.read", "users.manage", "users.security",
             "roles.assign", "privacy.manage", "operations.manage", "support.manage", "entitlements.read",
             "entitlements.manage", "notifications.read", "receipts.manage", "reports.read", "ai.use",
             "agents.read", "agents.run", "agents.approve", "agents.manage",

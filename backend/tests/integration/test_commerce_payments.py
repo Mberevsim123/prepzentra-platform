@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
+from uuid import UUID
 
+import pytest
 from sqlalchemy import func, select, text
 
+from app.core.exceptions import Conflict
 from app.core.time import utcnow
+from app.integrations.payment.provider import TransactionInfo
 from app.modules.commerce.models import Order
 from app.modules.fulfilment.models import Entitlement
 from app.modules.payments import service as payments
@@ -97,6 +101,25 @@ def test_one_active_payment_intention(client):
     r = c.post(f"/orders/{order['id']}/payments", idem=key())  # different key, same order
     assert r.status_code == 200 and r.json()["id"] == first["id"]
     assert fake().initialize_calls == 1
+
+
+@pytest.mark.parametrize("status", ["pending", "failed", "reversed", "abandoned"])
+def test_confirmation_rejects_non_successful_provider_status(client, status):
+    (product,) = catalogue(client)
+    customer = make_customer(client)
+    order = checkout(customer, [product])
+    payment = start_payment(customer, order["id"])
+    info = TransactionInfo(
+        reference=payment["reference"], status=status, amount_kobo=order["total_kobo"],
+        currency="NGN", provider_id="synthetic",
+    )
+    with pytest.raises(Conflict, match="Only successful payments"):
+        run_db(lambda db: payments.confirm_payment(db, UUID(payment["id"]), info))
+    with SessionLocal() as db:
+        saved = db.get(Payment, UUID(payment["id"]))
+        assert saved.status == "PENDING" and not saved.allocated
+        assert db.scalar(select(func.count()).select_from(Entitlement)) == 0
+        assert db.scalar(select(func.count()).select_from(Receipt)) == 0
 
 
 def test_idempotent_replay_and_key_reuse(client):

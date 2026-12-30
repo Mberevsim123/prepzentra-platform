@@ -62,6 +62,7 @@ class OrderItemOut(ResponseModel):
 
 class OrderOut(ResponseModel):
     id: uuid.UUID
+    sale_kind: Literal["DIGITAL_PRODUCT", "EXAM_SUBSCRIPTION"]
     order_reference: str
     status: str
     subtotal_kobo: int

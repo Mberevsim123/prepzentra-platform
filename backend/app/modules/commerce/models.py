@@ -115,6 +115,7 @@ class Order(UUIDPk, Timestamps, Base):
         CheckConstraint("subtotal_kobo >= 0 AND discount_kobo >= 0 AND total_kobo >= 0", name="amounts_non_negative"),
         CheckConstraint("total_kobo = subtotal_kobo - discount_kobo", name="total_consistent"),
         CheckConstraint("currency = 'NGN'", name="currency_ngn"),
+        CheckConstraint("sale_kind IN ('DIGITAL_PRODUCT', 'EXAM_SUBSCRIPTION')", name="sale_kind_valid"),
         CheckConstraint(check_in("status", ORDER_STATUSES), name="status_valid"),
         CheckConstraint("status <> 'PAID' OR paid_at IS NOT NULL", name="paid_has_timestamp"),
         CheckConstraint("(discount_id IS NULL) = (discount_kobo = 0)", name="discount_reference_consistent"),
@@ -125,6 +126,7 @@ class Order(UUIDPk, Timestamps, Base):
         Index("ix_orders_legacy_reference", "legacy_reference", postgresql_where="legacy_reference IS NOT NULL"),
     )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    sale_kind: Mapped[str] = mapped_column(String(24), nullable=False, server_default="DIGITAL_PRODUCT")
     order_reference: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)  # PZ + 6, e.g. PZ7K3M9Q
     # The long reference an order had before short references (0010); still searchable, never shown by default.
     legacy_reference: Mapped[str | None] = mapped_column(String(40))

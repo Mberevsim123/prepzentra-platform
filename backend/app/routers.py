@@ -12,7 +12,10 @@ def root_routers() -> list[APIRouter]:
 
 
 def api_routers() -> list[APIRouter]:
+    from app.modules.academic.router import router as academic_router
+    from app.modules.administration.academic_router import admin_router as academic_admin
     from app.modules.administration.router import router as admin_router
+    from app.modules.administration.subscription_router import router as subscription_admin
     from app.modules.agents.router import admin_router as agents_admin
     from app.modules.agents.router import assistant_router
     from app.modules.ai.router import admin_router as ai_admin
@@ -39,5 +42,5 @@ def api_routers() -> list[APIRouter]:
         identity_router, google_identity_router, operations_router, catalogue_router, content_router, search_router,
         commerce_router, payments_router, receipts_router, fulfilment_router, webhook_router, email_webhook_router,
         admin_router, catalogue_admin, content_admin, finance_admin, fulfilment_admin, receipts_admin,
-        notifications_admin, ai_admin, agents_admin, assistant_router,
+        notifications_admin, ai_admin, agents_admin, assistant_router, academic_router, academic_admin, subscription_admin,
     ]
