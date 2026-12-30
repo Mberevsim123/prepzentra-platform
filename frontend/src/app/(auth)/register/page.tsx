@@ -1,14 +1,10 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { Skeleton } from "@/components/ui/primitives";
 import { RegisterForm } from "@/features/auth/components/auth-forms";
 
 export const metadata: Metadata = { title: "Create an account", robots: { index: false } };
 
-export default function Page() {
-  return (
-    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-      <RegisterForm />
-    </Suspense>
-  );
+/** Reading the address on the server sends the finished form in the first response instead of an empty box. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await searchParams;
+  return <RegisterForm />;
 }

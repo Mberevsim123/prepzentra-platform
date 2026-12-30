@@ -2,7 +2,7 @@
 
 import { CalendarDays, CircleAlert, CircleCheck, Hourglass, Lock } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { EmptyState, ErrorState, Price } from "@/components/shared";
 import { Button } from "@/components/ui/button";
@@ -18,26 +18,34 @@ import { cn, formatDateTime, formatNaira } from "@/lib/utils";
 import { getCatalogue, listOffers, orderPlan, quotePlan } from "../api";
 import type { CatalogueExam, SubscriptionOffer } from "../types";
 
+/** Whole naira, rounded up so a plan never looks cheaper than it is. */
+const perDay = (o: SubscriptionOffer) => `₦${Math.ceil(o.price_kobo / o.duration_days / 100).toLocaleString("en-NG")}`;
 const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
 
-export function PlansView() {
-  const exam = (useSearchParams().get("exam") ?? "").toUpperCase();
+/** `offers` and `catalogue` come with the page; "Show the current plans" and "Try again" read them afresh. */
+export function PlansView({ exam, offers: first, catalogue: firstCatalogue }: { exam: string; offers: SubscriptionOffer[] | null; catalogue: CatalogueExam[] | null }) {
   const { user, status } = useSession();
   const router = useRouter();
   const pathname = usePathname();
-  const load = useAsync(() => Promise.all([listOffers(), getCatalogue()]));
+  const [data, setData] = React.useState(first && firstCatalogue ? { offers: first, catalogue: firstCatalogue } : null);
+  const [loading, setLoading] = React.useState(false);
   const [chosen, setChosen] = React.useState<SubscriptionOffer | null>(null);
+  async function reload() {
+    setLoading(true);
+    try {
+      const [offers, catalogue] = await Promise.all([listOffers(), getCatalogue()]);
+      setData({ offers, catalogue });
+    } catch {
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  }
 
-  if (load.loading)
-    return (
-      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading plans">
-        {[1, 2, 3].map((i) => <Skeleton key={i} className="h-72 w-full" />)}
-      </div>
-    );
-  if (load.error || !load.data)
-    return <ErrorState title="We couldn't load the plans" description="Check your connection and try again." action={<Button variant="outline" onClick={load.retry}>Try again</Button>} />;
+  if (!data)
+    return <ErrorState title="We couldn't load the plans" description="Check your connection and try again." action={<Button variant="outline" loading={loading} onClick={reload}>Try again</Button>} />;
 
-  const [offers, catalogue] = load.data;
+  const { offers, catalogue } = data;
   const byId = new Map(catalogue.map((e) => [e.examination_id, e]));
   const covers = (o: SubscriptionOffer) => o.examinations.some((e) => byId.get(e.id)?.body === exam);
   const sorted = exam ? [...offers].sort((a, b) => Number(covers(b)) - Number(covers(a))) : offers;
@@ -67,6 +75,7 @@ export function PlansView() {
                   <Price kobo={offer.price_kobo} className="text-3xl" />
                   <span className="ml-1.5 text-sm text-slate-600">for {days(offer.duration_days)}</span>
                 </p>
+                {offer.duration_days > 1 ? <p className="mt-1 text-sm font-medium text-emerald-800">About {perDay(offer)} a day</p> : null}
                 <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
                   {exams.map((e) => {
                     const ready = e.subjects.filter((s) => s.has_questions).length;
@@ -100,7 +109,7 @@ export function PlansView() {
         <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
         You pay once for each period. We never charge your card automatically. PDF packs are sold separately.
       </p>
-      {chosen ? <ConfirmPlan offer={chosen} onClose={() => setChosen(null)} onStale={() => { setChosen(null); load.retry(); }} /> : null}
+      {chosen ? <ConfirmPlan offer={chosen} onClose={() => setChosen(null)} onStale={() => { setChosen(null); void reload(); }} /> : null}
     </>
   );
 }

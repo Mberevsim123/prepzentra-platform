@@ -189,7 +189,7 @@ export function SiteHeader() {
     pathname === href || pathname.startsWith(`${href}/`) || (href === "/blog" && pathname.startsWith("/jobs"));
 
   return (
-    <header className="sticky top-0 z-40 border-b md:-top-9 border-border bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
+    <header className="site-chrome sticky top-0 z-40 border-b md:-top-9 border-border bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
       <UtilityStrip />
       <Container className="flex h-16 items-center gap-4">
         <Link href="/" className="shrink-0 rounded-md" aria-label="PrepZentra home">

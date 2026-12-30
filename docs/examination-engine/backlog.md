@@ -20,12 +20,14 @@ Read first: [repository assessment](phase0-01-repository-reassessment.md) and [o
 | 5 | [Performance, concurrency and security](phase5-performance-security.md) | Approved 2026-12-30 |
 | 6 | [Screens](phase6-screens.md): JAMB, WAEC and NECO sections, plans, practice, progress and staff pages | Approved 2026-12-30 |
 | 7 | [Final checks and release checklist](phase7-release-readiness.md) | Done, awaiting approval. Load on the real server needs a test server |
+| 8 | [Test payments, phone screens, speed and hardening](phase8-hardening.md) | Done, awaiting approval |
 
 ## Before the first deployment
 
 - Confirm that production's database is at migration `0018` or earlier. If it is later, stop: the removal needs its own migration.
 - Check the NECO subject list against the timetable on neco.gov.ng.
 - Add credit to Anthropic or OpenAI, replace the retired `gpt-5` model name, and repeat the [AI trial](phase3-trial.md) before switching a subject on.
+- Set up the edge network and the restricted database login: [runbook](../runbooks/edge-and-access.md).
 - Measure speed on the real server, see [phase 5](phase5-performance-security.md).
 - Decide the refund wording for subscriptions, and create the plans.
 - Get legal advice on candidates under 18.

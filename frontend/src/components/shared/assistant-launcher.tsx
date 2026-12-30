@@ -16,7 +16,7 @@ import { useSession } from "@/features/auth/session-provider";
 export function AssistantLauncher() {
   const { status, can } = useSession();
   const pathname = usePathname();
-  if (pathname.startsWith("/account/support") || pathname.startsWith("/checkout") || pathname.startsWith("/practice/sessions")) return null;
+  if (pathname.startsWith("/account/support") || pathname.startsWith("/checkout") || pathname.startsWith("/practice/")) return null;
 
   const button = (
     <span className="flex items-center gap-2 rounded-full bg-navy-900 p-2 text-sm font-semibold text-white shadow-raised ring-2 ring-sun-400/70 transition hover:bg-navy-800 sm:py-3 sm:pl-3 sm:pr-5">

@@ -56,7 +56,7 @@ function Setup({ examId, subjectId }: { examId: string; subjectId: string }) {
       <ErrorState
         title={missing ? "This subject is not available" : "We couldn't load this subject"}
         description={missing ? "It may have been removed. Please choose another subject." : "Check your connection and try again."}
-        action={missing ? <Button asChild variant="outline"><Link href="/jamb">Choose a subject</Link></Button> : <Button variant="outline" onClick={load.retry}>Try again</Button>}
+        action={missing ? <Button asChild variant="outline"><Link href="/">Go to the home page</Link></Button> : <Button variant="outline" onClick={load.retry}>Try again</Button>}
       />
     );
   }
@@ -236,9 +236,11 @@ function StartForm({ examId, subject, topics, papers, onStale }: {
       ) : null}
 
       {error ? <Alert tone="danger" role="alert">{error}</Alert> : null}
-      <Button type="submit" size="lg" loading={busy} disabled={kind === "PAPER" && !paper}>
-        {kind === "MOCK" || (kind === "PAPER" && timed) ? "Start the clock" : "Start"}
-      </Button>
+      <div className="sticky bottom-0 z-10 -mx-4 border-t border-border bg-white px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:p-0">
+        <Button type="submit" size="lg" className="w-full sm:w-auto" loading={busy} disabled={kind === "PAPER" && !paper}>
+          {kind === "MOCK" || (kind === "PAPER" && timed) ? "Start the clock" : "Start"}
+        </Button>
+      </div>
     </form>
   );
 }

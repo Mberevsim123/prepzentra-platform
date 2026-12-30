@@ -135,6 +135,8 @@ def main(argv: list[str] | None = None) -> None:
             s = Settings()
         except Exception as exc:  # noqa: BLE001
             sys.exit(f"configuration invalid: {exc}")
+        if s.is_production and not s.CLIENT_IP_HEADER:
+            sys.exit("configuration invalid: Production requires CLIENT_IP_HEADER (Railway: X-Real-IP)")
         print(f"configuration valid for {s.APP_ENV}")
     else:
         sys.exit(f"unknown command {cmd!r}\n{__doc__}")

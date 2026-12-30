@@ -1,6 +1,6 @@
 -- PrepZendra database roles: least privilege (run once per environment as the database owner).
 --
---   prepzendra_owner     owns the schema; used ONLY by the migration job (alembic upgrade). Never by the app.
+--   the owner            the login you run this file with (Railway: postgres). Migrations only, never the app.
 --   prepzendra_app       the API and workers: DML only, no DDL, no TRUNCATE, cannot alter append-only records.
 --   prepzendra_readonly  reporting / support queries: SELECT only, and not on secrets-bearing tables.
 --
@@ -22,8 +22,9 @@ END $$;
 
 -- Nobody but the owner may create objects in the schema (blocks search_path hijacking and ad-hoc tables).
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-REVOKE ALL ON DATABASE prepzendra FROM PUBLIC;
-GRANT CONNECT ON DATABASE prepzendra TO prepzendra_app, prepzendra_readonly;
+SELECT current_database() AS db \gset
+REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
+GRANT CONNECT ON DATABASE :"db" TO prepzendra_app, prepzendra_readonly;
 GRANT USAGE ON SCHEMA public TO prepzendra_app, prepzendra_readonly;
 
 -- ---------------------------------------------------------------- application role
@@ -32,15 +33,15 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO prepzendra_app;
 REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM prepzendra_app;
 
 -- Append-only / immutable records (also protected by triggers — this is the second, independent layer).
-REVOKE UPDATE, DELETE ON audit_events FROM prepzendra_app;
+REVOKE UPDATE, DELETE ON audit_events, question_versions, question_validations FROM prepzendra_app;
 REVOKE DELETE ON receipts, payments, refunds, orders, order_items, webhook_events, reconciliation_cases,
-                 consent_records FROM prepzendra_app;
+                 consent_records, exam_subscriptions FROM prepzendra_app;
 -- Schema bookkeeping and RBAC seed data are changed by migrations only.
 REVOKE INSERT, UPDATE, DELETE ON alembic_version, roles, permissions, role_permissions FROM prepzendra_app;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE prepzendra_owner IN SCHEMA public
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO prepzendra_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE prepzendra_owner IN SCHEMA public
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO prepzendra_app;
 
 -- ---------------------------------------------------------------- read-only role

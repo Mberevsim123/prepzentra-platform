@@ -57,8 +57,10 @@ service directory as the build root using `railway up --path-as-root`.
 **Pre-deploy command for `api`** (Railway → api → Settings → Deploy → Pre-deploy command):
 
 ```
-sh -c "python -m app.cli check-config && alembic upgrade head && python -m app.cli seed"
+sh -c "SERVICE_ROLE=migrate /app/scripts/docker-entrypoint.sh"
 ```
+
+It checks the settings, migrates and seeds, using `MIGRATION_DATABASE_URL` when that is set.
 
 It runs once per deploy, in its own container, before traffic moves. If it fails, the deploy stops and the
 previous version keeps serving. The `worker` service does **not** get a pre-deploy command.
@@ -98,7 +100,7 @@ as usual, and the API sees each visitor's real IP address, which the website pas
    containers, so files must live in shared storage, not on a container's disk.
 3. **Create the `api` service** from the GitHub repo, root directory `backend`. Settings:
    * Networking → **Generate domain** (used for health checks, the smoke test and the Paystack webhook).
-   * Deploy → Pre-deploy command: `sh -c "python -m app.cli check-config && alembic upgrade head && python -m app.cli seed"`
+   * Deploy → Pre-deploy command: `sh -c "SERVICE_ROLE=migrate /app/scripts/docker-entrypoint.sh"` (checks the settings, migrates, seeds)
    * Deploy → Health check path: `/health/ready`
 4. **Create the `worker` service** from the same repo and root `backend`, with no domain and 1 replica.
 5. **Create the `web` service** from the same repo, root directory `frontend`, then **Generate domain**. Note
@@ -161,7 +163,8 @@ Settings → Shared Variables) keep `api` and `worker` identical.
 | Variable | Production value |
 |---|---|
 | `APP_ENV` | `production` (staging: `staging`) |
-| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}`. `postgres://` URLs are converted to the psycopg driver automatically |
+| `DATABASE_URL` | The restricted `prepzendra_app` login, see [edge-and-access.md](edge-and-access.md#2-give-the-app-a-restricted-database-login). `postgres://` URLs are converted automatically |
+| `MIGRATION_DATABASE_URL` | `api` only: `${{Postgres.DATABASE_URL}}`, the owner login. Used by the pre-deploy step; removed before the server starts |
 | `REDIS_URL` | `${{Redis.REDIS_URL}}` |
 | `APP_SECRET_KEY`, `SESSION_SECRET`, `EMAIL_WEBHOOK_SECRET` | Each `openssl rand -hex 32`, different per environment |
 | `FIELD_ENCRYPTION_KEYS` | `k1:<openssl rand -base64 32>`. **Never change or lose it.** Rotation: secrets.md |
@@ -171,7 +174,7 @@ Settings → Shared Variables) keep `api` and `worker` identical.
 | `PAYMENT_CALLBACK_URL` | `https://<your-domain>/checkout/complete` |
 | `COOKIE_SECURE` | `true` |
 | `RATE_LIMIT_ENABLED` | `true` |
-| `CLIENT_IP_HEADER` | `X-Real-IP` (Railway's edge sets it; stops callers forging their address to dodge rate limits) |
+| `CLIENT_IP_HEADER` | `X-Real-IP` (Railway's edge sets it; stops callers forging their address to dodge rate limits). **Production will not start without it.** Behind Cloudflare use `CF-Connecting-IP`, see [edge-and-access.md](edge-and-access.md) |
 | `PAYMENT_PROVIDER`, `PAYSTACK_SECRET_KEY` | `paystack`, `sk_live_…` (staging: `sk_test_…`) |
 | `STORAGE_BACKEND`, `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_REGION` | `s3` and the bucket's details |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav.railway.internal`, `3310` |
@@ -180,7 +183,7 @@ Settings → Shared Variables) keep `api` and `worker` identical.
 | `SELLER_NAME`, `SELLER_ADDRESS`, `SELLER_EMAIL`, `SELLER_TAX_ID`, `FINANCE_ALERT_EMAIL` | Printed on receipts and used for alerts |
 | `AI_*`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `AGENTS_ENABLED`, `AGENT_DAILY_COST_LIMIT_USD` | As in `backend/.env.example` |
 | `MONITORING_DSN` | Error tracking (optional) |
-| `WEB_CONCURRENCY` | `api` only: `2` (raise with memory) |
+| `WEB_CONCURRENCY`, `API_MAX_CONNECTIONS` | `api` only: `2` (raise with memory); `1000` open connections per process, then callers are told to retry |
 
 The `api` and `worker` services also need `SERVICE_ROLE` (`api` / `worker`). `PORT` is set by Railway.
 

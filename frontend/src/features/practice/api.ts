@@ -26,7 +26,7 @@ import type {
 
 // ---- public
 export const getCatalogue = (): Promise<CatalogueExam[]> => apiRequest("/practice/catalogue", { next: { revalidate: 60 } });
-export const listOffers = (): Promise<SubscriptionOffer[]> => apiRequest("/exam-subscription-plans");
+export const listOffers = (): Promise<SubscriptionOffer[]> => apiRequest("/exam-subscription-plans", { next: { revalidate: 60 } });
 
 // ---- subscription
 export const examAccess = (): Promise<ExamAccess[]> => apiRequest("/me/exam-access");

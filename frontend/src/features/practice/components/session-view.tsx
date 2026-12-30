@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, CircleCheck, CircleX, Flag, Lock, Trophy } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, CircleCheck, CircleX, Flag, LayoutGrid, Lock, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
@@ -32,6 +32,7 @@ function Practice({ sessionId }: { sessionId: string }) {
   const [failed, setFailed] = React.useState<ApiError | null>(null);
   const [position, setPosition] = React.useState<number | null>(null); // null: the result page
   const [confirming, setConfirming] = React.useState(false);
+  const [listing, setListing] = React.useState(false);
   const [finishing, setFinishing] = React.useState(false);
   /** Mock answers save in the background, one after another; finishing waits for the last one. */
   const saving = React.useRef<Promise<unknown>>(Promise.resolve());
@@ -101,31 +102,43 @@ function Practice({ sessionId }: { sessionId: string }) {
           : <Button variant="outline" onClick={() => void open()}>Try again</Button>}
       />
     );
-  if (!session) return <div aria-busy="true" aria-label="Loading" className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-96 w-full" /></div>;
+  if (!session) return <div data-focus="" aria-busy="true" aria-label="Loading" className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-96 w-full" /></div>;
 
   const active = session.status === "ACTIVE";
   const mock = session.mode === "MOCK";
   const unanswered = session.items.filter((i) => i.state === "UNANSWERED").length;
+  const done = session.total - unanswered;
   const title = names ? `${names.body} ${names.subject}` : "Practice";
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <div>
-          <p className="text-sm font-semibold text-emerald-800">{mock ? "Mock examination" : "Practice"}</p>
-          <h1 className="text-xl font-bold text-navy-950 sm:text-2xl">{title}</h1>
+      {/* On phones and tablets a question fills the screen: this bar replaces the site header (see [data-focus] in globals.css). */}
+      <div data-focus={position !== null ? "" : undefined} className={cn("flex items-center justify-between gap-3 border-b border-border", position !== null ? "sticky top-0 z-30 -mx-4 -mt-6 bg-white px-4 py-2.5 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mt-0 lg:px-0 lg:pb-4 lg:pt-0" : "pb-4")}>
+        {position !== null ? (
+          <Link href="/account/practice" aria-label="Leave this session" className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 lg:hidden">
+            <X className="size-5" aria-hidden />
+          </Link>
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-emerald-800 sm:text-sm">{mock ? <>Mock<span className="hidden sm:inline"> examination</span></> : "Practice"}</p>
+          <h1 className={cn("truncate font-bold text-navy-950 lg:text-2xl", position !== null ? "text-base" : "text-xl")}>{position !== null && names ? <><span className="hidden sm:inline">{names.body} </span>{names.subject}</> : title}</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {active && session.deadline_at ? <Countdown deadline={session.deadline_at} serverTime={session.server_time} onEnd={() => void timeUp()} /> : null}
           {active ? <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>Finish</Button>
             : position !== null ? <Button variant="outline" size="sm" onClick={() => setPosition(null)}>See result</Button> : null}
         </div>
+        {active ? (
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-slate-100 lg:hidden" aria-hidden>
+            <div className="h-full bg-emerald-700 transition-[width]" style={{ width: `${(done / Math.max(1, session.total)) * 100}%` }} />
+          </div>
+        ) : null}
       </div>
 
       {position === null ? (
         <Result session={session} body={names?.body} onReview={setPosition} />
       ) : (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_17rem] lg:items-start">
+        <div className="mt-4 grid gap-6 pb-20 lg:mt-6 lg:grid-cols-[1fr_17rem] lg:items-start lg:pb-0">
           <Question
             key={position}
             session={session}
@@ -133,14 +146,19 @@ function Practice({ sessionId }: { sessionId: string }) {
             body={names?.body}
             saving={saving}
             onGo={(p) => { setPosition(p); window.scrollTo({ top: 0 }); }}
+            onList={() => setListing(true)}
             onState={setState}
             onCompleted={() => void refresh().catch(() => undefined)}
             onFinish={() => (active ? setConfirming(true) : setPosition(null))}
             onClosed={() => void refresh().then((s) => s.status === "COMPLETED" && setPosition(null), () => undefined)}
           />
-          <Grid session={session} position={position} onGo={setPosition} />
+          <Grid session={session} position={position} onGo={setPosition} className="hidden lg:block" />
         </div>
       )}
+
+      <Modal open={listing && position !== null} onOpenChange={setListing} title="Questions">
+        <Grid session={session} position={position ?? undefined} onGo={(p) => { setListing(false); setPosition(p); window.scrollTo({ top: 0 }); }} className="border-0 p-0 shadow-none" />
+      </Modal>
 
       <Modal open={confirming} onOpenChange={setConfirming} title={mock ? "Finish this mock?" : "Finish this session?"}>
         <p className="text-sm text-slate-700">
@@ -159,12 +177,13 @@ function Practice({ sessionId }: { sessionId: string }) {
 }
 
 // ------------------------------------------------------------------------------------------------ one question
-function Question({ session, position, body, saving, onGo, onState, onCompleted, onFinish, onClosed }: {
+function Question({ session, position, body, saving, onGo, onList, onState, onCompleted, onFinish, onClosed }: {
   session: PracticeSessionDetail;
   position: number;
   body?: string;
   saving: React.RefObject<Promise<unknown>>;
   onGo: (position: number) => void;
+  onList: () => void;
   onState: (position: number, state: ItemState) => void;
   onCompleted: () => void;
   onFinish: () => void;
@@ -176,6 +195,7 @@ function Question({ session, position, body, saving, onGo, onState, onCompleted,
   const [status, setStatus] = React.useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [reporting, setReporting] = React.useState(false);
   const heading = React.useRef<HTMLHeadingElement>(null);
+  const outcome = React.useRef<HTMLDivElement>(null);
   const latest = React.useRef(0);
   const mock = session.mode === "MOCK";
   const active = session.status === "ACTIVE";
@@ -201,6 +221,12 @@ function Question({ session, position, body, saving, onGo, onState, onCompleted,
     if (loaded) heading.current?.focus({ preventScroll: true });
   }, [loaded]);
 
+  // After "Check my answer", bring the explanation into view above the bottom bar.
+  const [checked, setChecked] = React.useState(false);
+  React.useEffect(() => {
+    if (checked) outcome.current?.scrollIntoView({ block: "nearest" });
+  }, [checked]);
+
   function send(option: Letter) {
     const turn = ++latest.current;
     setStatus("saving");
@@ -210,6 +236,7 @@ function Question({ session, position, body, saving, onGo, onState, onCompleted,
         if (turn !== latest.current) return;
         setQ((cur) => (cur ? { ...cur, chosen_option: a.chosen_option, result: a.result } : cur));
         setStatus("saved");
+        if (a.result) setChecked(true);
         onState(position, a.result ? (a.result.correct ? "CORRECT" : "INCORRECT") : "ANSWERED");
         if (a.session_completed) onCompleted();
       } catch (e) {
@@ -242,11 +269,22 @@ function Question({ session, position, body, saving, onGo, onState, onCompleted,
     }
   }
 
+  const checkable = active && !mock && !!q && !q.result && !error;
   const steps = (
-    <div className="mt-6 flex items-center justify-between gap-3">
-      <Button variant="outline" disabled={position <= 1} onClick={() => onGo(position - 1)}><ArrowLeft /> Previous</Button>
-      {last ? <Button variant={active ? "primary" : "outline"} onClick={onFinish}>{active ? "Finish" : "See result"}</Button>
-        : <Button variant={!mock && active && !q?.result && !error ? "outline" : "primary"} onClick={() => onGo(position + 1)}>Next <ArrowRight /></Button>}
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 lg:static lg:mt-6 lg:border-0 lg:p-0">
+      <div className="mx-auto flex max-w-3xl items-center gap-2 lg:max-w-none">
+        <Button variant="outline" className="h-12 px-3.5 lg:h-11" disabled={position <= 1} onClick={() => onGo(position - 1)} aria-label="Previous question"><ArrowLeft /><span className="hidden sm:inline">Previous</span></Button>
+        <Button variant="ghost" className="h-12 px-2.5 tabular-nums lg:hidden" onClick={onList} aria-label={`Question ${position} of ${session.total}. Show all questions`}><LayoutGrid /> {position}/{session.total}</Button>
+        <div className="flex flex-1 items-center justify-end gap-2">
+          {checkable ? (
+            <>
+              {last ? null : <Button variant="ghost" className="h-12 px-3 lg:h-11" onClick={() => onGo(position + 1)}>Skip</Button>}
+              <Button className="h-12 flex-1 px-3 sm:flex-none sm:px-6 lg:h-11" disabled={!picked} loading={status === "saving"} onClick={() => picked && send(picked)}>Check answer</Button>
+            </>
+          ) : last ? <Button className="h-12 flex-1 sm:flex-none sm:px-8 lg:h-11" variant={active ? "primary" : "outline"} onClick={onFinish}>{active ? "Finish" : "See result"}</Button>
+            : <Button className="h-12 flex-1 sm:flex-none sm:px-8 lg:h-11" onClick={() => onGo(position + 1)}>Next <ArrowRight /></Button>}
+        </div>
+      </div>
     </div>
   );
 
@@ -298,18 +336,18 @@ function Question({ session, position, body, saving, onGo, onState, onCompleted,
               >
                 <input type="radio" name={`option-${position}`} value={o.label} checked={chosen} disabled={locked || (!mock && status === "saving")} onChange={() => choose(o.label)} className="sr-only" />
                 <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-semibold", chosen ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-navy-950")}>{o.label}</span>
-                <span className="min-w-0 flex-1 whitespace-pre-line break-words pt-0.5 text-[15px] leading-relaxed text-navy-950">{o.text}</span>
-                {right ? <span className="flex shrink-0 items-center gap-1 pt-1 text-sm font-semibold text-emerald-800"><CircleCheck className="size-4" aria-hidden /> Correct answer</span>
-                  : wrong ? <span className="flex shrink-0 items-center gap-1 pt-1 text-sm font-semibold text-red-800"><CircleX className="size-4" aria-hidden /> Your answer</span> : null}
+                <span className="min-w-0 flex-1 pt-0.5 sm:flex sm:justify-between sm:gap-3">
+                  <span className="block min-w-0 whitespace-pre-line break-words text-base leading-relaxed text-navy-950">{o.text}</span>
+                  {right ? <span className="mt-1 flex shrink-0 items-center gap-1 text-sm font-semibold text-emerald-800"><CircleCheck className="size-4" aria-hidden /> Correct answer</span>
+                    : wrong ? <span className="mt-1 flex shrink-0 items-center gap-1 text-sm font-semibold text-red-800"><CircleX className="size-4" aria-hidden /> Your answer</span> : null}
+                </span>
               </label>
             );
           })}
         </div>
       </fieldset>
 
-      {!locked && !mock ? <Button size="lg" className="mt-5 w-full sm:w-auto" disabled={!picked} loading={status === "saving"} onClick={() => picked && send(picked)}>Check my answer</Button> : null}
-
-      <div role="status" aria-live="polite">
+      <div ref={outcome} role="status" aria-live="polite" className="scroll-mb-24">
         {mock && active && status !== "idle" ? (
           <p className={cn("mt-4 text-sm", status === "failed" ? "font-medium text-red-700" : "text-slate-600")}>
             {status === "saving" ? "Saving…" : status === "saved" ? "Answer saved. You can change it until you finish." : "Your answer was not saved. Please choose it again."}
@@ -317,7 +355,7 @@ function Question({ session, position, body, saving, onGo, onState, onCompleted,
         ) : null}
         {result ? (
           <Alert tone={result.correct ? "success" : result.correct === null ? "info" : "danger"} className="mt-5" title={result.correct ? "Correct" : result.correct === null ? `You did not answer. The answer is ${result.correct_option}` : `Not quite. The answer is ${result.correct_option}`}>
-            <p className="whitespace-pre-line break-words">{result.explanation}</p>
+            <p className="whitespace-pre-line break-words text-[15px] leading-relaxed text-navy-950">{result.explanation}</p>
           </Alert>
         ) : null}
       </div>
@@ -399,7 +437,7 @@ function Grid({ session, position, onGo, className }: { session: PracticeSession
     <Card className={cn("p-4 lg:sticky lg:top-32", className)}>
       <nav aria-label="Questions">
         <p className="mb-3 text-sm font-medium text-navy-950">{session.status === "ACTIVE" ? `${done} of ${session.total} done` : "Review any question"}</p>
-        <ol className="grid grid-cols-8 gap-1.5 sm:grid-cols-12 lg:grid-cols-6">
+        <ol className="grid grid-cols-6 gap-2 sm:grid-cols-10 lg:grid-cols-6 lg:gap-1.5">
           {session.items.map((i) => (
             <li key={i.position}>
               <button
@@ -407,7 +445,7 @@ function Grid({ session, position, onGo, className }: { session: PracticeSession
                 onClick={() => onGo(i.position)}
                 aria-label={`Question ${i.position}, ${STATE[i.state].words}`}
                 aria-current={i.position === position ? "step" : undefined}
-                className={cn("flex h-9 w-full items-center justify-center rounded-md border text-sm font-medium tabular-nums hover:opacity-80", STATE[i.state].look, i.position === position && "ring-2 ring-sun-500 ring-offset-1")}
+                className={cn("flex h-11 w-full items-center lg:h-9 justify-center rounded-md border text-sm font-medium tabular-nums hover:opacity-80", STATE[i.state].look, i.position === position && "ring-2 ring-sun-500 ring-offset-1")}
               >
                 {i.position}
               </button>

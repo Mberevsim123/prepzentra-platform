@@ -89,6 +89,12 @@ class Settings(BaseSettings):
     MAX_IMAGE_BYTES: int = 2 * 1_048_576
     MAX_WEBHOOK_BYTES: int = 262_144
     RATE_LIMIT_ENABLED: bool = True
+    # Flood guard: requests a minute from one address, per API process, before any database work. Generous because
+    # Nigerian mobile networks put many people behind one address; the per-account limits are the strict ones.
+    ADDRESS_REQUESTS_PER_MINUTE: int = 3000
+    # A request body must arrive completely within this time (slow-upload attacks hold connections open).
+    REQUEST_BODY_SECONDS: float = 30.0
+    UPLOAD_BODY_SECONDS: float = 300.0
 
     # Payments
     PAYMENT_PROVIDER: Literal["paystack", "fake"] = "fake"

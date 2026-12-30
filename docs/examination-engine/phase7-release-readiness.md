@@ -33,6 +33,7 @@ The tests ran in groups, not in one command. The first full run was started befo
 1. Confirm that production's database is at migration `0018` or earlier. If it is later, stop.
 2. Take a backup and check that it restores: [backup runbook](../runbooks/backup-restore.md).
 3. On **both** the api and worker services, set `FRONTEND_BASE_URL` and `PAYMENT_CALLBACK_URL` to the live website. Without them the new release will not start.
+   Also set `CLIENT_IP_HEADER`, and follow [edge and access](../runbooks/edge-and-access.md).
 4. Check `SELLER_NAME`, `SELLER_ADDRESS` and `SELLER_EMAIL`. They are printed on receipts, and the default name is spelled "PrepZendra".
 5. Deploy to a test server first: [deployment runbook](../runbooks/deployment-railway.md). CI has not run on this branch; its container and backup checks need GitHub.
 6. On the test server, repeat the load test from [phase 5](phase5-performance-security.md). Laptop figures do not predict the server's.

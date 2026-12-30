@@ -1,5 +1,5 @@
-import { CatalogueSkeleton } from "@/features/catalogue/components/catalogue-browser";
+import { ExamSkeleton } from "@/features/practice/components/exam-section";
 
 export default function Loading() {
-  return <CatalogueSkeleton />;
+  return <ExamSkeleton />;
 }

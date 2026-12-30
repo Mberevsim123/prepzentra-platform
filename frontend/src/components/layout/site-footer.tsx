@@ -55,7 +55,7 @@ const COLUMNS = [
 
 export function SiteFooter() {
   return (
-    <footer className="mt-auto border-t border-[#176445] bg-[#0c4933] text-navy-200">
+    <footer className="site-chrome mt-auto border-t border-[#176445] bg-[#0c4933] text-navy-200">
       <Container className="py-12">
         <div className="grid gap-10 lg:grid-cols-[1.3fr_2fr]">
           <div className="max-w-sm">

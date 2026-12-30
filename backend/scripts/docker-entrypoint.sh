@@ -13,13 +13,17 @@ fi
 
 case "${SERVICE_ROLE:-api}" in
   api)
+    unset MIGRATION_DATABASE_URL  # the owner login is for migrations only; the server never sees it
     exec uvicorn app.main:app --host "${BIND_HOST:-0.0.0.0}" --port "${PORT:-8000}" --proxy-headers --forwarded-allow-ips "*" \
-      --workers "${WEB_CONCURRENCY:-2}" --no-server-header
+      --workers "${WEB_CONCURRENCY:-2}" --no-server-header \
+      --limit-concurrency "${API_MAX_CONNECTIONS:-1000}" --timeout-graceful-shutdown 30
     ;;
   worker)
+    unset MIGRATION_DATABASE_URL
     exec python -m app.cli worker
     ;;
   migrate)
+    export DATABASE_URL="${MIGRATION_DATABASE_URL:-$DATABASE_URL}"
     python -m app.cli check-config
     alembic upgrade head
     exec python -m app.cli seed

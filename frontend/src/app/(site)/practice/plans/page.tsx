@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { PageHeader } from "@/components/shared";
-import { Container, Skeleton } from "@/components/ui/primitives";
+import { Container } from "@/components/ui/primitives";
+import { getCatalogue, listOffers } from "@/features/practice/api";
 import { PlansView } from "@/features/practice/components/plans-view";
 
 export const metadata: Metadata = {
@@ -10,7 +10,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/practice/plans" },
 };
 
-export default function PlansPage() {
+export default async function PlansPage({ searchParams }: { searchParams: Promise<{ exam?: string | string[] }> }) {
+  const [{ exam }, offers, catalogue] = await Promise.all([searchParams, listOffers().catch(() => null), getCatalogue().catch(() => null)]);
   return (
     <>
       <PageHeader
@@ -18,10 +19,8 @@ export default function PlansPage() {
         title="Examination practice plans"
         description="Practise online with every answer marked and explained, take timed mocks and follow your progress."
       />
-      <Container className="py-8 lg:py-10">
-        <Suspense fallback={<Skeleton className="h-72 w-full" />}>
-          <PlansView />
-        </Suspense>
+      <Container className="py-6 lg:py-10">
+        <PlansView exam={typeof exam === "string" ? exam.toUpperCase() : ""} offers={offers} catalogue={catalogue} />
       </Container>
     </>
   );
