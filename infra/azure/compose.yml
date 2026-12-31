@@ -9,8 +9,8 @@ x-hardening: &hardening
 
 x-backend: &backend
   <<: *hardening
-  build: ../../backend
-  image: prepzentra-backend:server
+  image: prepzentra-backend:server  # built once, by the api service below: two builds of one name collide
+  pull_policy: never
   env_file: [/etc/prepzentra/app.env]
   read_only: true
   tmpfs: [/tmp]
@@ -43,6 +43,8 @@ services:
 
   api:
     <<: *backend
+    build: ../../backend
+    pull_policy: missing
     environment: { SERVICE_ROLE: api }
 
   worker:  # exactly one: it also runs the schedules
