@@ -305,7 +305,10 @@ jobs:
         with:
           persist-credentials: false
       - name: First installation
-        run: sudo -E ./infra/azure/server-setup.sh
+        run: |
+          set -o pipefail
+          sudo -E ./infra/azure/server-setup.sh 2>&1 | tee /tmp/install.log || {
+            echo "::error::$(tail -25 /tmp/install.log | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')"; exit 1; }
       - name: An update keeps the accounts and the secrets
         run: |
           before="$(sudo sha256sum /etc/prepzentra/app.env)"

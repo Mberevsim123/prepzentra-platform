@@ -61,8 +61,9 @@ docker compose run --rm migrate
 owner_sql() { docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U owner -d prepzentra; }
 owner_sql < ../db/least_privilege.sql
 printf "ALTER ROLE prepzendra_app PASSWORD '%s';\n" "$(cat "$CONF/app-db-password")" | owner_sql
+CADDYFILE_VERSION=$(sha256sum Caddyfile | cut -c1-16)  # a changed Caddyfile restarts the proxy; an unchanged one does not
+export CADDYFILE_VERSION
 docker compose up -d --remove-orphans
-docker compose up -d --no-deps --force-recreate proxy  # reads the Caddyfile of this version
 docker image prune -f >/dev/null
 
 if [ "$SITE_HOST" = localhost ]; then  # the automatic check on GitHub: trust Caddy's own certificate
