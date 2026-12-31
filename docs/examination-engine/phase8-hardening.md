@@ -61,7 +61,7 @@ The photos are our own small copies, "₦" no longer downloads an 83 KB font, an
 | Every backend test | 668 tests: 667 passed in the full run. The catalogue speed test failed while three groups and a browser shared the machine, and passed twice alone |
 | Every route refuses strangers; customers refused on every admin route | Pass |
 | Purchase journeys with the restricted database login | 32 of 32 |
-| Backup restored into an empty database and compared | Pass, unencrypted; the encrypted path runs in CI only |
+| Backup restored into an empty database and compared | Pass, unencrypted; the encrypted path passed on GitHub on 2026-12-31 |
 | Known faults in dependencies | Website none. Backend two, `bleach` and `Pillow`, in functions we do not use and with no fixed release |
 | Code security scan, lint, type check, production build | Pass |
 
@@ -72,9 +72,13 @@ The photos are our own small copies, "₦" no longer downloads an 83 KB font, an
 - **Pipeline:** checks and four test parts run side by side, and a stuck test stops after two minutes.
 - This Mac is too old for ready-made builds of the newest `cryptography`, `pypdfium2` and `argon2-cffi-bindings`. The pinned versions of those three are tested on GitHub only.
 
+## GitHub Actions result, 2026-12-31
+
+Commit `f6f2d98`: [all 13 jobs passed](https://github.com/Mberevsim123/prepzentra-platform/actions/runs/52868191948) in 4 min 38 s. `main` took about 6.5 minutes before the tests were split into four parallel parts. The run covers the full backend suite on the updated packages, migrations, code and package scans, secret scanning, the website build, container builds and scans, a start-up of the real containers, and an encrypted backup and restore.
+
 ## Limits
 
 - No system can be promised free of vulnerabilities. An independent penetration test is still needed before large-scale sales.
 - A large DDoS attack must be absorbed by an edge network such as Cloudflare: [setup and what to do under attack](../runbooks/edge-and-access.md).
-- The containers, the pipeline and the proxy settings have not been run here; Docker is not available on this Mac.
+- The proxy settings have not been run. The containers have run on GitHub only, because Docker is not available on this Mac.
 - The remaining launch steps are in the [release checklist](phase7-release-readiness.md).
