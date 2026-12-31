@@ -10,12 +10,13 @@ import { useSession } from "@/features/auth/session-provider";
 /**
  * Site-wide entry point to the PrepZentra assistant (bottom-right). Signed-in users open a compact chat;
  * visitors are sent to sign in first, because the assistant answers about their own orders and downloads.
+ * Hidden during practice, where it would cover the questions.
  * Access is still decided by the server (assistant.use + the support agent being active).
  */
 export function AssistantLauncher() {
   const { status, can } = useSession();
   const pathname = usePathname();
-  if (pathname.startsWith("/account/support") || pathname.startsWith("/checkout")) return null;
+  if (pathname.startsWith("/account/support") || pathname.startsWith("/checkout") || pathname.startsWith("/practice/")) return null;
 
   const button = (
     <span className="flex items-center gap-2 rounded-full bg-navy-900 p-2 text-sm font-semibold text-white shadow-raised ring-2 ring-sun-400/70 transition hover:bg-navy-800 sm:py-3 sm:pl-3 sm:pr-5">

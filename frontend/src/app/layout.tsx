@@ -1,10 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import type * as React from "react";
 import { config } from "@/lib/config";
 import "./globals.css";
 import { Providers } from "./providers";
 
+/** Inter's "₦" alone (2 KB). Without it, one price on a page downloads the 83 KB extended-Latin file. */
+const naira = localFont({
+  src: "./fonts/inter-naira.woff2", weight: "100 900", variable: "--font-naira", display: "swap", preload: false, adjustFontFallback: false,
+  declarations: [{ prop: "unicode-range", value: "U+20A6" }],
+});
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
@@ -29,7 +35,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-NG" className={inter.variable}>
+    <html lang="en-NG" className={`${inter.variable} ${naira.variable}`}>
       <body className="flex min-h-dvh flex-col">
         <a
           href="#main"

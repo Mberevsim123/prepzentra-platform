@@ -20,6 +20,7 @@ Resolution: `POST /api/v1/admin/reconciliation/{id}/resolve` with `Idempotency-K
 * Never ask a customer to "pay again" while an attempt is `UNKNOWN`; `POST /payments/{id}/retry` verifies first.
 
 ## Refunds
+The super admin may do both steps alone (owner's decision, 2026-12-31); the audit log marks it `own_request`.
 1. Officer A: `POST /api/v1/payments/{payment_id}/refunds` `{"amount_kobo": optional, "reason": "...", "revoke_access": true}`.
 2. Officer B: `POST /api/v1/admin/refunds` `{"refund_id": "...", "decision": "APPROVE" | "REJECT"}`.
 3. Status becomes `COMPLETED` only after Paystack confirms (webhook re-verified or reconciliation).

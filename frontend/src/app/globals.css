@@ -13,7 +13,7 @@
     to { visibility: hidden; }
   }
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-naira), var(--font-inter), ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
 
   --color-navy-50: #f2f5fa;
   --color-navy-100: #e3e9f3;
@@ -396,4 +396,9 @@ html.theme-adminlte .text-emerald-300 { color: var(--admin-blush); }
 }
 @media (min-width: 640px) {
   .product-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); column-gap: 3.5rem; row-gap: 4rem; }
+}
+
+/* While a practice question is open on a phone or tablet, the question gets the whole screen. */
+@media (width < 64rem) {
+  body:has([data-focus]) .site-chrome { display: none; }
 }

@@ -5,42 +5,42 @@ description = "PrepZendra — educational resource marketplace, exam preparation
 requires-python = ">=3.12"
 # Versions locked during Sprint 0 (tested together on Python 3.12/3.13).
 dependencies = [
-    "fastapi==0.165.2",
-    "uvicorn[standard]==0.54.0",
+    "fastapi==0.170.8",
+    "uvicorn[standard]==0.58.0",
     "SQLAlchemy[asyncio]==2.1.10",
     "greenlet==3.5.6",
     "alembic==1.20.1",
-    "psycopg[binary]==3.3.10",
-    "pydantic==2.13.5",
+    "psycopg[binary]==3.3.11",
+    "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "email-validator==2.4.0",
     "argon2-cffi==25.1.0",
-    "cryptography==50.0.1",
+    "cryptography==51.0.1",
     "PyJWT==2.15.1",
-    "pyotp==2.12.4",
-    "redis==8.2.0",
+    "pyotp==2.12.5",
+    "redis==8.2.1",
     "celery==5.7.0",
     "httpx==0.29.0",
-    "anthropic==2.19.0",  # Claude provider for the AI gateway (official SDK)
-    "boto3==1.44.20",
-    "reportlab==5.0.1",
-    "pypdf==7.3.1",
-    "pypdfium2==5.11.0",
+    "anthropic==2.25.0",  # Claude provider for the AI gateway (official SDK)
+    "boto3==1.45.11",
+    "reportlab==5.2.0",
+    "pypdf==7.4.2",
+    "pypdfium2==5.16.1",
     "bleach==6.4.0",
-    "python-multipart==0.0.32",
-    "sentry-sdk==3.0.2",
-    "opentelemetry-api==1.46.1",
-    "opentelemetry-sdk==1.46.1",
-    "opentelemetry-instrumentation-fastapi==0.67b1",
+    "python-multipart==0.0.37",
+    "sentry-sdk==3.1.0",
+    "opentelemetry-api==1.46.2",
+    "opentelemetry-sdk==1.46.2",
+    "opentelemetry-instrumentation-fastapi==0.67b2",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest==9.1.1",
+    "pytest==9.2.0",
     "pytest-cov==7.1.0",
-    "fakeredis==2.41.0",
-    "ruff==0.17.6",
-    "mypy==2.3.1",
+    "fakeredis==2.42.1",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
 ]
 
 [build-system]

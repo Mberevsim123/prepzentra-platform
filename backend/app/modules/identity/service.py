@@ -170,10 +170,16 @@ async def super_admin_exists(db: AsyncSession) -> bool:
     return role is not None and await RoleRepository(db).has_members(role.id)
 
 
-def _guard_super_admin(actor: User, target: User, role_name: str | None = None) -> None:
-    """Only a super administrator may grant or remove the super_admin role, or act on a super administrator's
-    account (roles, status, MFA, password reset, unlock, erasure). Stops roles.assign holders escalating."""
-    if (role_name == SUPER_ADMIN or _is_super_admin(target)) and not _is_super_admin(actor):
+def _guard_super_admin(actor: User, target: User) -> None:
+    """Only a super administrator may act on a super administrator's account (status, MFA, password reset, unlock,
+    erasure)."""
+    if _is_super_admin(target) and not _is_super_admin(actor):
+        raise Forbidden("Only a super administrator can do this.", code="SUPER_ADMIN_REQUIRED")
+
+
+def _require_super_admin(actor: User) -> None:
+    """Roles are assigned by the super administrator alone, whatever permissions a role row grants."""
+    if not _is_super_admin(actor):
         raise Forbidden("Only a super administrator can do this.", code="SUPER_ADMIN_REQUIRED")
 
 
@@ -187,11 +193,11 @@ def session_is_live(s: UserSession) -> bool:
 
 async def resolve_session(db: AsyncSession, token: str) -> tuple[UserSession, User] | None:
     """Authenticate an opaque session token: live session + usable account, else None."""
-    s = await SessionRepository(db).by_token_hash(hash_token(token))
-    if s is None or not session_is_live(s):
+    found = await SessionRepository(db).with_user(hash_token(token))
+    if found is None or not session_is_live(found[0]):
         return None
-    user = await UserRepository(db).get(s.user_id)
-    if user is None or user.status in (UserStatus.SUSPENDED, UserStatus.DELETED):
+    s, user = found
+    if user.status in (UserStatus.SUSPENDED, UserStatus.DELETED):
         return None
     now = utcnow()
     if (now - s.last_seen_at).total_seconds() > 60:
@@ -577,10 +583,10 @@ async def step_up(db: AsyncSession, user: User, session: UserSession, code: str 
 
 # --------------------------------------------------------------------------- roles / account admin
 async def assign_role(db: AsyncSession, *, actor: User, user_id: uuid.UUID, role_name: str, remove: bool = False) -> User:
+    _require_super_admin(actor)
     user = await get_user(db, user_id)
     if user.id == actor.id:
         raise Forbidden("You cannot change your own roles.", code="SELF_ROLE_CHANGE")
-    _guard_super_admin(actor, user, role_name)
     if role_name == SUPER_ADMIN:
         # There is exactly one super admin, created once from the CLI; it is never granted or removed through the API.
         raise Forbidden("The super administrator role cannot be assigned or removed.", code="SUPER_ADMIN_FIXED")
@@ -611,6 +617,7 @@ async def create_staff_account(db: AsyncSession, *, actor: User, email: str, ful
     New accounts get either the temporary password the admin chose or an unusable random one, and a set-your-password
     link by email either way, which also proves the address belongs to them. Staff must still enrol MFA before the
     console opens for them. Returns (user, created, invite_sent)."""
+    _require_super_admin(actor)
     roles = sorted(set(roles))
     if not roles or any(r in (SUPER_ADMIN, "customer") for r in roles):
         raise BadRequest("Choose at least one staff role.", code="INVALID_ROLES")
@@ -620,7 +627,6 @@ async def create_staff_account(db: AsyncSession, *, actor: User, email: str, ful
     if existing is not None:
         if existing.id == actor.id:
             raise Forbidden("You cannot change your own roles.", code="SELF_ROLE_CHANGE")
-        _guard_super_admin(actor, existing)
         if existing.status == UserStatus.DELETED:
             raise Conflict("That account was erased and cannot be reused.", code="ACCOUNT_ERASED")
         user, created = existing, False

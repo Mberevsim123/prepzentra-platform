@@ -174,8 +174,8 @@ def test_privileged_requires_mfa(client):
     assert r.status_code == 403
 
 
-def test_admin_role_assignment_requires_step_up_and_rotates_sessions(client):
-    admin = make_staff(client, ["administrator"])
+def test_role_assignment_requires_step_up_and_rotates_sessions(client):
+    admin = make_staff(client, ["super_admin"])
     target = make_customer(client)
     r = admin.post(f"/admin/users/{target.user_id}/roles", {"role": "editor"})
     assert r.status_code == 200 and "editor" in r.json()["roles"]
@@ -190,20 +190,19 @@ def test_admin_role_assignment_requires_step_up_and_rotates_sessions(client):
     assert admin.post(f"/admin/users/{target.user_id}/roles", {"role": "publisher"}).status_code == 200
 
 
-def test_admin_cannot_change_own_roles(client):
-    admin = make_staff(client, ["administrator"])
-    r = admin.post(f"/admin/users/{admin.user_id}/roles", {"role": "finance_officer"})
-    assert r.status_code == 403
+def test_super_admin_cannot_change_own_roles(client):
+    owner = make_staff(client, ["super_admin"])
+    r = owner.post(f"/admin/users/{owner.user_id}/roles", {"role": "finance_officer"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "SELF_ROLE_CHANGE"
 
 
 def test_only_super_admin_can_grant_or_touch_super_admin(client):
     admin = make_staff(client, ["administrator"])
     owner = make_staff(client, ["super_admin"])
     target = make_customer(client)
-    r = admin.post(f"/admin/users/{target.user_id}/roles", {"role": "super_admin"})
-    assert r.status_code == 403 and r.json()["error"]["code"] == "SUPER_ADMIN_REQUIRED"
-    for path, body in ((f"/admin/users/{owner.user_id}/roles", {"role": "editor"}),
-                       (f"/admin/users/{owner.user_id}/status", {"status": "SUSPENDED", "reason": "takeover"}),
+    assert admin.post(f"/admin/users/{target.user_id}/roles", {"role": "super_admin"}).status_code == 403
+    assert admin.post(f"/admin/users/{owner.user_id}/roles", {"role": "editor"}).status_code == 403
+    for path, body in ((f"/admin/users/{owner.user_id}/status", {"status": "SUSPENDED", "reason": "takeover"}),
                        (f"/admin/users/{owner.user_id}/unlock", None)):
         r = admin.post(path, body)
         assert r.status_code == 403 and r.json()["error"]["code"] == "SUPER_ADMIN_REQUIRED", path

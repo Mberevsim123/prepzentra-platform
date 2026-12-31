@@ -19,7 +19,14 @@ from app.core.database import get_db
 from app.core.exceptions import Conflict, Forbidden
 from app.core.rate_limit import client_ip, hit
 from app.core.redis import get_redis
-from app.core.security import constant_time_equals, generate_token, hash_token
+from app.core.security import (
+    DecryptionError,
+    constant_time_equals,
+    decrypt_field,
+    encrypt_field,
+    generate_token,
+    hash_token,
+)
 from app.modules.identity import service
 
 router = APIRouter(tags=["identity"])
@@ -54,8 +61,8 @@ async def google_start(request: Request, next: str = "/account") -> RedirectResp
         return _login_redirect("unavailable")
     state, nonce, verifier = generate_token(), generate_token(), generate_token(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    await get_redis().set(f"google_oauth:{hash_token(state)}", json.dumps({"nonce": nonce, "verifier": verifier,
-                                                                          "next": _safe_next(next)}), ex=TTL)
+    await get_redis().set(f"google_oauth:{hash_token(state)}", encrypt_field(
+        json.dumps({"nonce": nonce, "verifier": verifier, "next": _safe_next(next)}), "redis.google_oauth"), ex=TTL)
     params = {"client_id": settings.GOOGLE_SIGNIN_CLIENT_ID, "redirect_uri": settings.GOOGLE_SIGNIN_REDIRECT_URI,
               "response_type": "code", "scope": "openid email profile", "state": state, "nonce": nonce,
               "code_challenge": challenge, "code_challenge_method": "S256"}
@@ -114,7 +121,7 @@ async def google_callback(request: Request, state: str = "", code: str = "", err
     if not saved or error or not code:
         return _login_redirect("cancelled" if error else "invalid")
     try:
-        data = json.loads(saved)
+        data = json.loads(decrypt_field(saved.decode() if isinstance(saved, bytes) else saved, "redis.google_oauth"))
         claims = await _google_claims(code, data["verifier"], data["nonce"])
         domain = claims["email"].rsplit("@", 1)[-1].lower()
         hosted_domain = claims.get("hd")
@@ -127,7 +134,7 @@ async def google_callback(request: Request, state: str = "", code: str = "", err
         return _login_redirect("existing")
     except Forbidden:
         return _login_redirect("failed")
-    except (httpx.HTTPError, jwt.PyJWTError, ValueError, KeyError, TypeError):
+    except (httpx.HTTPError, jwt.PyJWTError, DecryptionError, ValueError, KeyError, TypeError):
         return _login_redirect("failed")
     destination = _safe_next(data.get("next"))
     if issued.session.privileged and destination == "/account":

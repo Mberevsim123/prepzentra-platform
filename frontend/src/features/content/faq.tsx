@@ -8,6 +8,21 @@ export const FAQ_ITEMS: { q: string; a: React.ReactNode; group: "Buying" | "Acce
     a: "Each pack states the school or employer it covers, its edition, page count and the date it was last updated. Open the free preview pages to see the question style and answer explanations before you pay.",
   },
   {
+    group: "Buying",
+    q: "Does a practice subscription include the PDF packs?",
+    a: "No. They are separate. A subscription opens online practice for the examinations in your plan until it ends. A PDF pack is bought once and stays in your library. Buying one does not include the other.",
+  },
+  {
+    group: "Buying",
+    q: "Are the online practice questions real past questions?",
+    a: "Each question says what it is. A past question shows its year. Practice questions are written by us, often with the help of AI, and are marked as practice questions; they are not official examination questions.",
+  },
+  {
+    group: "Payments",
+    q: "Will my practice subscription renew by itself?",
+    a: "No. You pay once for each period and we never charge your card automatically. If you renew before the current period ends, the new one starts when it ends, so you lose no days.",
+  },
+  {
     group: "Access",
     q: "How quickly do I receive my material after paying?",
     a: "As soon as Paystack confirms your payment, the pack appears in your library — usually within a minute. You also get a receipt by email. If a transfer takes longer to confirm, your order shows as pending and updates automatically.",

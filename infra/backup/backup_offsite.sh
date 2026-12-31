@@ -13,6 +13,7 @@
 set -euo pipefail
 : "${DATABASE_URL:?}" "${BACKUP_S3_BUCKET:?}" "${AWS_ACCESS_KEY_ID:?}" "${AWS_SECRET_ACCESS_KEY:?}" "${BACKUP_GPG_PUBLIC_KEY:?}"
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-auto}"
+export PGSSLMODE="${PGSSLMODE:-require}"  # never read the database over an unencrypted connection
 ENVIRONMENT="${BACKUP_ENVIRONMENT:-production}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ENDPOINT=(); [ -n "${BACKUP_S3_ENDPOINT:-}" ] && ENDPOINT=(--endpoint-url "${BACKUP_S3_ENDPOINT}")

@@ -68,11 +68,15 @@ class Gateway:
                  else ("half-open" if b.available(now) else "open"),
                  "consecutive_failures": b.failures} for p in self.providers]
 
-    async def complete(self, req: CompletionRequest, *, prefer: str | None = None, sink: Any = None) -> Completion:
-        """`sink` (optional) receives the answer while it is generated; on a fallback it is reset first."""
+    async def complete(self, req: CompletionRequest, *, prefer: str | None = None, sink: Any = None,
+                       exclude: str | None = None) -> Completion:
+        """`sink` (optional) receives the answer while it is generated; on a fallback it is reset first.
+        `exclude` is a provider that must not be used, even as a fallback (independent checking)."""
         if not self.providers:
             raise AIUnavailableError("No AI provider is configured.")
-        ordered = sorted(self.providers, key=lambda p: p.name != prefer)  # stable: preferred first
+        ordered = sorted((p for p in self.providers if p.name != exclude), key=lambda p: p.name != prefer)  # stable
+        if not ordered:
+            raise AIUnavailableError("No second AI provider is configured.")
         errors: list[str] = []
         for p in ordered:
             breaker = self.breakers.setdefault(p.name, Breaker())

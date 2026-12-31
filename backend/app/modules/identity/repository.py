@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from sqlalchemy import Select, delete, or_, select, update
+from sqlalchemy.orm import joinedload
 
 from app.core.repository import Repository
 from app.core.text import contains_pattern
@@ -77,6 +78,14 @@ class SessionRepository(Repository[UserSession]):
 
     async def by_token_hash(self, token_hash: str) -> UserSession | None:
         return await self.db.scalar(select(UserSession).where(UserSession.token_hash == token_hash))
+
+    async def with_user(self, token_hash: str) -> tuple[UserSession, User] | None:
+        """Session, user, roles and permissions in one query: this runs on every signed-in request."""
+        row = (await self.db.execute(
+            select(UserSession, User).join(User, User.id == UserSession.user_id)
+            .where(UserSession.token_hash == token_hash)
+            .options(joinedload(User.roles).joinedload(Role.permissions)))).unique().one_or_none()
+        return (row[0], row[1]) if row else None
 
     async def unrevoked_for_user(self, user_id: uuid.UUID) -> list[UserSession]:
         return await self.all(select(UserSession).where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))

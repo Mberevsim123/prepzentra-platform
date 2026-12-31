@@ -56,6 +56,13 @@ async def expire_orders() -> int:
         return await _expire(db)
 
 
+async def notify_subscription_expiry() -> int:
+    from app.modules.subscriptions.access import notify_expiry
+
+    async with SessionLocal() as db:
+        return await notify_expiry(db)
+
+
 async def release_expired_grants() -> int:
     from app.modules.fulfilment.service import release_expired_grants as _release
 
@@ -100,6 +107,12 @@ async def purge_agent_data() -> dict[str, int]:
     return await purge()
 
 
+async def run_question_jobs() -> int:
+    from app.modules.question_generation.pipeline import run_jobs
+
+    return await run_jobs()
+
+
 async def monitor_research_sources() -> dict[str, int]:
     from app.modules.agents.research import monitor_sources
 
@@ -128,12 +141,14 @@ SCHEDULE: dict[str, tuple[float, Job]] = {
     "expire-jobs": (900.0, expire_jobs),
     "auto-previews": (30.0, ensure_previews),  # live materials with a PDF but no preview get one within moments
     "expire-orders": (300.0, expire_orders),
+    "subscription-notices": (900.0, notify_subscription_expiry),
     "release-expired-grants": (600.0, release_expired_grants),
     "purge-idempotency": (86400.0, purge_idempotency),
     "purge-expired-tokens": (86400.0, purge_expired_tokens),
     "agents-run": (3.0, run_agent_tasks),          # no-op unless AGENTS_ENABLED and the kill switch is released
     "agents-maintain": (60.0, maintain_agent_tasks),
     "agents-schedules": (60.0, run_agent_schedules),
+    "question-jobs": (15.0, run_question_jobs),    # exam questions, made ahead of time; same switches as agents
     "agents-purge": (86400.0, purge_agent_data),
     "research-monitor": (1800.0, monitor_research_sources),   # deterministic source checks (no AI)
     "research-expire": (3600.0, expire_research_findings),

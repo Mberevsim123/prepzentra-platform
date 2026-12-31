@@ -1,0 +1,9 @@
+# Academic module formatting and principal review
+
+The academic models, repository, service, schemas and router have been formatted with the backend's configured Ruff formatter. The module retains the established repository/service/router separation; no database operation or API response shape was intentionally changed.
+
+`require_permission("catalogue.manage")` returns the authenticated `Principal` and enforces authorization and the existing MFA policy. The 23 read handlers that need that dependency only for authorization now name it `_principal`; FastAPI still executes the same dependency. Their responses contain the requested academic data rather than the principal, which also contains session information. Mutating handlers continue to pass `principal.user.id` to the service for ownership, reviewer separation and audit records. The shared principal dependencies themselves continue to return the authenticated principal.
+
+The existing lifecycle and security tests exercise permissions, MFA and reviewer separation. The subject-combination lifecycle test additionally verifies creator and reviewer IDs in responses and actor IDs in creation, approval and archive audit records.
+
+Ruff formatting, lint and unused-argument checks passed for the academic module. A static review confirmed that all authorization-only principal dependencies are on read handlers. The academic, marketplace, security and API contract regression suite passed **114 tests in 253.45 seconds**. The lifecycle test with the added identity assertions was then run separately and passed **1 test in 10.18 seconds**. Both test runs used the isolated PostgreSQL test database; the test fixture drops its public schema, so a production database must never be used as `TEST_DATABASE_URL`. Local documentation links and whitespace were also checked.

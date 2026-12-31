@@ -31,6 +31,8 @@ purchases and prepares their downloads automatically. Do not regenerate a waterm
 
 | Situation | What to do |
 |---|---|
+| "I paid for exam practice but can't use it" | `GET /admin/exam-subscriptions?user_id=…` shows each period. If the payment is missing, verify it as in the next row; that also starts the subscription. | orders.read_all |
+| End exam access without a refund | `POST /admin/exam-subscriptions/{id}/revoke` (**step-up**). To return the money too, refund the payment instead. | subscriptions.plans.manage |
 | "I paid but got nothing" | `GET /admin/payments?user_id=…` → `POST /admin/payments/{id}/verify`. This asks Paystack directly; if the charge succeeded, the order is fulfilled. It can never mark an unpaid order as paid. |
 | Investigate a payment | `GET /admin/payments/{id}`: payment, refunds, reconciliation cases and the provider's webhook events together. |
 | Webhook was ignored (e.g. arrived early) | `GET /admin/webhooks?status=IGNORED` → `POST /admin/webhooks/{id}/reprocess`. This is safe to repeat: processing always re-verifies with Paystack. |
@@ -57,13 +59,13 @@ purchases and prepares their downloads automatically. Do not regenerate a waterm
 | Verification e-mail expired | `POST /admin/users/{id}/verification/resend` | users.manage |
 | Lost authenticator (MFA) | `POST /admin/users/{id}/mfa/reset` (**step-up**, signs the user out everywhere) | users.security |
 | Suspend / reactivate, sign out everywhere | `POST /admin/users/{id}/status` · `/sessions/revoke` | users.manage |
-| Roles | `POST /admin/users/{id}/roles` (**step-up**) | roles.assign |
+| Roles | `POST /admin/users/{id}/roles` (**step-up**) | roles.assign (super admin only) |
 
 ## Data-protection requests (administrator)
 
 * **Access request:** `GET /admin/users/{id}/data-export` (**step-up**). This is recorded as a staff export.
 * **Erasure request:** `POST /admin/users/{id}/erase` with `{"reason", "support_request_id", "confirm": true}`
-  (**step-up**). This removes personal data from the account, the e-mail delivery log and support tickets in a
+  (**step-up**). This removes personal data from the account, the e-mail delivery log, support tickets and practice history in a
   single transaction, and closes the deletion ticket. Orders, payments, refunds, receipts, consent records and
   the audit trail are retained as statutory records. Staff accounts must lose their staff roles first.
 

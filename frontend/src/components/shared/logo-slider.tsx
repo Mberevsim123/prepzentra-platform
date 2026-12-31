@@ -37,6 +37,9 @@ export function LogoSlider({
     () => false,
   );
   const count = logos.length;
+  // Only the logo on show and the next one are downloaded; the rest follow as the panel moves.
+  const [reached, setReached] = React.useState(0);
+  if (index > reached) setReached(index);
 
   React.useEffect(() => {
     if (count < 2 || paused) return;
@@ -79,7 +82,7 @@ export function LogoSlider({
       >
         {slides.map((logo, i) => (
           <div key={i} className="flex h-full w-full shrink-0 items-center justify-center px-4 pb-5 pt-3">
-            <img
+            {i <= reached + 1 ? <img
               src={logo.src}
               alt=""
               title={logo.name}
@@ -87,7 +90,7 @@ export function LogoSlider({
               decoding="async"
               draggable={false}
               className="max-h-full max-w-full select-none object-contain"
-            />
+            /> : null}
           </div>
         ))}
       </div>

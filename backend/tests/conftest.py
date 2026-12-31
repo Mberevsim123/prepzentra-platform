@@ -32,7 +32,6 @@ os.environ.update(
     }
 )
 
-import fakeredis  # noqa: E402
 import pytest  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -45,6 +44,7 @@ from app.core.redis import set_redis  # noqa: E402
 from app.integrations.email.provider import MemoryEmailProvider, set_email_provider  # noqa: E402
 from app.integrations.sms.provider import MemorySmsProvider, set_sms_provider  # noqa: E402
 from tests.db import SessionLocal, run, sync_engine  # noqa: E402
+from tests.fake_redis import LoopSafeRedis  # noqa: E402
 
 KEEP_TABLES = {"roles", "permissions", "role_permissions", "alembic_version", "agents", "agent_controls"}
 
@@ -78,7 +78,7 @@ def _truncate() -> None:
 @pytest.fixture(autouse=True)
 def _clean_state():
     _truncate()
-    set_redis(fakeredis.FakeAsyncRedis())
+    set_redis(LoopSafeRedis())  # type: ignore[arg-type]
     mail = MemoryEmailProvider()
     set_email_provider(mail)
     set_sms_provider(MemorySmsProvider())

@@ -16,6 +16,33 @@ from app.core.redis import get_redis
 log = get_logger(__name__)
 
 
+class LocalWindow:
+    """Counters inside this process. They back up Redis, and need no network call for the per-address flood guard."""
+
+    def __init__(self, max_keys: int = 50_000) -> None:
+        self._max_keys = max_keys
+        self._counts: dict[str, tuple[int, int]] = {}  # key -> (window, count)
+
+    def add(self, key: str, window_seconds: int) -> int:
+        window = int(time.time() // window_seconds)
+        seen, count = self._counts.get(key, (window, 0))
+        count = count + 1 if seen == window else 1
+        if key not in self._counts and len(self._counts) >= self._max_keys:
+            self._counts.clear()  # memory stays bounded even if an attacker uses endless addresses
+        self._counts[key] = (window, count)
+        return count
+
+    def clear(self) -> None:
+        self._counts.clear()
+
+
+_fallback = LocalWindow()
+
+
+def seconds_left(window_seconds: int) -> int:
+    return max(window_seconds - int(time.time() % window_seconds), 1)
+
+
 def client_ip(request: Request) -> str:
     # Prefer the edge proxy's own header when one is configured: X-Forwarded-For can carry values the client
     # sent itself, which would let a caller dodge rate limits by inventing addresses.
@@ -38,13 +65,14 @@ async def hit(bucket: str, identity: str, limit: int, window_seconds: int) -> No
             pipe.incr(key)
             pipe.expire(key, window_seconds + 1)
             count = (await pipe.execute())[0]
-    except Exception as exc:  # fail open on Redis outage, but log for alerting
+    except Exception as exc:
+        # Redis is down: keep limiting with this process's own counters, so an outage never removes the protection
+        # against password guessing. Each API process counts separately, so the effective limit is a little higher.
         log.warning("rate_limit_backend_unavailable", bucket=bucket, error=type(exc).__name__)
-        return
+        count = _fallback.add(f"{bucket}:{ident}", window_seconds)
     if int(count) > limit:
-        retry_after = window_seconds - int(time.time() % window_seconds)
         log.warning("rate_limited", bucket=bucket)
-        raise RateLimited(headers={"Retry-After": str(max(retry_after, 1))})
+        raise RateLimited(headers={"Retry-After": str(seconds_left(window_seconds))})
 
 
 def rate_limit(bucket: str, limit: int, window_seconds: int, by: str = "ip") -> Callable:

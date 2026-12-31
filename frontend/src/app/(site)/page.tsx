@@ -11,6 +11,8 @@ import {
   Eye,
   FileCheck2,
   GraduationCap,
+  NotebookPen,
+  PencilRuler,
   LayoutGrid,
   Landmark,
   Library,
@@ -119,6 +121,8 @@ const POPULAR = [
   { label: "Aptitude tests", href: "/aptitude-tests" },
   { label: "School of Nursing", href: "/nursing" },
   { label: "JAMB", href: "/jamb" },
+  { label: "WAEC", href: "/waec" },
+  { label: "NECO", href: "/neco" },
   { label: "Civil service", href: "/civil-service" },
   { label: "Scholarships", href: "/scholarships" },
 ];
@@ -164,7 +168,9 @@ const WHY: { icon: LucideIcon; title: string; body: string }[] = [
 const CLOSING_LINKS = [
   { label: "Aptitude test packs", href: "/aptitude-tests" },
   { label: "School of Nursing past questions", href: "/nursing" },
-  { label: "JAMB", href: "/jamb" },
+  { label: "JAMB practice", href: "/jamb" },
+  { label: "WAEC practice", href: "/waec" },
+  { label: "NECO practice", href: "/neco" },
   { label: "Latest recruitment updates", href: "/blog" },
   { label: "Browse every material", href: "/materials" },
 ];
@@ -195,11 +201,13 @@ export default async function HomePage() {
   type Tile = { href: string; label: string; icon: LucideIcon; meta: string; tone: keyof typeof TILE_TONES; bodies: SlideLogo[] };
   const updatesMeta = (n: number, none: string) => (n ? `${n} update${n === 1 ? "" : "s"}` : none);
   const tiles: Tile[] = [
+    { href: "/jamb", label: "JAMB", icon: GraduationCap, meta: jambCount ? `Online practice · ${materialsLabel(jambCount)}` : "Online practice", tone: "sky", bodies: EXAM_BODIES.jamb! },
+    { href: "/waec", label: "WAEC", icon: NotebookPen, meta: "Online practice", tone: "amber", bodies: EXAM_BODIES.waec! },
+    { href: "/neco", label: "NECO", icon: PencilRuler, meta: "Online practice", tone: "green", bodies: [] },
     { href: "/aptitude-tests", label: "Aptitude tests", icon: BrainCircuit, meta: materialsLabel(aptitudeCount), tone: "indigo", bodies: EXAM_BODIES.aptitude! },
     { href: "/scholarships", label: "Scholarships", icon: Award, meta: updatesMeta(scholarshipPosts, "Updates posted as they open"), tone: "amber", bodies: EXAM_BODIES.scholarships! },
     { href: "/nursing", label: "School of Nursing", icon: Stethoscope, meta: materialsLabel(nursingCount), tone: "teal", bodies: EXAM_BODIES.nursing! },
     { href: "/civil-service", label: "Civil service", icon: Landmark, meta: materialsLabel(civilCount), tone: "green", bodies: EXAM_BODIES.civil! },
-    { href: "/jamb", label: "JAMB", icon: GraduationCap, meta: materialsLabel(jambCount), tone: "sky", bodies: EXAM_BODIES.jamb! },
     { href: "/blog", label: "Recruitment updates", icon: Briefcase, meta: jobs.total ? `${jobs.total} open update${jobs.total === 1 ? "" : "s"}` : "Updates posted as they open", tone: "rose", bodies: EXAM_BODIES.updates! },
   ];
 
@@ -233,11 +241,17 @@ export default async function HomePage() {
       />
       {/* ================================================================== hero */}
       <section className="relative overflow-hidden bg-navy-950 text-white">
-        {/* Decorative study scenes: examination, nursing training and independent study. */}
+        {/* Decorative study scenes (Pexels licence), served by us. Phones load only one: a hidden element fetches nothing. */}
         <div aria-hidden className="pointer-events-none absolute inset-0 flex overflow-hidden">
-          <div className="w-1/3 bg-cover bg-center" style={{ backgroundImage: "url('https://images.pexels.com/photos/37456293/pexels-photo-37456293.jpeg?auto=compress&cs=tinysrgb&w=1000')" }} />
-          <div className="w-1/3 bg-cover bg-center" style={{ backgroundImage: "url('https://images.pexels.com/photos/32213307/pexels-photo-32213307.jpeg?auto=compress&cs=tinysrgb&w=1000')" }} />
-          <div className="w-1/3 bg-cover bg-center" style={{ backgroundImage: "url('https://images.pexels.com/photos/6281030/pexels-photo-6281030.jpeg?auto=compress&cs=tinysrgb&w=1000')" }} />
+          <div className="hidden sm:block w-1/3 bg-cover bg-center" style={{ backgroundImage: "url('/hero/scene-1.webp')" }} />
+          <div className="hidden sm:block w-1/3 bg-cover bg-center" style={{ backgroundImage: "url('/hero/scene-2.webp')" }} />
+          <div className="hidden w-1/3 bg-[url('/hero/scene-3.webp')] bg-cover bg-center sm:block" />
+          {/* A picture, so phones find it early and larger screens download only the empty source. */}
+          <picture className="w-full sm:hidden">
+            <source media="(min-width: 640px)" srcSet="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" />
+            <img src="/hero/scene-phone.webp" alt="" fetchPriority="high" className="size-full object-cover" />
+          </picture>
+          <div className="absolute inset-0 bg-[#18231c]/50 sm:hidden" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#18231c]/65 via-[#18231c]/45 to-[#18231c]/25" />
         </div>
         <div
@@ -255,8 +269,8 @@ export default async function HomePage() {
               <span className="text-sun-300">Walk in ready.</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-navy-200">
-              Aptitude tests, School of Nursing entrance, JAMB UTME and civil service exams: prep packs you can check
-              before you pay, plus free scholarship and recruitment updates, all in one place.
+              Practise JAMB, WAEC and NECO online with every answer explained, and prepare for aptitude tests, School of
+              Nursing entrance and civil service exams with packs you can check before you pay.
             </p>
 
             <form action="/search" role="search" className="mt-8 max-w-xl">
@@ -327,7 +341,7 @@ export default async function HomePage() {
           <SectionHeading
             id="exams"
             title="Prepare for the exams that decide your next step"
-            description="Aptitude CBTs from SHL, Dragnet, Workforce and TestGorilla, School of Nursing entrance, JAMB UTME, civil service exams and scholarships."
+            description="Aptitude CBTs from SHL, Dragnet, Workforce and TestGorilla, School of Nursing entrance, civil service exams and scholarships, with online practice for JAMB, WAEC and NECO."
             action={
               <Link href="/materials" className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-800 hover:underline underline-offset-4">
                 View all categories <ArrowRight className="size-4" aria-hidden />
@@ -346,7 +360,7 @@ export default async function HomePage() {
                   {/* The employers, schools and exam bodies this category prepares for, one logo at a time. */}
                   <span className={`block h-1.5 ${t.bar}`} aria-hidden />
                   <span aria-hidden className="block border-b border-border">
-                    <LogoSlider logos={bodies} delay={i * 450} className="h-32" />
+                    {bodies.length ? <LogoSlider logos={bodies} delay={i * 450} className="h-32" /> : <span className={`flex h-32 items-center justify-center text-3xl font-bold ${t.arrow}`}>{label}</span>}
                   </span>
                   <span className="flex flex-1 items-center justify-between gap-2 p-3 sm:gap-3 sm:p-4">
                     <span className={`hidden size-10 shrink-0 items-center justify-center rounded-full sm:flex ${t.chip}`} aria-hidden>

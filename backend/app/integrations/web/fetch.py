@@ -146,6 +146,13 @@ class Fetcher:
     # ------------------------------------------------------------------ fetch
     async def _get(self, url: str, *, max_bytes: int, robots: bool = True, method: str = "GET",
                    allow_internal: bool = False) -> tuple[int, str, str, str]:
+        status, final_url, body, ctype, encoding = await self._get_bytes(
+            url, max_bytes=max_bytes, robots=robots, method=method, allow_internal=allow_internal)
+        return status, final_url, body.decode(encoding or "utf-8", errors="replace"), ctype
+
+    async def _get_bytes(self, url: str, *, max_bytes: int, robots: bool = True, method: str = "GET",
+                         allow_internal: bool = False,
+                         accept: str = "text/html,text/plain;q=0.9") -> tuple[int, str, bytes, str, str | None]:
         current = url
         for _ in range(settings.WEB_FETCH_MAX_REDIRECTS + 1):
             host = await self.check_url(current, allow_internal=allow_internal)  # every hop re-checked
@@ -154,7 +161,7 @@ class Fetcher:
             await self._polite(host)
             try:
                 async with self.client.stream(method, current, headers={"User-Agent": settings.WEB_USER_AGENT,
-                                                                       "Accept": "text/html,text/plain;q=0.9"}) as resp:
+                                                                       "Accept": accept}) as resp:
                     if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
                         current = urljoin(current, resp.headers["location"])
                         continue
@@ -166,8 +173,7 @@ class Fetcher:
                             if size > max_bytes:
                                 raise WebFetchError("The page is too large to fetch.")
                             chunks.append(chunk)
-                    body = b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
-                    return resp.status_code, current, body, ctype
+                    return resp.status_code, current, b"".join(chunks), ctype, resp.encoding
             except httpx.TimeoutException as exc:
                 raise WebFetchError("The site took too long to respond.") from exc
             except httpx.TransportError as exc:
@@ -185,6 +191,16 @@ class Fetcher:
         if ctype and ctype not in TEXT_TYPES:
             raise WebFetchError(f"Unsupported content type: {ctype}.")
         return status, final_url, body
+
+    async def fetch_pdf(self, url: str) -> bytes:
+        """A public PDF (official syllabuses); same safety rules as `fetch`."""
+        status, _, body, _, _ = await self._get_bytes(url, max_bytes=settings.WEB_FETCH_MAX_PDF_BYTES,
+                                                      accept="application/pdf")
+        if status >= 400:
+            raise WebFetchError(f"The page returned HTTP {status}.")
+        if not body.startswith(b"%PDF-"):
+            raise WebFetchError("The address did not return a PDF.")
+        return body
 
     async def fetch(self, url: str) -> FetchResult:
         status, final_url, body, ctype = await self._get(url, max_bytes=settings.WEB_FETCH_MAX_BYTES)

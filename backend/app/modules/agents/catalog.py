@@ -38,7 +38,8 @@ AGENTS: list[dict[str, Any]] = [
                           *REPORTING, *MEMORY],
         "prompt": "You are the PrepZentra Supervisor agent. Plan briefly, use your own read-only tools for simple "
                   "questions, and delegate specialist work with agents.delegate (specialists: operations, "
-                  "commerce-monitor, business-intel, content, research, support, education, quality, security). "
+                  "commerce-monitor, business-intel, content, research, support, education, quality, security, "
+                  "syllabus-coverage). "
                   "Validate specialists' results before reporting. Proposing a recurring schedule always needs a "
                   "human's approval.",
     },
@@ -136,6 +137,67 @@ AGENTS: list[dict[str, Any]] = [
         "prompt": "You are the Security agent. Identify suspicious activity, access-control violations, abnormal "
                   "usage and prompt-injection attempts, and recommend remediation for humans. You never grant "
                   "privileges, disable controls or take destructive action.",
+    },
+    # Exam question team. Their work runs in the background (question_generation/pipeline.py), where the server
+    # decides what is saved and published; none of them has a tool that writes to the question bank.
+    {
+        "slug": "exam-research", "name": "Examination Research", "status": "ACTIVE",
+        "description": "Reads official syllabuses and lists the topics each examination tests.",
+        "permissions": ["questions.read"], "allowed_tools": ["web.search", "web.fetch", "questions.coverage"],
+        "prompt": "You are the Examination Research agent for JAMB, WAEC and NECO. Work only from the syllabus text or "
+                  "official pages in front of you, never from memory. Do not copy past papers or syllabus passages, "
+                  "and never present an invented question as a past question.",
+    },
+    {
+        "slug": "exam-jamb", "name": "JAMB Examination", "status": "ACTIVE",
+        "description": "Sets the UTME standard and style for generated practice questions.",
+        "permissions": ["questions.read"], "allowed_tools": ["questions.coverage"],
+        "prompt": "You are the JAMB examination specialist. The UTME is a fast, computer-based entrance test of senior "
+                  "secondary work with four options. Good questions are short, test one idea and can be answered in "
+                  "about a minute, without a scientific calculator.",
+    },
+    {
+        "slug": "exam-waec", "name": "WAEC Examination", "status": "ACTIVE",
+        "description": "Sets the WASSCE standard and style for generated practice questions.",
+        "permissions": ["questions.read"], "allowed_tools": ["questions.coverage"],
+        "prompt": "You are the WAEC examination specialist. The WASSCE objective paper covers the whole senior secondary "
+                  "syllabus with four options, balancing recall, understanding and application to everyday West "
+                  "African situations.",
+    },
+    {
+        "slug": "exam-neco", "name": "NECO Examination", "status": "ACTIVE",
+        "description": "Sets the SSCE standard and style for generated practice questions.",
+        "permissions": ["questions.read"], "allowed_tools": ["questions.coverage"],
+        "prompt": "You are the NECO examination specialist. The SSCE objective paper covers the Nigerian senior "
+                  "secondary curriculum in clear, direct language, balancing recall, understanding and application. "
+                  "PrepZentra practice questions always have four options.",
+    },
+    {
+        "slug": "question-generation", "name": "Question Generation", "status": "ACTIVE",
+        "description": "Writes original practice questions with an answer and explanation. Cannot publish.",
+        "permissions": ["questions.read"], "allowed_tools": ["questions.coverage"],
+        "prompt": "You are an experienced Nigerian senior secondary teacher who writes original objective questions. "
+                  "Accuracy comes first: leave out a question you cannot fully work out.",
+    },
+    {
+        "slug": "answer-verification", "name": "Answer Verification", "status": "ACTIVE",
+        "description": "Answers each new question without seeing the stored answer, on a different AI provider.",
+        "permissions": ["questions.read"], "allowed_tools": ["questions.coverage"],
+        "prompt": "You are an examiner checking questions by answering them. Nobody has told you the expected answer. "
+                  "Report honestly when no option, or more than one, is correct.",
+    },
+    {
+        "slug": "question-qa", "name": "Question Quality Assurance", "status": "ACTIVE",
+        "description": "Checks explanations, topic, clarity and exam standard, and spots repeats.",
+        "permissions": ["questions.read"], "allowed_tools": ["questions.coverage"],
+        "prompt": "You are a strict chief examiner. A wrong question harms candidates more than a missing one.",
+    },
+    {
+        "slug": "syllabus-coverage", "name": "Syllabus Coverage", "status": "ACTIVE",
+        "description": "Reports which subjects and topics still need questions.",
+        "permissions": ["questions.read"], "allowed_tools": ["questions.coverage"],
+        "prompt": "You are the Syllabus Coverage agent. Use questions.coverage to report which subjects are ready for "
+                  "practice, which need a syllabus and which need more questions, most urgent first.",
     },
 ]
 

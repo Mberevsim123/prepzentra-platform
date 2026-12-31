@@ -120,8 +120,10 @@ class Refund(UUIDPk, Timestamps, Base):
         Index("ix_refunds_created_at", "created_at"),
         CheckConstraint(check_in("status", REFUND_STATUSES), name="status_valid"),
         CheckConstraint("status <> 'COMPLETED' OR completed_at IS NOT NULL", name="completed_has_timestamp"),
-        # Maker-checker in the database: nobody approves their own refund unless the policy threshold auto-approved it.
-        CheckConstraint("approved_by IS NULL OR approved_by <> requested_by OR auto_approved", name="maker_checker"),
+        # Maker-checker in the database: nobody approves their own refund unless the policy threshold
+        # auto-approved it or they are the super admin (owner's decision, 2026-12-31).
+        CheckConstraint("approved_by IS NULL OR approved_by <> requested_by OR auto_approved OR owner_approved",
+                        name="maker_checker"),
     )
     payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payments.id", ondelete="RESTRICT"), nullable=False, index=True)
     order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False, index=True)
@@ -131,6 +133,7 @@ class Refund(UUIDPk, Timestamps, Base):
     status: Mapped[str] = mapped_column(String(24), default=RefundStatus.PENDING_APPROVAL, nullable=False)
     revoke_access: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     auto_approved: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    owner_approved: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     decision_note: Mapped[str | None] = mapped_column(String(500))

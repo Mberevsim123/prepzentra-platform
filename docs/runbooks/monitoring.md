@@ -14,6 +14,8 @@
 | API availability | `/health/ready` | 2 consecutive failures |
 | 5xx rate | access log `http_request` status ≥ 500 | > 1% over 5 min |
 | p95 latency | `duration_ms` | > 800 ms over 10 min |
+| Overload | `database_unavailable` in logs | any (add workers or connections) |
+| Redis | `rate_limit_backend_unavailable` or `practice_cache_unavailable` in logs | any (rate limits are off meanwhile) |
 | Outbox backlog | `outbox.PENDING` | > 500 or oldest > 10 min |
 | Failed events | `outbox.FAILED` | > 0 |
 | Payment failures | `payments` FAILED ratio | > 20% over 30 min |

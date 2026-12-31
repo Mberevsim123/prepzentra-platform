@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.exceptions import ValidationFailed
 from app.core.redis import get_redis
+from app.core.security import DecryptionError, decrypt_field, encrypt_field
 from app.core.text import plain_text
 from app.core.time import utcnow
 from app.modules.agents import guard
@@ -103,13 +104,19 @@ class WorkingMemory:
 
     async def put(self, name: str, value: str) -> None:
         r = get_redis()
-        await r.hset(self.key, name[:64], value[:4000])
+        await r.hset(self.key, name[:64], encrypt_field(value[:4000], "redis.agent_memory"))
         await r.expire(self.key, settings.AGENT_WORKING_MEMORY_TTL_SECONDS)
 
     async def all(self) -> dict[str, str]:
         raw = await get_redis().hgetall(self.key)
-        return {(k.decode() if isinstance(k, bytes) else k): (v.decode() if isinstance(v, bytes) else v)
-                for k, v in raw.items()}
+        notes = {}
+        for k, v in raw.items():
+            try:
+                notes[k.decode() if isinstance(k, bytes) else k] = decrypt_field(v.decode() if isinstance(v, bytes) else v,
+                                                                                "redis.agent_memory")
+            except DecryptionError:  # written before encryption or with a retired key: only a scratch note is lost
+                continue
+        return notes
 
     async def clear(self) -> None:
         await get_redis().delete(self.key)

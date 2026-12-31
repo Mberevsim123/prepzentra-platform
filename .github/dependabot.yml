@@ -1,0 +1,10 @@
+# Weekly update proposals, so pinned actions, packages and base images still receive security fixes.
+# Each one is an ordinary pull request: it must pass every check and be merged by a person.
+version: 2
+updates:
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly }, open-pull-requests-limit: 3 }
+  - { package-ecosystem: pip, directory: /backend, schedule: { interval: weekly }, open-pull-requests-limit: 5 }
+  - { package-ecosystem: npm, directory: /frontend, schedule: { interval: weekly }, open-pull-requests-limit: 5 }
+  - { package-ecosystem: docker, directory: /backend, schedule: { interval: weekly }, open-pull-requests-limit: 2 }
+  - { package-ecosystem: docker, directory: /frontend, schedule: { interval: weekly }, open-pull-requests-limit: 2 }
+  - { package-ecosystem: docker, directory: /infra/backup, schedule: { interval: weekly }, open-pull-requests-limit: 2 }

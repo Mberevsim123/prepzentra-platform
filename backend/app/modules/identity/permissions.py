@@ -9,6 +9,12 @@ PERMISSIONS: dict[str, str] = {
     "products.update": "Update draft products, prices and files",
     "products.publish": "Approve rights/files and publish products",
     "catalogue.manage": "Manage categories, institutions and employers",
+    "academic.evidence.read": "View academic source and rights evidence references",
+    "academic.evidence.submit": "Submit academic source and rights evidence for review",
+    "academic.evidence.review": "Attest and withdraw academic source and rights evidence",
+    "questions.read": "View the question bank, including answers",
+    "questions.write": "Add papers, sources, questions and new question versions",
+    "questions.review": "Approve sources, check answers, publish and withdraw questions",
     # content
     "jobs.create": "Create and edit draft recruitment posts",
     "jobs.publish": "Publish, schedule and archive recruitment posts",
@@ -28,6 +34,7 @@ PERMISSIONS: dict[str, str] = {
     "receipts.read_all": "Read all receipts",
     "receipts.manage": "Regenerate receipt documents",
     "orders.manage": "Cancel unpaid orders on a customer's behalf",
+    "subscriptions.plans.manage": "Create and review examination subscription plans",
     "reports.read": "Read financial and operational reports",
     "discounts.manage": "Manage discount codes",
     # fulfilment
@@ -51,6 +58,7 @@ PERMISSIONS: dict[str, str] = {
     "agents.run": "Start agent tasks and view own tasks",
     "agents.approve": "Approve or reject agent actions awaiting human approval",
     "agents.manage": "Activate agents and operate the agent kill switch",
+    "practice.use": "Practise examination questions with a subscription",
     "assistant.use": "Ask the PrepZentra assistant about own orders and the catalogue",
 }
 
@@ -61,6 +69,7 @@ CUSTOMER_PERMISSIONS = {
     "payments.read_own",
     "receipts.read_own",
     "downloads.redeem",
+    "practice.use",
     "assistant.use",
 }
 
@@ -76,14 +85,15 @@ ROLES: dict[str, dict] = {
         "description": "Create and edit draft content",
         "privileged": True,
         "permissions": ["admin.access", "products.read", "products.create", "products.update", "jobs.create",
-                        "pages.manage", "agents.run"],
+                        "pages.manage", "agents.run", "questions.read", "questions.write"],
     },
     "publisher": {
         "description": "Approve and publish content",
         "privileged": True,
         "permissions": [
             "admin.access", "products.read", "products.update", "products.publish", "jobs.create", "jobs.publish",
-            "pages.manage", "pages.publish", "catalogue.manage", "agents.run", "agents.approve",
+            "pages.manage", "pages.publish", "catalogue.manage", "academic.evidence.read", "academic.evidence.submit", "agents.run", "agents.approve",
+            "questions.read", "questions.write", "questions.review",
         ],
     },
     "finance_officer": {
@@ -92,7 +102,7 @@ ROLES: dict[str, dict] = {
         "permissions": [
             "admin.access", "orders.read_all", "orders.manage", "payments.read_all", "payments.reconcile",
             "refunds.create", "refunds.approve", "receipts.read_all", "receipts.manage", "reports.read",
-            "discounts.manage", "entitlements.read",
+            "discounts.manage", "entitlements.read", "subscriptions.plans.manage",
         ],
     },
     "support_officer": {
@@ -106,8 +116,8 @@ ROLES: dict[str, dict] = {
         "description": "Manage authorised system operations",
         "privileged": True,
         "permissions": [
-            "admin.access", "products.read", "catalogue.manage", "users.read", "users.manage", "users.security",
-            "roles.assign", "privacy.manage", "operations.manage", "support.manage", "entitlements.read",
+            "admin.access", "products.read", "catalogue.manage", "academic.evidence.read", "academic.evidence.review", "users.read", "users.manage", "users.security",
+            "privacy.manage", "operations.manage", "support.manage", "entitlements.read",
             "entitlements.manage", "notifications.read", "receipts.manage", "reports.read", "ai.use",
             "agents.read", "agents.run", "agents.approve", "agents.manage",
         ],
@@ -117,8 +127,9 @@ ROLES: dict[str, dict] = {
         "privileged": True,
         "permissions": ["admin.access", "audit.read"],
     },
-    # Owner account: every permission. Only a super administrator can grant, remove or act on this role
-    # (identity.service._guard_super_admin), so administrators cannot escalate themselves through roles.assign.
+    # Owner account: every permission, and no second person needed for any approval (owner's decisions, 2026-12-30 and
+    # 2026-12-31). There is exactly one, created once from the command line. Only they assign roles, and no other
+    # staff member can act on this account (identity.service._guard_super_admin).
     SUPER_ADMIN: {
         "description": "Full platform access (owner account)",
         "privileged": True,

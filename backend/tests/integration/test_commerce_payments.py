@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
+from uuid import UUID
 
+import pytest
 from sqlalchemy import func, select, text
 
+from app.core.exceptions import Conflict
 from app.core.time import utcnow
+from app.integrations.payment.provider import TransactionInfo
 from app.modules.commerce.models import Order
 from app.modules.fulfilment.models import Entitlement
 from app.modules.payments import service as payments
@@ -97,6 +101,25 @@ def test_one_active_payment_intention(client):
     r = c.post(f"/orders/{order['id']}/payments", idem=key())  # different key, same order
     assert r.status_code == 200 and r.json()["id"] == first["id"]
     assert fake().initialize_calls == 1
+
+
+@pytest.mark.parametrize("status", ["pending", "failed", "reversed", "abandoned"])
+def test_confirmation_rejects_non_successful_provider_status(client, status):
+    (product,) = catalogue(client)
+    customer = make_customer(client)
+    order = checkout(customer, [product])
+    payment = start_payment(customer, order["id"])
+    info = TransactionInfo(
+        reference=payment["reference"], status=status, amount_kobo=order["total_kobo"],
+        currency="NGN", provider_id="synthetic",
+    )
+    with pytest.raises(Conflict, match="Only successful payments"):
+        run_db(lambda db: payments.confirm_payment(db, UUID(payment["id"]), info))
+    with SessionLocal() as db:
+        saved = db.get(Payment, UUID(payment["id"]))
+        assert saved.status == "PENDING" and not saved.allocated
+        assert db.scalar(select(func.count()).select_from(Entitlement)) == 0
+        assert db.scalar(select(func.count()).select_from(Receipt)) == 0
 
 
 def test_idempotent_replay_and_key_reuse(client):
@@ -277,6 +300,22 @@ def test_cross_account_access_rejected(client):
     assert intruder.post(f"/orders/{order['id']}/payments", idem=key()).status_code == 404
     support = make_staff(client, ["support_officer"])
     assert support.get(f"/receipts/{receipt['id']}").status_code == 200
+
+
+def test_super_admin_may_approve_their_own_refund(client):
+    """One person runs the business for now (owner's decision, 2026-12-31). Everyone else still needs a second person."""
+    (p,) = catalogue(client)
+    c = make_customer(client)
+    _, payment = pay(client, c, [p])
+    owner = make_staff(client, ["super_admin"])
+    refund_id = owner.post(f"/payments/{payment['id']}/refunds", {"reason": "Charged twice"}, idem=key()).json()["id"]
+    r = owner.post("/admin/refunds", {"refund_id": refund_id, "decision": "APPROVE"}, idem=key())
+    assert r.status_code == 200 and r.json()["status"] == "PROCESSING", r.text
+    assert r.json()["approved_by"] == r.json()["requested_by"]
+    with SessionLocal() as db:
+        details = db.scalar(text("SELECT details FROM audit_events WHERE action = 'refunds.approved'"))
+        assert details["own_request"] is True
+        assert db.scalar(text("SELECT owner_approved FROM refunds")) is True
 
 
 def test_refund_maker_checker_and_completion(client):

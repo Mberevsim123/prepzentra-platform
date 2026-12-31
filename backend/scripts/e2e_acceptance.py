@@ -3,6 +3,7 @@
 Exercises the full business workflow over real HTTP with separate API, worker and payment-sandbox processes:
 staff MFA → catalogue publication through the real file pipeline → recruitment post → customer purchase via the
 Paystack adapter → webhook → worker verification → receipt PDF → watermarked download → maker-checker refund.
+Then the same for an examination subscription, checking that it and PDF packs never unlock each other.
 
 Usage: BASE_URL=http://127.0.0.1:8000 PAYSTACK_MOCK=http://127.0.0.1:8099 python scripts/e2e_acceptance.py
 Accounts are created beforehand with `python -m app.cli create-user` (see docs/runbooks/acceptance.md).
@@ -82,6 +83,44 @@ def make_pdf() -> bytes:
     return buf.getvalue()
 
 
+def settle(payment: dict) -> int:
+    return httpx.post(f"{MOCK}/__control/settle/{payment['reference']}", timeout=20).json()["webhook_status"]
+
+
+def exam_subscription(maker: httpx.Client, checker: httpx.Client) -> None:
+    """Plan → checkout → verified activation → access → receipt → refund ends access."""
+    owner, cust = login("owner@acceptance.example.com"), login("candidate@acceptance.example.com")
+    exams = {e["body"]: e["examination_id"] for e in httpx.get(f"{API}/practice/catalogue").json()}
+    check("JAMB, WAEC and NECO are listed", set(exams) == {"JAMB", "WAEC", "NECO"})
+    plans = "/admin/exam-subscription-plans"
+    plan = owner.post(plans, json={"name": f"JAMB {uuid.uuid4().hex[:4]}", "price_kobo": 150_000, "duration_days": 30,
+                                   "scope_kind": "SELECTED", "examination_ids": [exams["JAMB"]]}).json()
+    public = [p["id"] for p in httpx.get(f"{API}/exam-subscription-plans").json()]
+    check("a draft plan is not on sale", plan["id"] not in public)
+    owner.post(f"{plans}/{plan['id']}/approve").raise_for_status()
+
+    def access() -> dict[str, bool]:
+        return {a["code"]: a["has_access"] for a in cust.get("/me/exam-access").json()}
+
+    codes = {e["body"]: e["code"] for e in httpx.get(f"{API}/practice/catalogue").json()}
+    order = cust.post("/exam-subscriptions/checkout", json={"plan_id": plan["id"]}, headers=idem()).json()
+    payment = cust.post(f"/orders/{order['id']}/payments", headers=idem()).json()
+    check("no examination access before payment", not any(access().values()))
+    check("subscription webhook acknowledged", settle(payment) == 200)
+    check("worker activated the subscription after verification", bool(wait(lambda: access()[codes["JAMB"]])))
+    check("a JAMB plan does not open WAEC or NECO", not access()[codes["WAEC"]] and not access()[codes["NECO"]])
+    check("a subscription unlocks no PDF pack", cust.get("/me/entitlements").json()["items"] == [])
+    rec = wait(lambda: (items := cust.get("/me/receipts").json()["items"]) and items[0]["download_available"] and items[0])
+    check("subscription receipt PDF issued", bool(rec) and
+          cust.get(f"/receipts/{rec['id']}/download").content.startswith(b"%PDF"))
+    before = set(httpx.get(f"{MOCK}/__control/refunds").json())
+    ref = maker.post(f"/payments/{payment['id']}/refunds", json={"reason": "Acceptance refund"}, headers=idem()).json()
+    checker.post("/admin/refunds", json={"refund_id": ref["id"], "decision": "APPROVE"}, headers=idem()).raise_for_status()
+    rid = (set(httpx.get(f"{MOCK}/__control/refunds").json()) - before).pop()
+    httpx.post(f"{MOCK}/__control/refund/{rid}/processed", timeout=20)
+    check("a full refund ends examination access", bool(wait(lambda: not any(access().values()))))
+
+
 def main() -> None:
     r = httpx.get(f"{BASE}/health/ready", timeout=10)
     check("readiness probe reports ready", r.status_code == 200 and r.json()["status"] == "ready")
@@ -95,7 +134,8 @@ def main() -> None:
                                             "summary": "Full practice set with answers"}).json()
     up = editor.post("/admin/files/uploads", data={"product_id": p["id"]},
                      files={"file": ("english.pdf", make_pdf(), "application/pdf")})
-    check("upload accepted into quarantine", up.status_code == 202 and up.json()["status"] == "QUARANTINED")
+    check("upload accepted (scanned at once, or held for the worker)",
+          up.status_code == 202 and up.json()["status"] in ("QUARANTINED", "READY"))
     f = wait(lambda: (x := editor.get(f"/admin/files/{up.json()['id']}").json())["status"] == "READY" and x)
     check("worker scanned and sanitised the file", bool(f) and f["scan_status"] == "CLEAN")
     rights = editor.post(f"/admin/products/{p['id']}/rights", json={"rights_holder": "Acceptance Authors",
@@ -133,13 +173,14 @@ def main() -> None:
     paid = wait(lambda: cust.get(f"/orders/{order['id']}").json()["status"] == "PAID")
     check("worker verified the transaction server-to-server and marked the order PAID", bool(paid))
     rec = wait(lambda: (items := cust.get("/me/receipts").json()["items"]) and items[0]["download_available"] and items[0])
-    check("receipt issued and PDF generated", bool(rec) and rec["receipt_number"].startswith("PZ-RCT-"))
+    check("receipt issued and PDF generated", bool(rec) and rec["receipt_number"].isdigit())
     pdf = cust.get(f"/receipts/{rec['id']}/download")
     check("receipt PDF downloadable by owner", pdf.status_code == 200 and pdf.content.startswith(b"%PDF"))
     ent = wait(lambda: (items := cust.get("/me/entitlements").json()["items"]) and items[0]["ready"] and items[0])
     check("entitlement ready (watermarked copy prepared)", bool(ent))
     token = cust.post(f"/entitlements/{ent['id']}/grants").json()["token"]
     dl = cust.post("/downloads/redeem", json={"token": token})
+    check("a PDF pack opens no examination", not any(a["has_access"] for a in cust.get("/me/exam-access").json()))
     check("watermarked download streamed", dl.status_code == 200 and dl.content.startswith(b"%PDF"))
     check("download grant is single-use", cust.post("/downloads/redeem", json={"token": token}).status_code == 409)
 
@@ -156,6 +197,7 @@ def main() -> None:
           cust.post(f"/entitlements/{ent['id']}/grants").status_code == 403)
     rep = checker.get("/admin/reports").json()
     check("finance report reflects gross and refunded totals", rep["gross_kobo"] >= 300_000 and rep["refunded_kobo"] >= 300_000)
+    exam_subscription(maker, checker)
     summary()
 
 

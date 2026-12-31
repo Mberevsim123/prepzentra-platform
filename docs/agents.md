@@ -123,3 +123,7 @@ Agents ship **inactive** except the supervisor, operations, commerce-monitor and
 | 4 ✅ | Educational, support, commerce and business-intelligence agents, with their tools | Support sees only the requesting user's orders; finance agent is read-only (cannot mutate) |
 | 5 ✅ | Security, operations and website-quality agents (link checker, accessibility scan) | Read-only; findings become proposals, never deployments |
 | 6 ✅ | Adversarial evaluation set, cost tuning, runbooks | The evaluation set passes the agreed thresholds; an injection corpus is blocked |
+
+## Examination question agents
+
+Eight agents write and check practice questions for JAMB, WAEC and NECO. They run in a background pipeline rather than as free agent tasks, and share this platform's kill switch, usage records and daily limit. See the [phase 3 record](examination-engine/phase3-ai-questions.md).

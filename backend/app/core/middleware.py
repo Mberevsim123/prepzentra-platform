@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import re
 import time
 
+from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import settings
 from app.core.exceptions import error_body
 from app.core.logging import get_logger
+from app.core.rate_limit import LocalWindow, client_ip, seconds_left
 from app.core.request_context import reset_correlation_id, set_correlation_id
 
 log = get_logger("app.access")
@@ -29,7 +33,7 @@ _DOCS_CSP = b"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.
 # Anonymous catalogue reads: identical for every visitor (no session-dependent fields), so browsers and a CDN may
 # reuse them briefly. Everything else under the API (accounts, cart, admin, errors) stays `no-store`.
 _PUBLIC_CACHEABLE = re.compile(
-    r"^/(products(/[a-z0-9-]+)?|categories|institutions|employers|jobs(/[a-z0-9-]+)?|job-categories|pages/[a-z0-9-]+|search)$")
+    r"^/(products(/[a-z0-9-]+)?|categories|institutions|employers|jobs(/[a-z0-9-]+)?|job-categories|pages/[a-z0-9-]+|search|exam-subscription-plans|practice/catalogue)$")
 _PUBLIC_CACHE = b"public, max-age=60, stale-while-revalidate=300"
 
 
@@ -84,8 +88,27 @@ class RequestContextMiddleware:
             reset_correlation_id(token)
 
 
+class FloodGuardMiddleware:
+    """Refuses an address that sends far more than a person could, before routing, sessions or the database.
+
+    A last line behind the edge network, which must absorb large attacks. Health checks are never limited.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self.window = LocalWindow()
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (scope["type"] == "http" and settings.RATE_LIMIT_ENABLED and not scope.get("path", "").startswith("/health")
+                and self.window.add(client_ip(Request(scope)), 60) > settings.ADDRESS_REQUESTS_PER_MINUTE):
+            await _refuse(send, 429, "RATE_LIMITED", "Too many requests. Please try again shortly.",
+                          [(b"retry-after", str(seconds_left(60)).encode())])
+            return
+        await self.app(scope, receive, send)
+
+
 class BodySizeLimitMiddleware:
-    """Rejects bodies larger than the configured limit (uploads and webhooks have their own limits)."""
+    """Rejects bodies that are too large or arrive too slowly (uploads and webhooks have their own limits)."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -115,15 +138,23 @@ class BodySizeLimitMiddleware:
                 await self._reject(send, 400)
                 return
         received = 0
-        too_large = False
+
+        upload = limit > settings.MAX_REQUEST_BYTES
+        deadline = time.monotonic() + (settings.UPLOAD_BODY_SECONDS if upload else settings.REQUEST_BODY_SECONDS)
+        complete = False
 
         async def limited_receive() -> Message:
-            nonlocal received, too_large
-            message = await receive()
+            nonlocal received, complete
+            if complete:  # the body is in; anything further only waits for the client to disconnect
+                return await receive()
+            try:
+                message = await asyncio.wait_for(receive(), max(deadline - time.monotonic(), 0.001))
+            except TimeoutError:
+                raise _BodyTooSlow() from None
+            complete = message["type"] != "http.request" or not message.get("more_body", False)
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > limit:
-                    too_large = True
                     raise _BodyTooLarge()
             return message
 
@@ -131,17 +162,26 @@ class BodySizeLimitMiddleware:
             await self.app(scope, limited_receive, send)
         except _BodyTooLarge:
             await self._reject(send)
+        except _BodyTooSlow:
+            await _refuse(send, 408, "REQUEST_TIMEOUT", "The request took too long to arrive.", [(b"connection", b"close")])
 
     @staticmethod
     async def _reject(send: Send, status: int = 413) -> None:
-        import json
-
-        body = json.dumps(error_body("PAYLOAD_TOO_LARGE" if status == 413 else "BAD_REQUEST",
-                                     "Request body too large." if status == 413 else "Invalid Content-Length.")).encode()
-        await send({"type": "http.response.start", "status": status,
-                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
-        await send({"type": "http.response.body", "body": body})
+        await _refuse(send, status, "PAYLOAD_TOO_LARGE" if status == 413 else "BAD_REQUEST",
+                      "Request body too large." if status == 413 else "Invalid Content-Length.")
 
 
-class _BodyTooLarge(Exception):
+async def _refuse(send: Send, status: int, code: str, message: str, headers: list[tuple[bytes, bytes]] | None = None) -> None:
+    body = json.dumps(error_body(code, message)).encode()
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()), *(headers or [])]})
+    await send({"type": "http.response.body", "body": body})
+
+
+# BaseException: FastAPI turns any ordinary error while reading a body into a generic 400, hiding the real reason.
+class _BodyTooLarge(BaseException):
+    pass
+
+
+class _BodyTooSlow(BaseException):
     pass

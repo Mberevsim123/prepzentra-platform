@@ -35,6 +35,8 @@ from app.modules.identity.schemas import (
     UserOut,
 )
 
+# Limits by address are generous: a school or a mobile network puts many candidates behind one address. The strict
+# limits are the ones by email or account, and the account lock after repeated wrong passwords.
 router = APIRouter(tags=["identity"])
 
 
@@ -61,7 +63,7 @@ def _ua(request: Request) -> str | None:
 
 
 @router.post("/auth/register", status_code=status.HTTP_201_CREATED, response_model=Message,
-             dependencies=[Depends(rate_limit("register", 5, 3600))])
+             dependencies=[Depends(rate_limit("register", 60, 3600))])
 async def register(body: RegisterIn, request: Request, db: AsyncSession = Depends(get_db)) -> Message:
     check_origin(request)
     if not body.accept_terms:
@@ -71,15 +73,16 @@ async def register(body: RegisterIn, request: Request, db: AsyncSession = Depend
     return Message(message="If the address can be registered, a verification email has been sent.")
 
 
-@router.post("/auth/verify-email", response_model=Message, dependencies=[Depends(rate_limit("verify", 20, 3600))])
+@router.post("/auth/verify-email", response_model=Message, dependencies=[Depends(rate_limit("verify", 100, 3600))])
 async def verify_email(body: TokenIn, db: AsyncSession = Depends(get_db)) -> Message:
     await service.verify_email(db, body.token)
     return Message(message="Email verified.")
 
 
 @router.post("/auth/verify-email/resend", status_code=202, response_model=Message,
-             dependencies=[Depends(rate_limit("verify_resend", 5, 3600))])
+             dependencies=[Depends(rate_limit("verify_resend", 60, 3600))])
 async def resend_verification(body: EmailIn, db: AsyncSession = Depends(get_db)) -> Message:
+    await hit("verify_resend_email", body.email.lower(), 3, 3600)
     await service.resend_verification(db, body.email)
     return Message(message="If the account exists and is unverified, a new email has been sent.")
 
@@ -88,7 +91,7 @@ async def resend_verification(body: EmailIn, db: AsyncSession = Depends(get_db))
 async def login(body: LoginIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)) -> LoginOut:
     check_origin(request)
     ip = client_ip(request)
-    await hit("login_ip", ip, 30, 300)
+    await hit("login_ip", ip, 150, 300)
     await hit("login_account", f"{ip}:{body.email.lower()}", 10, 300)
     issued = await service.login(db, email=body.email, password=body.password, ip=ip, user_agent=_ua(request))
     user = await service.get_user(db, issued.session.user_id)
@@ -120,14 +123,14 @@ async def csrf(principal: Principal = Depends(get_principal_allow_mfa_pending)) 
 
 
 @router.post("/auth/password/reset-request", status_code=202, response_model=Message,
-             dependencies=[Depends(rate_limit("reset_request", 5, 3600))])
+             dependencies=[Depends(rate_limit("reset_request", 60, 3600))])
 async def reset_request(body: EmailIn, request: Request, db: AsyncSession = Depends(get_db)) -> Message:
     await hit("reset_request_email", body.email.lower(), 3, 3600)
     await service.request_password_reset(db, body.email, client_ip(request))
     return Message(message="If the account exists, password reset instructions have been sent.")
 
 
-@router.post("/auth/password/reset", response_model=Message, dependencies=[Depends(rate_limit("reset", 10, 3600))])
+@router.post("/auth/password/reset", response_model=Message, dependencies=[Depends(rate_limit("reset", 60, 3600))])
 async def reset_password(body: PasswordResetIn, request: Request, db: AsyncSession = Depends(get_db)) -> Message:
     await service.reset_password(db, body.token, body.new_password, client_ip(request))
     return Message(message="Password updated. Please sign in again.")

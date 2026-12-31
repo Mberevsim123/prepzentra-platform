@@ -57,7 +57,7 @@ export function OrdersSection() {
         columns={[
           { header: "Reference", cell: (o) => <Mono>{o.order_reference}</Mono> },
           { header: "Created", cell: (o) => formatDateTime(o.created_at) },
-          { header: "Items", cell: (o) => o.items?.length ?? 0 },
+          { header: "Items", cell: (o) => (o.subscription ? "Practice plan" : (o.items?.length ?? 0)) },
           { header: "Status", cell: (o) => <StatusPill status={o.status} /> },
           { header: "Total (₦)", align: "right", cell: (o) => <span className="font-semibold tabular-nums">{formatAmount(o.total_kobo)}</span> },
           { header: "Actions", srHeader: true, align: "right", className: "w-12", cell: (o) => <OrderActions order={o} onChanged={list.reload} /> },
@@ -86,7 +86,7 @@ function OrderActions({ order, onChanged, layout = "menu" }: { order: Order; onC
   const cancel = useDialog();
   const unpaid = ["PENDING_PAYMENT", "EXPIRED", "CANCELLED"].includes(order.status);
   const canComplete = unpaid && can("orders.manage") && can("payments.reconcile");
-  const canAccess = can("entitlements.manage");
+  const canAccess = can("entitlements.manage") && !order.subscription; // materials only; plans are ended under Practice plans
   const canCancel = order.status === "PENDING_PAYMENT" && can("orders.manage");
   if (!canComplete && !canAccess && !canCancel) return layout === "buttons" ? <p className="text-sm text-slate-600">No actions available for your role.</p> : null;
 
@@ -94,7 +94,7 @@ function OrderActions({ order, onChanged, layout = "menu" }: { order: Order; onC
     const r = await exec("complete", () => api.completeOrder(order.id, {}));
     if (!r) return;
     if (r.outcome === "verified") {
-      toast.success("Paystack confirmed the payment. The order is paid and the downloads are unlocked.");
+      toast.success("Paystack confirmed the payment. The order is paid and the customer has access.");
       onChanged();
     } else if (owner) {
       offline.open(true);
@@ -157,7 +157,7 @@ function OrderActions({ order, onChanged, layout = "menu" }: { order: Order; onC
         submitLabel={`Mark paid (${money(order.total_kobo)})`}
         onSubmit={async (v) => {
           const r = await exec("offline", () => api.completeOrder(order.id, { manual: true, note: String(v.note) }),
-            "Offline payment recorded. The order is paid and the downloads are unlocked.");
+            "Offline payment recorded. The order is paid and the customer has access.");
           if (r) onChanged();
           return !!r;
         }}
@@ -225,6 +225,7 @@ function OrderDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
       </DrawerSection>
       <DrawerSection title="Items">
         <ul className="divide-y divide-border text-sm">
+          {order.subscription ? <li className="flex justify-between gap-3 py-2"><span>{order.subscription.plan_name_snapshot} ({order.subscription.duration_days} days of practice)</span><span className="tabular-nums">{money(order.subscription.price_kobo)}</span></li> : null}
           {order.items?.map((i) => <li key={i.id} className="flex justify-between gap-3 py-2"><span>{i.product_title_snapshot}</span><span className="tabular-nums">{money(i.unit_price_kobo)}</span></li>)}
         </ul>
       </DrawerSection>
@@ -276,7 +277,8 @@ export function PaymentsSection() {
 }
 
 function PaymentDetailView({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const { can } = useSession();
+  const { can, user } = useSession();
+  const owner = !!user?.roles.includes("super_admin");
   const detail = useLoad(() => api.getPaymentDetail(id), [id]);
   const { exec, busy } = useAction();
   const refund = useDialog();
@@ -306,7 +308,7 @@ function PaymentDetailView({ id, onChanged }: { id: string; onChanged: () => voi
       <FormDialog
         {...refund.props}
         title="Request a refund"
-        description={`Up to ${money(p.amount_kobo - p.refunded_kobo)} can be refunded. A different finance officer must approve it.`}
+        description={`Up to ${money(p.amount_kobo - p.refunded_kobo)} can be refunded. ${owner ? "Then approve it under Refunds." : "A different finance officer must approve it."}`}
         warning={<SecurityNote>Requires a fresh two-step code. The amount is checked and executed by the server through Paystack.</SecurityNote>}
         fields={[
           { name: "amount", label: "Amount in naira", type: "money", hint: "Leave empty to refund the full remaining amount." },
@@ -344,14 +346,15 @@ function PaymentDetailView({ id, onChanged }: { id: string; onChanged: () => voi
 
 // ================================================================================================ refunds
 export function RefundsSection() {
-  const { can } = useSession();
+  const { can, user } = useSession();
+  const owner = !!user?.roles.includes("super_admin");
   const list = useList((q) => api.listRefunds(q), { status: "" });
   const [selected, setSelected] = React.useState<Refund | null>(null);
   const { exec, busy } = useAction();
   const decide = useDialog<{ refund: Refund; decision: "APPROVE" | "REJECT" }>();
   return (
     <>
-      <AdminHeader title="Refunds" description="Requested refunds need approval by a second finance officer (four-eyes) and a fresh two-step code." />
+      <AdminHeader title="Refunds" description={owner ? "Approve or reject requested refunds, including your own." : "Requested refunds need approval by a second finance officer (four-eyes) and a fresh two-step code."} />
       <Toolbar>
         <FilterSelect label="Status" value={list.filters.status} onChange={(v) => list.setFilter("status", v)} options={["PENDING_APPROVAL", "PROCESSING", "COMPLETED", "REJECTED", "FAILED"]} />
       </Toolbar>
@@ -404,7 +407,7 @@ export function RefundsSection() {
         {...decide.props}
         title={decide.target?.decision === "APPROVE" ? `Approve refund of ${money(decide.target.refund.amount_kobo)}?` : "Reject this refund?"}
         description={decide.target?.decision === "APPROVE" ? "Paystack will return the money to the customer's original payment method." : "The requester will see your note."}
-        warning={<SecurityNote>You'll be asked for a fresh two-step code. You can't approve a refund you requested yourself.</SecurityNote>}
+        warning={owner ? <SecurityNote>Your decision is recorded in the audit log. An approved refund cannot be undone.</SecurityNote> : <SecurityNote>You'll be asked for a fresh two-step code. You can't approve a refund you requested yourself.</SecurityNote>}
         fields={[{ name: "note", label: "Decision note", type: "textarea", required: decide.target?.decision === "REJECT", minLength: 3, maxLength: 500 }]}
         submitLabel={decide.target?.decision === "APPROVE" ? "Approve refund" : "Reject refund"}
         tone={decide.target?.decision === "APPROVE" ? "primary" : "destructive"}

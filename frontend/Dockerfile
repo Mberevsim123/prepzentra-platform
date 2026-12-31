@@ -4,13 +4,13 @@
 # to declared ARGs automatically). Only public values belong here: never put a secret in a NEXT_PUBLIC_ variable.
 
 # ---- dependencies (locked)
-FROM node:22-bookworm-slim AS deps
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 # ---- build
-FROM node:22-bookworm-slim AS build
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
 WORKDIR /app
 ARG NEXT_PUBLIC_API_BASE_URL
 ARG NEXT_PUBLIC_SITE_URL
@@ -29,7 +29,7 @@ COPY . .
 RUN npm run build
 
 # ---- runtime: minimal, non-root
-FROM node:22-bookworm-slim
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 # The server only needs `node`: drop the bundled package managers (npm/npx/corepack/yarn), whose own dependencies
 # are a frequent source of fixable CVEs in the image scan and are never used at runtime.
