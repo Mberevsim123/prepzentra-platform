@@ -12,6 +12,12 @@ allow_me() {  # SSH is closed to everyone except the address you are using now
   local me; me=$(curl -fsS https://api.ipify.org)
   az network nsg rule create -g "$GROUP" --nsg-name "${VM}NSG" -n ssh-owner --priority 100 --access Allow --protocol Tcp \
     --destination-port-ranges 22 --source-address-prefixes "$me/32" -o none
+  if [ ! -f ~/.ssh/id_rsa ]; then  # Cloud Shell forgets its files without storage: give the server a new key
+    echo "Making a new server key"
+    mkdir -p -m 700 ~/.ssh
+    ssh-keygen -q -t rsa -b 4096 -N '' -f ~/.ssh/id_rsa
+    az vm user update -g "$GROUP" -n "$VM" -u "$LOGIN" --ssh-key-value "$(cat ~/.ssh/id_rsa.pub)" -o none
+  fi
 }
 on_server() { ssh -o StrictHostKeyChecking=accept-new "$@"; }
 
@@ -26,7 +32,7 @@ case "${1:-}" in
         --generate-ssh-keys --os-disk-size-gb 64 --storage-sku StandardSSD_LRS --public-ip-sku Standard \
         --public-ip-address-dns-name "$SITE_NAME" --nsg-rule NONE -o none; then created=1; break; fi
     done
-    [ -n "$created" ] || { echo "Azure refused every size in $REGION. Read its message above; try REGION=westeurope."; exit 1; }
+    [ -n "$created" ] || { echo "Azure refused every size in $REGION. Read its message above. To try another region: ./infra/azure/azure.sh delete, then add REGION=northeurope (or uksouth, francecentral) in front of create."; exit 1; }
     az network nsg rule create -g "$GROUP" --nsg-name "${VM}NSG" -n website --priority 200 --access Allow --protocol Tcp \
       --destination-port-ranges 80 443 -o none
     echo "Ready. Next: ./infra/azure/azure.sh deploy   (address: https://$(host))"
