@@ -42,11 +42,24 @@ SITE_NAME=prepzentra ./infra/azure/azure.sh create
 - `admin` creates the super admin and asks for a password.
 - In Paystack → Settings → API Keys, set the **test** webhook URL to `https://YOUR-ADDRESS/api/v1/webhooks/paystack`.
 
+## Settings
+
+Azure does not fill in any settings. `deploy` creates the database, Redis, encryption, session and address settings on the
+server. Files are kept on the server's disk, so the test site needs no storage keys. Add the rest yourself:
+
+| Setting | Needed for |
+| --- | --- |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | AI features. Question generation needs two different providers: one writes, another checks |
+| `AGENTS_ENABLED` | `true` switches the AI agents on. This spends AI credit, up to the daily limit |
+
+Encryption and database settings cannot be changed this way, because a mistake would make saved data unreadable.
+
 ## Day to day
 
 | Command | What it does |
 | --- | --- |
 | `azure.sh deploy` | Installs the version in your folder. Run `git pull` first. Data and secrets are kept |
+| `azure.sh set NAME` | Adds or changes one setting, such as `GEMINI_API_KEY`. It asks for the value, keeps it hidden and restarts the app |
 | `azure.sh logs` | Shows what the site is doing. Emails are not sent on the test site; they appear here |
 | `azure.sh stop` / `start` | Stops and starts the server |
 | `azure.sh delete` | Removes the server **and all its data**, after asking |

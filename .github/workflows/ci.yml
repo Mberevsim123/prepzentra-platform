@@ -313,6 +313,16 @@ jobs:
           sudo -E ./infra/azure/server-setup.sh
           [ "$before" = "$(sudo sha256sum /etc/prepzentra/app.env)" ]
           [ "$(cd infra/azure && sudo -E docker compose exec -T postgres psql -U owner -d prepzentra -Atc "SELECT count(*) FROM users WHERE email='owner@example.com'")" = 1 ]
+      - name: A setting can be added, and a wrong or protected one is refused
+        run: |
+          set_it() { printf '%s' "$2" | sudo -E bash infra/azure/server-set.sh "$1"; }
+          set_it GEMINI_API_KEY 'pipeline$placeholder #1'
+          [ "$(cd infra/azure && sudo -E docker compose exec -T api printenv GEMINI_API_KEY)" = 'pipeline$placeholder #1' ]
+          before="$(sudo sha256sum /etc/prepzentra/app.env)"
+          ! set_it FIELD_ENCRYPTION_KEYS k2:anything
+          ! set_it PAYSTACK_SECRET_KEY sk_live_anything
+          ! set_it AGENTS_ENABLED perhaps
+          [ "$before" = "$(sudo sha256sum /etc/prepzentra/app.env)" ]
       - name: Only the website is reachable, and the app uses the restricted database login over AES
         run: |
           cd infra/azure

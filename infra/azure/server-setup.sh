@@ -48,6 +48,7 @@ PUBLIC_BASE_URL=https://$SITE_HOST
 ALLOWED_ORIGINS=https://$SITE_HOST
 PAYMENT_CALLBACK_URL=https://$SITE_HOST/checkout/complete
 AGENTS_ENABLED=false
+OPENAI_MODEL=gpt-5.4
 WEB_CONCURRENCY=2
 ENV
   mv "$CONF/app.env.new" "$CONF/app.env"

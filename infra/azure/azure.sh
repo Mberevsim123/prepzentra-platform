@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The PrepZentra server on Azure. Run in Azure Cloud Shell (Bash), from the repository folder:
-#   ./infra/azure/azure.sh create | deploy | admin <email> | logs | shell | stop | start | delete
+#   ./infra/azure/azure.sh create | deploy | admin <email> | set <NAME> | logs | shell | stop | start | delete
 # SITE_NAME (required the first time) becomes the address: https://SITE_NAME.REGION.cloudapp.azure.com
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -45,6 +45,13 @@ case "${1:-}" in
   admin)
     allow_me; H=$(host)
     on_server -t "$LOGIN@$H" "cd /opt/prepzentra/infra/azure && sudo SITE_HOST=$H docker compose exec api python -m app.cli create-user $(printf %q "${2:?email address}") super_admin"
+    ;;
+  set)  # for example: azure.sh set GEMINI_API_KEY
+    N="${2:?setting name, for example GEMINI_API_KEY}"
+    read -rsp "Paste the value for $N, then press Enter. It stays hidden: " V; echo
+    allow_me; H=$(host); D=/opt/prepzentra/infra/azure
+    on_server "$LOGIN@$H" "sudo tee $D/server-set.sh >/dev/null" < infra/azure/server-set.sh
+    printf '%s' "$V" | on_server "$LOGIN@$H" "sudo SITE_HOST=$H bash $D/server-set.sh $(printf %q "$N")"
     ;;
   logs)
     allow_me; H=$(host)
