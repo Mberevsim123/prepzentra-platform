@@ -131,8 +131,13 @@ jobs:
           PART: ${{ matrix.part }}
           COVERAGE_FILE: .coverage.${{ matrix.part }}
         run: |
+          set -o pipefail  # a failing test must fail this step, not vanish into tee
           pytest -o addopts="" -q -p no:warnings -o faulthandler_timeout=120 -o faulthandler_exit_on_timeout=true \
-            --durations=5 --cov=app --cov-report= $(python scripts/test_shard.py "$PART" 4)
+            --durations=5 --cov=app --cov-report= $(python scripts/test_shard.py "$PART" 4) 2>&1 | tee /tmp/tests.log
+      - name: Name the failing tests
+        if: failure()
+        run: |
+          grep -E '^(FAILED|ERROR|E  )|Timeout|^  File ".*/tests/' /tmp/tests.log | cut -c1-300 | head -9 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage-${{ matrix.part }}
