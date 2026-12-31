@@ -4,7 +4,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main, azure-test-site]
+    branches: [main, azure-hosting]
   workflow_dispatch:
 
 permissions:

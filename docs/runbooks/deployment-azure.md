@@ -23,13 +23,14 @@ One month should fit in the US$200 credit. Stopping the server when nobody is te
 
 ## Set up
 
-Open [Cloud Shell](https://shell.azure.com), choose **Bash**, and choose to mount a storage account so that your server
-key is kept between visits. Then:
+Open [Cloud Shell](https://shell.azure.com) and choose **Bash**. On "Getting started", choose **Mount storage account**,
+pick your subscription, then **Apply**, and let Azure create the storage account for you. This keeps your server key
+between visits. Then:
 
 ```bash
 git clone https://github.com/Mberevsim123/prepzentra-platform.git
 cd prepzentra-platform
-SITE_NAME=prepzentra-test ./infra/azure/azure.sh create
+SITE_NAME=prepzentra ./infra/azure/azure.sh create
 ./infra/azure/azure.sh deploy
 ./infra/azure/azure.sh admin you@example.com
 ```

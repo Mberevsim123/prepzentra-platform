@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The PrepZentra test server on Azure. Run in Azure Cloud Shell (Bash), from the repository folder:
+# The PrepZentra server on Azure. Run in Azure Cloud Shell (Bash), from the repository folder:
 #   ./infra/azure/azure.sh create | deploy | admin <email> | logs | shell | stop | start | delete
 # SITE_NAME (required the first time) becomes the address: https://SITE_NAME.REGION.cloudapp.azure.com
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-GROUP=prepzentra-test VM=prepzentra-test LOGIN=prepzentra
+GROUP=prepzentra VM=prepzentra LOGIN=prepzentra
 REGION="${REGION:-southafricanorth}"
 
 host() { az network public-ip list -g "$GROUP" --query "[0].dnsSettings.fqdn" -o tsv; }
@@ -17,7 +17,7 @@ on_server() { ssh -o StrictHostKeyChecking=accept-new "$@"; }
 
 case "${1:-}" in
   create)
-    : "${SITE_NAME:?for example: SITE_NAME=prepzentra-test ./infra/azure/azure.sh create}"
+    : "${SITE_NAME:?for example: SITE_NAME=prepzentra ./infra/azure/azure.sh create}"
     az group create -n "$GROUP" -l "$REGION" -o none
     created=
     for size in Standard_B2as_v2 Standard_B2s_v2 Standard_B2ms; do  # 2 vCPU, 8 GB; free accounts may be refused some sizes
