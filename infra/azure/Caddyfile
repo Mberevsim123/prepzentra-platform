@@ -18,6 +18,10 @@
 	request_body {
 		max_size 50MB
 	}
+	@schema path /api/v1/openapi.json /api/v1/docs* /api/v1/redoc*
+	handle @schema {
+		respond 404
+	}
 	@backend path /api/* /health/*
 	handle @backend {
 		reverse_proxy api:8000 {

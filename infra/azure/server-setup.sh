@@ -62,6 +62,7 @@ owner_sql() { docker compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U owne
 owner_sql < ../db/least_privilege.sql
 printf "ALTER ROLE prepzendra_app PASSWORD '%s';\n" "$(cat "$CONF/app-db-password")" | owner_sql
 docker compose up -d --remove-orphans
+docker compose up -d --no-deps --force-recreate proxy  # reads the Caddyfile of this version
 docker image prune -f >/dev/null
 
 if [ "$SITE_HOST" = localhost ]; then  # the automatic check on GitHub: trust Caddy's own certificate

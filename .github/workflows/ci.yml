@@ -332,6 +332,7 @@ jobs:
           sudo -E docker compose exec -T postgres psql -U owner -d prepzentra -Atc "$q" | tee /tmp/db.txt
           grep -q '^prepzendra_app|t|.*AES' /tmp/db.txt && ! grep -qv '^prepzendra_app|t|.*AES' /tmp/db.txt
           curl -skI https://localhost/ | grep -qi 'x-robots-tag: noindex'
+          [ "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v1/openapi.json)" = 404 ]
       - name: Logs on failure
         if: failure()
         run: cd infra/azure && sudo -E docker compose ps -a && sudo -E docker compose logs --tail 80
