@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The PrepZentra server on Azure. Run in Azure Cloud Shell (Bash), from the repository folder:
-#   ./infra/azure/azure.sh create | deploy | admin <email> | set <NAME> | logs | shell | stop | start | delete
+#   ./infra/azure/azure.sh create | deploy | admin <email> | set <NAME> | settings | logs | shell | stop | start | delete
 # SITE_NAME (required the first time) becomes the address: https://SITE_NAME.REGION.cloudapp.azure.com
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -53,6 +53,10 @@ case "${1:-}" in
     allow_me; H=$(host); D=/opt/prepzentra/infra/azure
     on_server "$LOGIN@$H" "sudo tee $D/server-set.sh >/dev/null" < infra/azure/server-set.sh
     printf '%s' "$V" | on_server "$LOGIN@$H" "sudo SITE_HOST=$H bash $D/server-set.sh $(printf %q "$N")"
+    ;;
+  settings)  # names only; the values stay on the server
+    allow_me
+    on_server "$LOGIN@$(host)" "sudo sed -nE \"s/^([A-Z0-9_]+)=('')?\\\$/\\1  EMPTY/p; s/^([A-Z0-9_]+)=.+/\\1  filled in/p\" /etc/prepzentra/app.env | sort -u"
     ;;
   logs)
     allow_me; H=$(host)

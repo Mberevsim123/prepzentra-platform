@@ -50,7 +50,9 @@ server. Files are kept on the server's disk, so the test site needs no storage k
 | Setting | Needed for |
 | --- | --- |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | AI features. Question generation needs two different providers: one writes, another checks |
-| `AGENTS_ENABLED` | `true` switches the AI agents on. This spends AI credit, up to the daily limit |
+| `AI_ENABLED` = `true`, `AI_PROVIDER` = `gateway` | Small AI helpers for staff, such as suggested tags |
+| `AGENTS_ENABLED` = `true` | The assistant and question generation. This spends AI credit, up to the daily limit |
+| `GOOGLE_SIGNIN_CLIENT_ID`, `GOOGLE_SIGNIN_CLIENT_SECRET`, `GOOGLE_SIGNIN_REDIRECT_URI` | Google sign-in: all three. The last is `https://YOUR-ADDRESS/api/v1/auth/google/callback`, and must also be listed in Google Cloud |
 
 Encryption and database settings cannot be changed this way, because a mistake would make saved data unreadable.
 
@@ -60,6 +62,7 @@ Encryption and database settings cannot be changed this way, because a mistake w
 | --- | --- |
 | `azure.sh deploy` | Installs the version in your folder. Run `git pull` first. Data and secrets are kept |
 | `azure.sh set NAME` | Adds or changes one setting, such as `GEMINI_API_KEY`. It asks for the value, keeps it hidden and restarts the app |
+| `azure.sh settings` | Lists which settings are filled in, without their values |
 | `azure.sh logs` | Shows what the site is doing. Emails are not sent on the test site; they appear here |
 | `azure.sh stop` / `start` | Stops and starts the server |
 | `azure.sh delete` | Removes the server **and all its data**, after asking |

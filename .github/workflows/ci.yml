@@ -325,6 +325,7 @@ jobs:
           ! set_it FIELD_ENCRYPTION_KEYS k2:anything
           ! set_it PAYSTACK_SECRET_KEY sk_live_anything
           ! set_it AGENTS_ENABLED perhaps
+          ! set_it GOOGLE_CLIENT_ID anything
           [ "$before" = "$(sudo sha256sum /etc/prepzentra/app.env)" ]
       - name: Only the website is reachable, and the app uses the restricted database login over AES
         run: |
