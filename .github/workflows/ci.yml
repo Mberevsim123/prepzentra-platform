@@ -4,7 +4,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main, examination-practice]
+    branches: [main, azure-test-site]
   workflow_dispatch:
 
 permissions:
@@ -291,6 +291,40 @@ jobs:
       - name: Logs on failure
         if: failure()
         run: for c in api worker web; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -100; echo "::endgroup::"; done
+
+  azure-server:
+    name: Azure test server · install, update and smoke test
+    runs-on: ubuntu-24.04
+    needs: [backend-checks, frontend]
+    timeout-minutes: 25
+    env:
+      SITE_HOST: localhost
+      PAYSTACK_SECRET_KEY: sk_test_placeholder_for_the_pipeline
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: First installation
+        run: sudo -E ./infra/azure/server-setup.sh
+      - name: An update keeps the accounts and the secrets
+        run: |
+          before="$(sudo sha256sum /etc/prepzentra/app.env)"
+          (cd infra/azure && sudo -E docker compose exec -T -e PZ_NEW_PASSWORD="Pipeline-$(openssl rand -hex 12)" api python -m app.cli create-user owner@example.com super_admin)
+          sudo -E ./infra/azure/server-setup.sh
+          [ "$before" = "$(sudo sha256sum /etc/prepzentra/app.env)" ]
+          [ "$(cd infra/azure && sudo -E docker compose exec -T postgres psql -U owner -d prepzentra -Atc "SELECT count(*) FROM users WHERE email='owner@example.com'")" = 1 ]
+      - name: Only the website is reachable, and the app uses the restricted database login over AES
+        run: |
+          cd infra/azure
+          [ "$(sudo docker ps --format '{{.Ports}}' | grep -oE '0\.0\.0\.0:[0-9]+' | sort -u | tr '\n' ' ')" = "0.0.0.0:443 0.0.0.0:80 " ]
+          for s in api worker web proxy clamav; do sudo -E docker compose ps --status running --services | grep -qx "$s"; done
+          q="SELECT DISTINCT a.usename, s.ssl, s.cipher FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) WHERE a.client_addr IS NOT NULL"
+          sudo -E docker compose exec -T postgres psql -U owner -d prepzentra -Atc "$q" | tee /tmp/db.txt
+          grep -q '^prepzendra_app|t|.*AES' /tmp/db.txt && ! grep -qv '^prepzendra_app|t|.*AES' /tmp/db.txt
+          curl -skI https://localhost/ | grep -qi 'x-robots-tag: noindex'
+      - name: Logs on failure
+        if: failure()
+        run: cd infra/azure && sudo -E docker compose ps -a && sudo -E docker compose logs --tail 80
 
   backup-drill:
     name: backup drill · off-site backup → restore → verify

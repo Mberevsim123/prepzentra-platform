@@ -1,0 +1,33 @@
+# HTTPS for the test site. Caddy gets and renews the certificate itself.
+{
+	servers {
+		timeouts {
+			read_header 10s
+			idle 30s
+		}
+		max_header_size 32KB
+	}
+}
+
+{$SITE_HOST} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow" # a test site must not appear in search results
+		-Server
+	}
+	request_body {
+		max_size 50MB
+	}
+	@backend path /api/* /health/*
+	handle @backend {
+		reverse_proxy api:8000 {
+			# Replaces anything the visitor sent, so nobody can forge an address (CLIENT_IP_HEADER=X-Real-IP).
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		reverse_proxy web:3000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

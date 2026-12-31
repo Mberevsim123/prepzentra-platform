@@ -1,5 +1,7 @@
 # Moving from Railway to Azure or Google Cloud
 
+For a fresh test site on one Azure server, with nothing to move, use [deployment-azure.md](deployment-azure.md).
+
 The application is built so that it doesn't depend on Railway. Moving is a matter of re-creating the same pieces
 elsewhere and restoring the database. Nothing in the code changes.
 
@@ -23,7 +25,7 @@ elsewhere and restoring the database. Nothing in the code changes.
 | Migrations (`SERVICE_ROLE=migrate`) | Pre-deploy command | Container Apps **job** run before each rollout | Cloud Run **job** run before each rollout |
 | Website | Service | Container Apps (or Static Web Apps + container) | Cloud Run service |
 | PostgreSQL | Railway Postgres + PITR | Azure Database for PostgreSQL **Flexible Server** (PITR built in, zone-redundant HA optional) | **Cloud SQL** for PostgreSQL (PITR, HA optional) |
-| Redis | Railway Redis | Azure Cache for Redis | Memorystore for Redis |
+| Redis | Railway Redis | **Azure Managed Redis** (new customers cannot create the older Azure Cache for Redis since April 2026) | Memorystore for Redis |
 | Virus scanning | `clamav` service | Container Apps app (internal ingress) | Cloud Run service (internal) or GCE VM |
 | File storage | S3-compatible bucket | Keep the S3-compatible bucket, or use Blob Storage through an S3 gateway (the app speaks S3) | Cloud Storage with **HMAC keys** and endpoint `https://storage.googleapis.com` (S3-compatible) |
 | Nightly off-site backup | Cron service | Container Apps **scheduled job** | Cloud Run job + Cloud Scheduler |

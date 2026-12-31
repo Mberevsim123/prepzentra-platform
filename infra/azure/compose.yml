@@ -1,0 +1,85 @@
+# PrepZentra on one Azure server, for the test site. Started by server-setup.sh; guide: docs/runbooks/deployment-azure.md.
+# Only the proxy is reachable from the internet. Everything else stays on Docker's private network.
+name: prepzentra
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+x-backend: &backend
+  <<: *hardening
+  build: ../../backend
+  image: prepzentra-backend:server
+  env_file: [/etc/prepzentra/app.env]
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  volumes: ["files:/app/var"]
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  proxy:
+    <<: *hardening
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment: { SITE_HOST: "${SITE_HOST:?}" }
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+
+  web:
+    <<: *hardening
+    build:
+      context: ../../frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: /api/v1
+        NEXT_PUBLIC_SITE_URL: "https://${SITE_HOST:?}"
+    image: prepzentra-web:server
+    environment: { API_INTERNAL_URL: "http://api:8000" }
+    cap_drop: [ALL]
+
+  api:
+    <<: *backend
+    environment: { SERVICE_ROLE: api }
+
+  worker:  # exactly one: it also runs the schedules
+    <<: *backend
+    environment: { SERVICE_ROLE: worker }
+
+  migrate:
+    <<: *backend
+    profiles: [setup]
+    restart: "no"
+    env_file: [/etc/prepzentra/app.env, /etc/prepzentra/owner.env]
+    environment: { SERVICE_ROLE: migrate }
+
+  postgres:
+    <<: *hardening
+    image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    # The built-in certificate encrypts traffic inside this server; no other machine can reach the database.
+    command: ["-c", "ssl=on", "-c", "ssl_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem", "-c", "ssl_key_file=/etc/ssl/private/ssl-cert-snakeoil.key"]
+    env_file: [/etc/prepzentra/postgres.env]
+    volumes: ["database:/var/lib/postgresql"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U owner -d prepzentra"], interval: 5s, retries: 30 }
+
+  redis:
+    <<: *hardening
+    image: redis:7@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["cache:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 30 }
+
+  clamav:
+    <<: *hardening
+    image: clamav/clamav:1.4@sha256:e52e6f2993b54546561fc1f574e5ceba98c05f1b09fc74471f54297cabb3f89b
+    volumes: ["virusdb:/var/lib/clamav"]
+
+volumes:
+  certificates:
+  database:
+  cache:
+  files:
+  virusdb:
