@@ -127,9 +127,9 @@ ROLES: dict[str, dict] = {
         "privileged": True,
         "permissions": ["admin.access", "audit.read"],
     },
-    # Owner account: every permission. Only a super administrator can grant, remove or act on this role
-    # (identity.service._guard_super_admin), and only they
-    # assign any role (owner's decision, 2026-12-30).
+    # Owner account: every permission, and no second person needed for any approval (owner's decisions, 2026-12-30 and
+    # 2026-12-31). There is exactly one, created once from the command line. Only they assign roles, and no other
+    # staff member can act on this account (identity.service._guard_super_admin).
     SUPER_ADMIN: {
         "description": "Full platform access (owner account)",
         "privileged": True,

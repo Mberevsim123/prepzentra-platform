@@ -28,7 +28,7 @@ docker compose run --rm -e PZ_NEW_PASSWORD='<choose-a-strong-password>' api \
 # Option B — bare metal
 cd backend
 python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.lock && pip install -e ".[dev]" --no-deps
+pip install --require-hashes -r requirements-dev.lock   # new versions: python scripts/lock.py --upgrade
 cp .env.example .env                     # adjust DATABASE_URL / REDIS_URL
 alembic upgrade head && python -m app.cli seed
 uvicorn app.main:app --reload            # API → http://localhost:8000/docs

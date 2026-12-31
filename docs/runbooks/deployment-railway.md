@@ -229,7 +229,7 @@ environment has its own.
 | `BACKUP_DRILL_ENABLED` | `true` once off-site backups run, to start the weekly restore drill |
 
 **Branch protection on `main`:** require a pull request, and require the checks `backend`, `frontend`,
-`secret scanning`, `images`, `container-smoke` and `backup-drill` to pass.
+`secret scanning`, `images`, `container-smoke` and `backup-drill` (`backend` is green only when all four test parts are) to pass.
 
 ## 5. First deployment checklist
 

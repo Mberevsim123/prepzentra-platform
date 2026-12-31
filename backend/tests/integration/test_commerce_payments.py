@@ -302,6 +302,22 @@ def test_cross_account_access_rejected(client):
     assert support.get(f"/receipts/{receipt['id']}").status_code == 200
 
 
+def test_super_admin_may_approve_their_own_refund(client):
+    """One person runs the business for now (owner's decision, 2026-12-31). Everyone else still needs a second person."""
+    (p,) = catalogue(client)
+    c = make_customer(client)
+    _, payment = pay(client, c, [p])
+    owner = make_staff(client, ["super_admin"])
+    refund_id = owner.post(f"/payments/{payment['id']}/refunds", {"reason": "Charged twice"}, idem=key()).json()["id"]
+    r = owner.post("/admin/refunds", {"refund_id": refund_id, "decision": "APPROVE"}, idem=key())
+    assert r.status_code == 200 and r.json()["status"] == "PROCESSING", r.text
+    assert r.json()["approved_by"] == r.json()["requested_by"]
+    with SessionLocal() as db:
+        details = db.scalar(text("SELECT details FROM audit_events WHERE action = 'refunds.approved'"))
+        assert details["own_request"] is True
+        assert db.scalar(text("SELECT owner_approved FROM refunds")) is True
+
+
 def test_refund_maker_checker_and_completion(client):
     (p,) = catalogue(client)
     c = make_customer(client)

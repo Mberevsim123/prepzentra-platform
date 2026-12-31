@@ -277,7 +277,8 @@ export function PaymentsSection() {
 }
 
 function PaymentDetailView({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const { can } = useSession();
+  const { can, user } = useSession();
+  const owner = !!user?.roles.includes("super_admin");
   const detail = useLoad(() => api.getPaymentDetail(id), [id]);
   const { exec, busy } = useAction();
   const refund = useDialog();
@@ -307,7 +308,7 @@ function PaymentDetailView({ id, onChanged }: { id: string; onChanged: () => voi
       <FormDialog
         {...refund.props}
         title="Request a refund"
-        description={`Up to ${money(p.amount_kobo - p.refunded_kobo)} can be refunded. A different finance officer must approve it.`}
+        description={`Up to ${money(p.amount_kobo - p.refunded_kobo)} can be refunded. ${owner ? "Then approve it under Refunds." : "A different finance officer must approve it."}`}
         warning={<SecurityNote>Requires a fresh two-step code. The amount is checked and executed by the server through Paystack.</SecurityNote>}
         fields={[
           { name: "amount", label: "Amount in naira", type: "money", hint: "Leave empty to refund the full remaining amount." },
@@ -345,14 +346,15 @@ function PaymentDetailView({ id, onChanged }: { id: string; onChanged: () => voi
 
 // ================================================================================================ refunds
 export function RefundsSection() {
-  const { can } = useSession();
+  const { can, user } = useSession();
+  const owner = !!user?.roles.includes("super_admin");
   const list = useList((q) => api.listRefunds(q), { status: "" });
   const [selected, setSelected] = React.useState<Refund | null>(null);
   const { exec, busy } = useAction();
   const decide = useDialog<{ refund: Refund; decision: "APPROVE" | "REJECT" }>();
   return (
     <>
-      <AdminHeader title="Refunds" description="Requested refunds need approval by a second finance officer (four-eyes) and a fresh two-step code." />
+      <AdminHeader title="Refunds" description={owner ? "Approve or reject requested refunds, including your own." : "Requested refunds need approval by a second finance officer (four-eyes) and a fresh two-step code."} />
       <Toolbar>
         <FilterSelect label="Status" value={list.filters.status} onChange={(v) => list.setFilter("status", v)} options={["PENDING_APPROVAL", "PROCESSING", "COMPLETED", "REJECTED", "FAILED"]} />
       </Toolbar>
@@ -405,7 +407,7 @@ export function RefundsSection() {
         {...decide.props}
         title={decide.target?.decision === "APPROVE" ? `Approve refund of ${money(decide.target.refund.amount_kobo)}?` : "Reject this refund?"}
         description={decide.target?.decision === "APPROVE" ? "Paystack will return the money to the customer's original payment method." : "The requester will see your note."}
-        warning={<SecurityNote>You'll be asked for a fresh two-step code. You can't approve a refund you requested yourself.</SecurityNote>}
+        warning={owner ? <SecurityNote>Your decision is recorded in the audit log. An approved refund cannot be undone.</SecurityNote> : <SecurityNote>You'll be asked for a fresh two-step code. You can't approve a refund you requested yourself.</SecurityNote>}
         fields={[{ name: "note", label: "Decision note", type: "textarea", required: decide.target?.decision === "REJECT", minLength: 3, maxLength: 500 }]}
         submitLabel={decide.target?.decision === "APPROVE" ? "Approve refund" : "Reject refund"}
         tone={decide.target?.decision === "APPROVE" ? "primary" : "destructive"}

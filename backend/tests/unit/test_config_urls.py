@@ -17,7 +17,7 @@ def _production(**changed):
         "APP_ENV": "production", "APP_SECRET_KEY": "a" * 40, "SESSION_SECRET": "b" * 40, "EMAIL_WEBHOOK_SECRET": "c" * 40,
         "COOKIE_SECURE": True, "FIELD_ENCRYPTION_KEYS": "k1:" + base64.b64encode(b"x" * 32).decode(), "RATE_LIMIT_ENABLED": True,
         "PAYMENT_PROVIDER": "paystack", "PAYSTACK_SECRET_KEY": "sk_live_" + "x", "STORAGE_BACKEND": "s3", "CLAMAV_HOST": "clamav",
-        "EMAIL_PROVIDER": "http", "SMS_PROVIDER": "none", "FRONTEND_BASE_URL": "https://example.ng",
+        "EMAIL_PROVIDER": "http", "SMS_PROVIDER": "none", "FRONTEND_BASE_URL": "https://example.ng", "PUBLIC_BASE_URL": "https://example.ng",
         "PAYMENT_CALLBACK_URL": "https://example.ng/checkout/complete",
     }
     return Settings(**(safe | changed))

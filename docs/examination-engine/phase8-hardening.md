@@ -18,7 +18,7 @@ Real calls to Paystack with the test key, no real money:
 
 Charges were made through Paystack's API with its test cards. Typing a card on Paystack's page was not automated, because the page blocks automated browsers. The owner should do that once by hand.
 
-A refund needs two people: whoever asks for it cannot approve it, not even the super admin. A one-person business needs a second finance account, or a decision to change the rule.
+A refund needs two people, except for the super admin, who may approve their own (owner's decision, 2026-12-31). The audit log records it.
 
 ## Screens
 
@@ -64,6 +64,13 @@ The photos are our own small copies, "₦" no longer downloads an 83 KB font, an
 | Backup restored into an empty database and compared | Pass, unencrypted; the encrypted path runs in CI only |
 | Known faults in dependencies | Website none. Backend two, `bleach` and `Pillow`, in functions we do not use and with no fixed release |
 | Code security scan, lint, type check, production build | Pass |
+
+## Added on 2026-12-31
+
+- **Packages:** every backend package is at its newest compatible version and pinned with file fingerprints; production no longer installs test tools. Base images, pipeline tools and the website's packages are pinned too. Node moved to version 24. TypeScript 7 is left for later: it is a major change and only checks our code.
+- **Encryption in transit:** see [encryption](../security/encryption.md).
+- **Pipeline:** checks and four test parts run side by side, and a stuck test stops after two minutes.
+- This Mac is too old for ready-made builds of the newest `cryptography`, `pypdfium2` and `argon2-cffi-bindings`. The pinned versions of those three are tested on GitHub only.
 
 ## Limits
 

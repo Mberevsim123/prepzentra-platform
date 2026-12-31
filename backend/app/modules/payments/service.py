@@ -730,7 +730,7 @@ async def request_refund(db: AsyncSession, actor_id: uuid.UUID, payment_id: uuid
 
 
 async def decide_refund(db: AsyncSession, actor_id: uuid.UUID, refund_id: uuid.UUID, decision: str, note: str | None,
-                  auto: bool = False) -> tuple[int, dict[str, Any]]:
+                  auto: bool = False, *, is_owner: bool = False) -> tuple[int, dict[str, Any]]:
     r0 = await RefundRepository(db).get(refund_id)
     if r0 is None:
         raise NotFound("Refund not found.")
@@ -741,10 +741,10 @@ async def decide_refund(db: AsyncSession, actor_id: uuid.UUID, refund_id: uuid.U
     await db.refresh(r)
     if r.status != RefundStatus.PENDING_APPROVAL:
         raise Conflict("Refund has already been decided.", code="REFUND_ALREADY_DECIDED", details={"status": r.status})
-    if not auto and r.requested_by == actor_id:
+    if not auto and not is_owner and r.requested_by == actor_id:
         raise Forbidden("A different finance officer must approve this refund.", code="MAKER_CHECKER")
     r.approved_by = actor_id
-    r.auto_approved = auto  # the maker_checker CHECK only admits approver == requester when this is set
+    r.auto_approved, r.owner_approved = auto, is_owner  # the CHECK admits approver == requester only with one of these
     r.decision_note = note
     if decision == "REJECT":
         r.status = RefundStatus.REJECTED
@@ -753,7 +753,7 @@ async def decide_refund(db: AsyncSession, actor_id: uuid.UUID, refund_id: uuid.U
         return 200, refund_out(r)
     r.status = RefundStatus.PROCESSING
     audit.record(db, action="refunds.approved", actor_id=actor_id, resource_type="refund", resource_id=r.id,
-                 details={"amount_kobo": r.amount_kobo, "auto": auto})
+                 details={"amount_kobo": r.amount_kobo, "auto": auto, "own_request": r.requested_by == actor_id})
     await db.commit()  # release locks before contacting the provider
     p = await PaymentRepository(db).get(r.payment_id)
     try:

@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     DB_MAX_OVERFLOW: int = 10
     DB_POOL_TIMEOUT_SECONDS: int = 8  # when overloaded, say "try again" soon instead of hanging
     DB_STATEMENT_TIMEOUT_MS: int = 15000
+    # Encryption on the way to PostgreSQL. Empty: "require" in staging and production, the driver's default elsewhere.
+    # "verify-full" also checks the server's identity, for hosts with a certificate from a public authority.
+    DB_SSLMODE: str = ""
     # NullPool: open a fresh connection per session. Used where each job runs in its own event loop
     # (Celery tasks, the test client), because pooled asyncio connections must not cross event loops.
     DB_NULL_POOL: bool = False
@@ -312,11 +315,25 @@ class Settings(BaseSettings):
                      if urlsplit(getattr(self, n)).hostname in (None, "localhost", "127.0.0.1", "::1")]
             if local:  # sign-in, email links and the return from Paystack would lead nowhere
                 raise ValueError(f"Production requires the website's real address in: {', '.join(local)}")
+            plain = [n for n in ("FRONTEND_BASE_URL", "PUBLIC_BASE_URL", "PAYMENT_CALLBACK_URL", "PAYSTACK_BASE_URL", "STORAGE_ENDPOINT",
+                                 "EMAIL_API_URL", "TERMII_BASE_URL", "AI_API_URL", "OPENAI_BASE_URL", "GEMINI_BASE_URL",
+                                 "GROQ_BASE_URL")
+                     if getattr(self, n) and not getattr(self, n).startswith("https://")]
+            if plain:  # customer data, payments and keys travel to these addresses
+                raise ValueError(f"Production requires an https:// address in: {', '.join(plain)}")
             if self.SMS_PROVIDER == "console":
                 raise ValueError("Production requires SMS_PROVIDER=termii (or none)")
         if self.IDEMPOTENCY_RETENTION_DAYS < 7:
             raise ValueError("IDEMPOTENCY_RETENTION_DAYS must be at least 7")
         return self
+
+    @property
+    def database_connect_args(self) -> dict[str, str]:
+        """Refuse an unencrypted database connection outside development, unless the URL itself says otherwise."""
+        if "sslmode=" in self.DATABASE_URL:
+            return {}
+        mode = self.DB_SSLMODE or ("require" if self.APP_ENV in ("staging", "production") else "")
+        return {"sslmode": mode} if mode else {}
 
     @property
     def is_production(self) -> bool:

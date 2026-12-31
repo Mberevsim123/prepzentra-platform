@@ -12,7 +12,7 @@ pg_dump --format=custom --no-owner --no-privileges --file="${OUT}" "${DATABASE_U
 checksum() { (cd "$(dirname "$1")" && sha256sum "$(basename "$1")" > "$(basename "$1").sha256"); }
 checksum "${OUT}"
 if [ -n "${BACKUP_GPG_RECIPIENT:-}" ]; then
-  gpg --batch --yes --recipient "${BACKUP_GPG_RECIPIENT}" --encrypt "${OUT}" && rm -f "${OUT}" "${OUT}.sha256"
+  gpg --batch --yes --cipher-algo AES256 --recipient "${BACKUP_GPG_RECIPIENT}" --encrypt "${OUT}" && rm -f "${OUT}" "${OUT}.sha256"
   OUT="${OUT}.gpg"; checksum "${OUT}"
 fi
 echo "${OUT}"

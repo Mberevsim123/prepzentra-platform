@@ -1,3 +1,20 @@
+# Encryption
+
+## In transit: every hop
+
+| From → to | Protection |
+|---|---|
+| Browser → website and API | HTTPS only (HSTS). `infra/nginx` offers AES-GCM only. On Railway or Cloudflare the provider's edge chooses with the browser: normally AES-GCM; some older phones choose ChaCha20, which is equally strong |
+| API, worker, migrations → PostgreSQL | TLS required in staging and production; the app refuses an unencrypted connection. TLS 1.3 AES-256-GCM in our test, and CI checks for AES. Set `DB_SSLMODE=verify-full` where the server has a public certificate |
+| API, worker → Redis | Answers in progress, agent notes and Google sign-in state are AES-256-GCM ciphertext before they are sent. Counters and public subject lists are not secret |
+| → Paystack, email, SMS, storage, AI providers | HTTPS or TLS; production refuses an `http://` address |
+| Files in storage | Uploaded over HTTPS, stored with AES-256 by the provider |
+| Off-site backups | The database is read over TLS, and the dump is encrypted with AES-256 before upload |
+| Website → API inside Railway | Railway's private network (WireGuard, ChaCha20). For AES here too, set `API_INTERNAL_URL` to the API's `https://` address; that needs a public API address, which edge-and-access.md advises against |
+| API, worker → virus scanner | Private network only. PDFs for sale, no customer data |
+
+Check a live database: `SELECT ssl, version, cipher FROM pg_stat_ssl JOIN pg_stat_activity USING (pid);`
+
 # Field-level encryption
 
 PrepZendra encrypts selected personal data **inside the application** before it reaches PostgreSQL, in addition to

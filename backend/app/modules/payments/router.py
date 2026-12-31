@@ -101,7 +101,8 @@ async def decide_refund(body: RefundDecisionIn, principal: Principal = Depends(s
                   key: str = Depends(idempotency_key), db: AsyncSession = Depends(get_db)):
     return await run_idempotent(
         actor_id=principal.user.id, operation="refund.decide", key=key, params={}, body=body.model_dump(mode="json"),
-        fn=lambda: service.decide_refund(db, principal.user.id, body.refund_id, body.decision, body.note))
+        fn=lambda: service.decide_refund(db, principal.user.id, body.refund_id, body.decision, body.note,
+                                         is_owner=principal.is_super_admin))
 
 
 @admin_router.get("/refunds", response_model=Page[RefundOut])

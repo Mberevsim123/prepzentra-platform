@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RAILWAY_CLI_VERSION: "4"  # major pin; the exact version used is printed in the log
+  RAILWAY_CLI_VERSION: "5.91.2"  # exact: this tool holds the deploy token
 
 jobs:
   prepare:

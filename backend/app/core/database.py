@@ -54,7 +54,8 @@ class Timestamps:
 
 
 def _make_engine(url: str) -> AsyncEngine:
-    connect_args = {"options": f"-c statement_timeout={settings.DB_STATEMENT_TIMEOUT_MS} -c timezone=UTC"}
+    connect_args = {"options": f"-c statement_timeout={settings.DB_STATEMENT_TIMEOUT_MS} -c timezone=UTC",
+                    **settings.database_connect_args}
     if settings.DB_NULL_POOL:
         return create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
     return create_async_engine(
