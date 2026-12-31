@@ -43,8 +43,9 @@ case "${1:-}" in
     on_server -t "$LOGIN@$H" "sudo SITE_HOST=$H bash /opt/prepzentra/infra/azure/server-setup.sh"
     ;;
   admin)
+    [[ "${2:-}" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || { echo "Add the email address, for example: azure.sh admin name@example.com"; exit 1; }
     allow_me; H=$(host)
-    on_server -t "$LOGIN@$H" "cd /opt/prepzentra/infra/azure && sudo SITE_HOST=$H docker compose exec api python -m app.cli create-user $(printf %q "${2:?email address}") super_admin"
+    on_server -t "$LOGIN@$H" "cd /opt/prepzentra/infra/azure && sudo SITE_HOST=$H docker compose exec api python -m app.cli create-user $(printf %q "$2") super_admin"
     ;;
   set)  # for example: azure.sh set GEMINI_API_KEY
     N="${2:?setting name, for example GEMINI_API_KEY}"
