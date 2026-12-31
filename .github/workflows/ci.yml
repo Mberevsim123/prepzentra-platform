@@ -50,7 +50,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.lock
       - name: Install dependencies (locked)
-        run: pip install --require-hashes --only-binary=:all: -r requirements-dev.lock
+        run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.lock"
       - name: Lock files match pyproject.toml
         run: python scripts/lock.py --check
       - name: Lint
@@ -119,7 +119,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.lock
       - name: Install dependencies (locked)
-        run: pip install --require-hashes --only-binary=:all: -r requirements-dev.lock
+        run: "pip install --require-hashes --only-binary=:all: -r requirements-dev.lock"
       - name: Speed up the throwaway database (its data need not survive a crash)
         run: |
           for s in fsync synchronous_commit full_page_writes; do
